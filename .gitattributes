@@ -1,0 +1,7 @@
+# Keep GitHub language statistics focused on the native Swift codebase
+site/* linguist-documentation
+site/*/* linguist-documentation
+antigravity-plugin/* linguist-vendored
+antigravity-plugin/*/* linguist-vendored
+antigravity-plugin/*/*/* linguist-vendored
+native-ios/generate_project.py linguist-generated

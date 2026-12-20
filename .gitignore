@@ -1,0 +1,50 @@
+node_modules/
+dist/
+.tools/
+.build/
+.superpowers/
+*.tsbuildinfo
+.DS_Store
+ios/App/Pods/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App.xcworkspace/xcuserdata/
+ios/App/App.xcodeproj/xcuserdata/
+native-ios/.build/
+native-ios/Packages/*/.build/
+native-ios/Tokenfield.xcodeproj/xcuserdata/
+native-ios/Tokenfield.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Local development and user data
+Tokenfield 开发库*/
+AI-HANDOFF.md
+docs/development/
+docs/superpowers/
+releases/
+宣传文案/
+**/xcuserdata/
+**/.build/
+*.p12
+*.mobileprovision
+Development.local.xcconfig
+# Local IDE / Agent / User state
+.claude/
+xcuserdata/
+*.xcuserstate
+tsconfig.tsbuildinfo
+
+# Local credentials & archives
+.env
+.env.*
+*.p8
+*.key
+*.pem
+
+# Private local reviews are never release inputs.
+/outputs/
+!/docs/MIGRATION.md
+!/scripts/fill-brand.test.mjs
+!/scripts/site-estimate.test.mjs
+!/scripts/verify-release-privacy.py
+!/scripts/verify-tokenfield-page-switches.zsh
+!/scripts/website.test.mjs

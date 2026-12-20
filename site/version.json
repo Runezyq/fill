@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "build": 23,
+  "releasedAt": "2026-12-20",
+  "downloadURL": "https://github.com/Runezyq/fill/releases/download/v1.0.0/Fill-1.0.0-macOS-arm64.dmg",
+  "sha256": "43dcb68804f097a8fab74ef8e303517afddae52c6d64a24377bf0e628fdce357",
+  "notes": [
+    "菜单栏水位显示当前可用额度，运行时可查看 Agent 进度。",
+    "分别查看 Gemini 和 Claude / GPT 的 5 小时、周窗口与重置时间。",
+    "概览支持按 Token 和 API 等值查看，实付可单独记录。",
+    "首次从旧版迁移请先导出账本并保留旧应用。本版使用本机临时签名，未经 Apple 公证。"
+  ]
+}

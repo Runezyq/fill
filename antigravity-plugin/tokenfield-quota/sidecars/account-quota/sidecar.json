@@ -1,0 +1,7 @@
+{
+  "command": "node",
+  "args": ["../../scripts/refresh-account-quota.mjs"],
+  "restart_policy": "always",
+  "display_name": "Fill 账户额度",
+  "description": "每分钟读取 Antigravity 的 5 小时及周额度，写入本机。"
+}
