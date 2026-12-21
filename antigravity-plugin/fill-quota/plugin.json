@@ -1,0 +1,7 @@
+{
+  "name": "fill-quota",
+  "displayName": "Fill 额度桥接",
+  "version": "1.3.0",
+  "description": "在本机整理 Antigravity 会话用量，并为盏 · Fill读取官方 5 小时与周额度。",
+  "logo": "assets/logo.svg"
+}

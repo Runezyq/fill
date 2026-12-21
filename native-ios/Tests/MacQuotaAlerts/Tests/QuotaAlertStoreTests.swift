@@ -1,7 +1,7 @@
 import XCTest
 import UserNotifications
 @testable import MacQuotaAlertsHarness
-@testable import TokenfieldCore
+@testable import FillCore
 
 @MainActor
 final class QuotaAlertStoreTests: XCTestCase {
@@ -38,12 +38,12 @@ final class QuotaAlertStoreTests: XCTestCase {
     func testNotificationPrefixRoutesRecoverySeparatelyFromLowAndRenewal() {
         XCTAssertEqual(CodexQuotaNotificationRequest.route(for: CodexQuotaNotificationRequest.recoveryPrefix + "example"), "codex-trends")
         XCTAssertEqual(CodexQuotaNotificationRequest.route(for: CodexQuotaNotificationRequest.prefix + "example"), "codex-quota")
-        XCTAssertNil(CodexQuotaNotificationRequest.route(for: "tokenfield.renewal"))
+        XCTAssertNil(CodexQuotaNotificationRequest.route(for: "fill.renewal"))
         XCTAssertNil(CodexQuotaNotificationRequest.route(for: "other-codex-recovery.example"))
     }
     func testExplicitLowAlertSourceReconfirmationAlsoStartsANewHistoryRange() async throws {
         let f = Fixture()
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TokenfieldSourceTest-" + UUID().uuidString)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FillSourceTest-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let clock = f.clock
         let history = CodexQuotaHistoryStore(transport: f.transport,
@@ -105,9 +105,9 @@ final class QuotaAlertStoreTests: XCTestCase {
     }
     func testRenewalReconciliationDoesNotOwnQuotaRequests() {
         let id = CodexQuotaNotificationRequest.prefix + "fixture"
-        let plan = ReminderReconciliation(backup: Backup(), now: Date(), history: [:], pendingIDs: [id, "tokenfield.old-renewal"], deliveredIDs: [])
+        let plan = ReminderReconciliation(backup: Backup(), now: Date(), history: [:], pendingIDs: [id, "fill.old-renewal"], deliveredIDs: [])
         XCTAssertFalse(plan.obsolete.contains(id))
-        XCTAssertTrue(plan.obsolete.contains("tokenfield.old-renewal"))
+        XCTAssertTrue(plan.obsolete.contains("fill.old-renewal"))
     }
     func testOrdinaryRefreshDuringEnqueueDoesNotSwallowAlert() async {
         let f = Fixture()
@@ -243,10 +243,10 @@ final class QuotaAlertStoreTests: XCTestCase {
     }
     func testDisablePreservesOtherRemindersAndCycleAcknowledgement() async {
         let f = Fixture()
-        f.transport.pending.insert("tokenfield.other-reminder")
+        f.transport.pending.insert("fill.other-reminder")
         f.observe(18); await f.store.enableConfirmedSource()
         await f.store.disable()
-        XCTAssertEqual(f.transport.pending, ["tokenfield.other-reminder"])
+        XCTAssertEqual(f.transport.pending, ["fill.other-reminder"])
         await f.store.enableConfirmedSource()
         XCTAssertEqual(f.transport.sent.count, 1)
     }
@@ -287,7 +287,7 @@ final class QuotaAlertStoreTests: XCTestCase {
             includeEarlyWarning: true, reportAfter: nil, acknowledged: [:]))
         var state = CodexQuotaAlertSavedState()
         state.enabled = true; state.scope = scope
-        state.intent = .init(identifier: "tokenfield.codex-quota.interrupted", receipts: plan.receipts)
+        state.intent = .init(identifier: "fill.codex-quota.interrupted", receipts: plan.receipts)
         f.defaults.set(try JSONEncoder().encode(state), forKey: CodexQuotaAlertStore.preferenceKey)
         let restored = CodexQuotaAlertStore(defaults: f.defaults, transport: f.transport, now: { f.clock.date })
         restored.updateContext(quota: f.quota(8), directory: f.directory, healthy: true)

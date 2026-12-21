@@ -1,6 +1,6 @@
 import XCTest
 @testable import MacQuotaAlertsHarness
-@testable import TokenfieldCore
+@testable import FillCore
 
 @MainActor
 final class QuotaHistoryStoreTests: XCTestCase {
@@ -288,7 +288,7 @@ final class QuotaHistoryStoreTests: XCTestCase {
     }
     func testCancellingDuringEnqueueCancelsLateAcceptanceAndKeepsOtherAlerts() async throws {
         let f = HistoryFixture(); defer { f.clean() }
-        f.transport.pending = ["tokenfield-codex-quota.other", "tokenfield.renewal"]
+        f.transport.pending = ["fill-codex-quota.other", "fill.renewal"]
         f.observe(18); _ = await f.store.startRecording(); _ = await f.store.armRecovery(kind: .primary)
         f.transport.pause = true; f.clock.date.addTimeInterval(1); f.observe(40)
         await f.transport.waitForEnqueue()
@@ -296,7 +296,7 @@ final class QuotaHistoryStoreTests: XCTestCase {
         let cancel = Task { await f.store.cancelRecovery() }
         await f.transport.waitForCancellation(after: count)
         f.transport.resume(); _ = await cancel.value; await f.store.refresh()
-        XCTAssertEqual(f.transport.pending, ["tokenfield-codex-quota.other", "tokenfield.renewal"])
+        XCTAssertEqual(f.transport.pending, ["fill-codex-quota.other", "fill.renewal"])
         XCTAssertNil(f.store.recoveryWatch)
         XCTAssertNil(f.store.lastQueuedAt)
     }
@@ -316,7 +316,7 @@ final class QuotaHistoryStoreTests: XCTestCase {
     func testStopAndClearDuringEnqueueCancelLateAcceptanceAndPreserveOtherAlerts() async throws {
         for clearing in [false, true] {
             let f = HistoryFixture(); defer { f.clean() }
-            f.transport.pending = ["tokenfield-codex-quota.other", "tokenfield.renewal"]
+            f.transport.pending = ["fill-codex-quota.other", "fill.renewal"]
             f.observe(18); _ = await f.store.startRecording(); _ = await f.store.armRecovery(kind: .primary)
             f.transport.pause = true; f.clock.date.addTimeInterval(1); f.observe(40)
             await f.transport.waitForEnqueue()
@@ -324,7 +324,7 @@ final class QuotaHistoryStoreTests: XCTestCase {
             let operation = Task { clearing ? await f.store.clearHistory() : await f.store.stopRecording() }
             await f.transport.waitForCancellation(after: count)
             f.transport.resume(); _ = await operation.value; await f.store.refresh()
-            XCTAssertEqual(f.transport.pending, ["tokenfield-codex-quota.other", "tokenfield.renewal"])
+            XCTAssertEqual(f.transport.pending, ["fill-codex-quota.other", "fill.renewal"])
             XCTAssertNil(f.store.recoveryWatch); XCTAssertNil(f.store.lastQueuedAt)
             XCTAssertEqual(f.store.isRecording, clearing)
         }
@@ -360,7 +360,7 @@ final class QuotaHistoryStoreTests: XCTestCase {
 
 @MainActor private final class HistoryClock { var date = Date(timeIntervalSince1970: 1_800_000_000) }
 @MainActor private final class HistoryFixture {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("TokenfieldHistoryTests-" + UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("FillHistoryTests-" + UUID().uuidString)
     var historyFolder: URL { root.appendingPathComponent("history") }
     var url: URL { historyFolder.appendingPathComponent("state.json") }
     var ledger: URL { root.appendingPathComponent("ledger.json") }

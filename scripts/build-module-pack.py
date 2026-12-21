@@ -5,13 +5,13 @@ from io import BytesIO
 import hashlib, json, zipfile
 
 root = Path(__file__).resolve().parent.parent
-resources = root / 'native-ios/Packages/TokenfieldCore/Sources/TokenfieldCore/Resources'
+resources = root / 'native-ios/Packages/FillCore/Sources/FillCore/Resources'
 modules = [
     ('activity', '实时活动', '显示 Agent 正在做什么、等待确认的步骤和菜单栏进度。', 'waveform.path.ecg',
      ['tasks', 'menu.activity', 'alerts.task']),
     ('spending', '花费与额度', '按 API 统计花费，管理每日金额和共享周额度提醒。', 'chart.line.uptrend.xyaxis',
      ['usage.meter', 'usage.thresholds']),
-    ('ledger', '订阅账本', '管理订阅、价格比较、账单和续费提醒。', 'wallet.pass',
+    ('ledger', '订阅账本', '管理订阅、余额、月度账单和续费提醒。', 'wallet.pass',
      ['ledger', 'ledger.reminders', 'ledger.exchange']),
     ('accounts', '多账号', '管理个人订阅与 API，在有授权的账号之间切换。', 'person.2',
      ['accounts', 'handoff']),

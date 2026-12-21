@@ -1,52 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="500" height="312" viewBox="0 0 500 312" role="img" aria-label="Fill AI Token Usage">
-  <title>Fill · AI Token Usage (2026-12-06)</title>
-  <rect x="0.5" y="0.5" width="499" height="311" rx="14" fill="#0E1015" stroke="#262B36"/>
-  <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif">
-    <circle cx="28" cy="30" r="5" fill="#5B9BF0"/>
-    <text x="40" y="34" fill="#F3F4F6" font-size="14" font-weight="600">Fill · AI Token Usage</text>
-    <text x="476" y="34" text-anchor="end" fill="#94A3B8" font-size="11">As of 2026-12-06</text>
-    <line x1="24" y1="50" x2="476" y2="50" stroke="#262B36" stroke-width="1"/>
-    <rect x="24" y="64" width="452" height="68" rx="10" fill="#161A22"/>
-    <text x="40" y="85" fill="#94A3B8" font-size="11" font-weight="500">Total Tokens</text>
-    <text x="40" y="114" fill="#F3F4F6" font-size="19" font-weight="700" style="font-variant-numeric: tabular-nums;">127,300,000</text>
-    <line x1="202" y1="76" x2="202" y2="120" stroke="#262B36" stroke-width="1"/>
-    <text x="218" y="85" fill="#94A3B8" font-size="11" font-weight="500">Today</text>
-    <text x="218" y="114" fill="#5B9BF0" font-size="19" font-weight="700" style="font-variant-numeric: tabular-nums;">4,720,000</text>
-    <line x1="348" y1="76" x2="348" y2="120" stroke="#262B36" stroke-width="1"/>
-    <text x="364" y="85" fill="#94A3B8" font-size="11" font-weight="500">Est. API Value</text>
-    <text x="364" y="114" fill="#F3F4F6" font-size="19" font-weight="700" style="font-variant-numeric: tabular-nums;">$44.85</text>
-    <text x="24" y="153" fill="#94A3B8" font-size="11" font-weight="600">By Tool (5)</text>
-    <text x="476" y="153" text-anchor="end" fill="#94A3B8" font-size="11">12-day streak</text>
-    <circle cx="28" cy="168" r="4" fill="#E89275"/>
-    <text x="40" y="172" fill="#F3F4F6" font-size="12" font-weight="500">Claude Code</text>
-    <rect x="148" y="164" width="176" height="7" rx="3.5" fill="#1E2430"/>
-    <rect x="148" y="164" width="129.6" height="7" rx="3.5" fill="#E89275"/>
-    <text x="438" y="172" text-anchor="end" fill="#F3F4F6" font-size="12" font-weight="600" style="font-variant-numeric: tabular-nums;">38,420,000</text>
-    <text x="476" y="172" text-anchor="end" fill="#94A3B8" font-size="11" style="font-variant-numeric: tabular-nums;">30%</text>
-    <circle cx="28" cy="192" r="4" fill="#3CD1A9"/>
-    <text x="40" y="196" fill="#F3F4F6" font-size="12" font-weight="500">Codex</text>
-    <rect x="148" y="188" width="176" height="7" rx="3.5" fill="#1E2430"/>
-    <rect x="148" y="188" width="176.0" height="7" rx="3.5" fill="#3CD1A9"/>
-    <text x="438" y="196" text-anchor="end" fill="#F3F4F6" font-size="12" font-weight="600" style="font-variant-numeric: tabular-nums;">52,180,000</text>
-    <text x="476" y="196" text-anchor="end" fill="#94A3B8" font-size="11" style="font-variant-numeric: tabular-nums;">41%</text>
-    <circle cx="28" cy="216" r="4" fill="#5B9BF0"/>
-    <text x="40" y="220" fill="#F3F4F6" font-size="12" font-weight="500">Gemini CLI</text>
-    <rect x="148" y="212" width="176" height="7" rx="3.5" fill="#1E2430"/>
-    <rect x="148" y="212" width="32.5" height="7" rx="3.5" fill="#5B9BF0"/>
-    <text x="438" y="220" text-anchor="end" fill="#F3F4F6" font-size="12" font-weight="600" style="font-variant-numeric: tabular-nums;">9,640,000</text>
-    <text x="476" y="220" text-anchor="end" fill="#94A3B8" font-size="11" style="font-variant-numeric: tabular-nums;">8%</text>
-    <circle cx="28" cy="240" r="4" fill="#9C87F5"/>
-    <text x="40" y="244" fill="#F3F4F6" font-size="12" font-weight="500">Cursor</text>
-    <rect x="148" y="236" width="176" height="7" rx="3.5" fill="#1E2430"/>
-    <rect x="148" y="236" width="48.1" height="7" rx="3.5" fill="#9C87F5"/>
-    <text x="438" y="244" text-anchor="end" fill="#F3F4F6" font-size="12" font-weight="600" style="font-variant-numeric: tabular-nums;">14,250,000</text>
-    <text x="476" y="244" text-anchor="end" fill="#94A3B8" font-size="11" style="font-variant-numeric: tabular-nums;">11%</text>
-    <circle cx="28" cy="264" r="4" fill="#62DFC2"/>
-    <text x="40" y="268" fill="#F3F4F6" font-size="12" font-weight="500">Antigravity</text>
-    <rect x="148" y="260" width="176" height="7" rx="3.5" fill="#1E2430"/>
-    <rect x="148" y="260" width="43.2" height="7" rx="3.5" fill="#62DFC2"/>
-    <text x="438" y="268" text-anchor="end" fill="#F3F4F6" font-size="12" font-weight="600" style="font-variant-numeric: tabular-nums;">12,810,000</text>
-    <text x="476" y="268" text-anchor="end" fill="#94A3B8" font-size="11" style="font-variant-numeric: tabular-nums;">10%</text>
-    <text x="24" y="296" fill="#94A3B8" font-size="10">Local aggregates · Local timezone · Zero prompts uploaded</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="312" viewBox="0 0 500 312" role="img" aria-label="Fill · AI Token Usage" lang="en">
+<title>Fill · AI Token Usage</title>
+<desc>All history. 2026-11-22 – 12-21. Total tokens 337,324,360. Today 17,667,321. Codex 177,888,872 · Antigravity 104,694,952 · Claude Code 54,740,536. Active streak 5d. Token totals include cache. Includes cached tokens</desc>
+<rect x="0.5" y="0.5" width="499" height="311" rx="15" fill="#0E1015" stroke="#29364A"/>
+<g font-family="Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" style="font-variant-numeric:tabular-nums"><g transform="translate(23 18) scale(.215)" fill="#5B9BF0">
+  <path d="M39 18 A11 11 0 0 0 61 18 Q61 12 50 2 Q39 12 39 18Z M4 37 C3 28 15 27 16 36 C19 54 32 65 50 65 C68 65 81 54 84 36 C85 27 97 28 96 37 C93 62 74 77 50 77 C26 77 7 62 4 37Z M30 84 H70 V95 H30Z M26 42 Q38 39 50 42 Q62 45 74 42 C71 51 62 58 50 58 C38 58 29 51 26 42Z"/>
+</g><text x="51" y="34" text-anchor="start" fill="#F3F6FC" font-size="17.00" font-weight="700">Fill</text><path d="M86 21v15" stroke="#29364A"/><text x="99" y="34" text-anchor="start" fill="#F3F6FC" font-size="15.00" font-weight="600">Total tokens</text><text x="476" y="33" text-anchor="end" fill="#BBC8DA" font-size="12.50" font-weight="400">All history  ·  2026-11-22 – 12-21</text><text x="23" y="84" text-anchor="start" fill="#F3F6FC" font-size="36.00" font-weight="700">337,324,360</text><text x="476" y="60" text-anchor="end" fill="#BBC8DA" font-size="12.00" font-weight="400">Today</text><text x="476" y="84" text-anchor="end" fill="#F3F6FC" font-size="20.00" font-weight="600">17,667,321</text><rect x="24.00" y="105" width="237.36" height="12" rx="3.00" fill="#86B4FF"/><rect x="263.36" y="105" width="138.29" height="12" rx="3.00" fill="#5DCEB5"/><rect x="403.65" y="105" width="72.35" height="12" rx="3.00" fill="#E89275"/><circle cx="29" cy="146" r="4.5" fill="#86B4FF"/><text x="44" y="151" text-anchor="start" fill="#F3F6FC" font-size="14.00" font-weight="600">Codex</text><text x="409" y="151" text-anchor="end" fill="#F3F6FC" font-size="14.00" font-weight="600">177,888,872</text><text x="476" y="151" text-anchor="end" fill="#BBC8DA" font-size="13.50" font-weight="400">53%</text><circle cx="29" cy="186" r="4.5" fill="#5DCEB5"/><text x="44" y="191" text-anchor="start" fill="#F3F6FC" font-size="14.00" font-weight="600">Antigravity</text><text x="409" y="191" text-anchor="end" fill="#F3F6FC" font-size="14.00" font-weight="600">104,694,952</text><text x="476" y="191" text-anchor="end" fill="#BBC8DA" font-size="13.50" font-weight="400">31%</text><circle cx="29" cy="226" r="4.5" fill="#E89275"/><text x="44" y="231" text-anchor="start" fill="#F3F6FC" font-size="14.00" font-weight="600">Claude Code</text><text x="409" y="231" text-anchor="end" fill="#F3F6FC" font-size="14.00" font-weight="600">54,740,536</text><text x="476" y="231" text-anchor="end" fill="#BBC8DA" font-size="13.50" font-weight="400">16%</text><path d="M24 255.5h452" stroke="#29364A"/><text x="24" y="288" text-anchor="start" fill="#BBC8DA" font-size="13.00" font-weight="400">Active streak</text><text x="117" y="288" text-anchor="start" fill="#F3F6FC" font-size="16.00" font-weight="700">5d</text><text x="476" y="288" text-anchor="end" fill="#BBC8DA" font-size="12.00" font-weight="400">Includes cached tokens</text></g>
 </svg>

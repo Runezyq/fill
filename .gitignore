@@ -12,11 +12,11 @@ ios/App/App.xcworkspace/xcuserdata/
 ios/App/App.xcodeproj/xcuserdata/
 native-ios/.build/
 native-ios/Packages/*/.build/
-native-ios/Tokenfield.xcodeproj/xcuserdata/
-native-ios/Tokenfield.xcodeproj/project.xcworkspace/xcuserdata/
+native-ios/Fill.xcodeproj/xcuserdata/
+native-ios/Fill.xcodeproj/project.xcworkspace/xcuserdata/
 
 # Local development and user data
-Tokenfield 开发库*/
+Fill 开发库*/
 AI-HANDOFF.md
 docs/development/
 docs/superpowers/
@@ -46,5 +46,5 @@ tsconfig.tsbuildinfo
 !/scripts/fill-brand.test.mjs
 !/scripts/site-estimate.test.mjs
 !/scripts/verify-release-privacy.py
-!/scripts/verify-tokenfield-page-switches.zsh
+!/scripts/verify-fill-page-switches.zsh
 !/scripts/website.test.mjs

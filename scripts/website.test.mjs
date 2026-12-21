@@ -1,3 +1,4 @@
+import { formatRelease } from '../.github/release-notes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
@@ -64,21 +65,146 @@ test('the subpath deployment includes local resources and every profile-card var
   assert.doesNotMatch(html, /<(?:script|img|iframe)\s[^>]*src="(?:https?:)?\/\//);
 });
 
-test('the app, site, and release use the same project and version', () => {
+// A local build may be ahead of the public DMG only when the first changelog
+// entry explicitly records that exact build. Tags and release checks stay strict.
+function verifyVersions(pbx, changelog, published, publishing) {
+  const headings = [...changelog.matchAll(/^## (\[Unreleased\] )?盏 · Fill (\d+\.\d+\.\d+)（Build (\d+)）/gm)];
+  assert.ok(headings.length);
+  const [, pending, version, build] = headings[0];
+  const stable = headings[pending ? 1 : 0];
+  assert.ok(stable && !stable[1]);
+  assert.equal(stable[2], published.version);
+  assert.equal(Number(stable[3]), published.build);
+  if (pending) {
+    assert.ok(!publishing, 'Review the public manifest and remove the pending marker before releasing.');
+    assert.ok(Number(build) > published.build);
+    const old = published.version.split('.').map(Number);
+    const next = version.split('.').map(Number);
+    const changed = next.findIndex((n, i) => n !== old[i]);
+    assert.ok(changed === -1 || next[changed] > old[changed]);
+  }
+  for (const [field, expected] of [['CURRENT_PROJECT_VERSION', build], ['MARKETING_VERSION', version]]) {
+    const all = [...pbx.matchAll(new RegExp(field + ' = ([^;]+);', 'g'))];
+    assert.ok(all.length >= 6);
+    for (const match of all) assert.equal(match[1], expected, field);
+  }
+}
+
+test('reject unmarked version drift, mixed targets and pending releases', () => {
+  const site = {version: '1.0.0', build: 10};
+  const preview = '## [Unreleased] 盏 · Fill 1.0.1（Build 11）\n';
+  const released = '## 盏 · Fill 1.0.0（Build 10）';
+  const build = 'MARKETING_VERSION = 1.0.1; CURRENT_PROJECT_VERSION = 11;\n'.repeat(6);
+  verifyVersions(build, preview + released, site, false);
+  assert.throws(() => verifyVersions(build, released, site, false));
+  assert.throws(() => verifyVersions(build, preview + released, site, true));
+  assert.throws(() => verifyVersions(build.replace('11;', '10;'), preview + released, site, false));
+  assert.throws(() => verifyVersions(build, preview + released, {...site, build: 9}, false));
+  verifyVersions(build, preview.replace('[Unreleased] ', ''), {version: '1.0.1', build: 11}, true);
+});
+
+test('the app, site, and release follow the documented project and builds', () => {
   const url = new URL(release.downloadURL);
   const [owner, name] = url.pathname.split('/').slice(1);
   const project = 'https://github.com/' + owner + '/' + name;
   const homepage = 'https://' + owner.toLowerCase() + '.github.io/' + name + '/';
   for (const source of ['App/DesktopCommands.swift', 'Features/Settings/AppInformationViews.swift']) {
-    const text = read(join(root, 'native-ios/Tokenfield', source));
+    const text = read(join(root, 'native-ios/Fill', source));
     assert.ok(text.includes(project + '"'));
     assert.ok(text.includes(homepage + '"'));
   }
-  assert.ok(read(join(root, 'native-ios/Tokenfield/Services/Pro/AppUpdateService.swift')).includes(homepage + 'version.json'));
-  const pbx = read(join(root, 'native-ios/Tokenfield.xcodeproj/project.pbxproj'));
-  assert.ok(pbx.includes('CURRENT_PROJECT_VERSION = ' + release.build + ';'));
-  assert.ok(pbx.includes('MARKETING_VERSION = ' + release.version + ';'));
+  assert.ok(read(join(root, 'native-ios/Fill/Services/Pro/AppUpdateService.swift')).includes(homepage + 'version.json'));
+  const pbx = read(join(root, 'native-ios/Fill.xcodeproj/project.pbxproj'));
+  verifyVersions(pbx, read(join(root, 'CHANGELOG.md')), release,
+    process.env.FILL_VERIFY_RELEASE === '1' || process.env.GITHUB_REF_TYPE === 'tag');
   assert.ok(html.includes('href="' + homepage + '"'));
   assert.ok(html.includes(release.version + ' · Build ' + release.build));
   assert.doesNotMatch(html, /previous (?:mac )?beta|旧版下载|已发布的旧版/i);
+});
+
+test('release template and current draft keep both languages in sync', () => {
+  const changes = read(join(root, 'CHANGELOG.md'));
+  const {title, body, markdown} = formatRelease(changes);
+  const template = read(join(root, '.github', 'RELEASE_TEMPLATE.md'));
+  assert.equal(markdown, '# ' + title + '\n\n' + body);
+  assert.equal(template.split('\n')[0], '# V{{VERSION}} {{CODENAME}}');
+  assert.equal(template.split('\n')[2], body.split('\n')[0]);
+  assert.equal(template.split('\n---\n').at(-1), body.split('\n---\n').at(-1));
+  assert.ok(existsSync(join(site, 'assets', 'app-icon.png')));
+  const titleLine = '### ' + title;
+  const missing = changes.replace(/(#### 更新日志\n\n)1\. [^\n]+\n/, '$1');
+  const wrong = changes.replace('#### 更新日志\n\n1.', '#### 更新日志\n\n2.');
+  for (const broken of [missing, wrong, changes.replace(titleLine, titleLine + ' Extra'),
+                        changes.replace('#### Changelog', '#### 更新日志'),
+                        changes.replace('其他修复与性能优化', '{{未填}}'),
+                        changes.replace('**Other fixes and performance improvements**', '**Misc**'),
+                        changes.replace('brew install --cask', 'brew upgrade'),
+                        changes.replace('Runezyq/fill/main/site/assets/app-icon.png', 'unrelated/repo/main/site/assets/app-icon.png'),
+                        changes.replace('**其他修复与性能优化**', '**别的主题**'),
+                        changes.replace('#### Changelog', '#### Changelog\n#### Changelog'),
+                        changes.replace(/(#### 更新日志\n\n1\. )[^\n]+/, '$1**English** Only English.'),
+                        changes.replace('\n---\n', '\n#### Thanks\n\n---\n')]) {
+    assert.throws(() => formatRelease(broken));
+  }
+  const sample = template.replace('V{{VERSION}} {{CODENAME}}', 'V1.2.3 Trial')
+    .replace(/<!--[\s\S]*?-->/, '## Thanks\nA verified contribution.')
+    .replace(/\{\{[A-Z_]+\}\}/g, 'Test').replace(/\{\{.+?\}\}/g, '测试').replace(/^#/gm, '###');
+  const rendered = formatRelease('## 盏 · Fill 1.2.3（Build 45）\n\n' + sample);
+  assert.ok(rendered.body.includes('\n## Thanks\n'));
+  assert.ok(!formatRelease('## 盏 · Fill 1.2.3（Build 45）\n\n' +
+    sample.replace('#### Thanks\nA verified contribution.\n', '')).body.includes('Thanks'));
+});
+
+test('the Ripple gallery has both languages and loads the film only on demand', () => {
+  const gallery = read(join(site, 'ripple.js'));
+  const css = read(join(site, 'ripple.css'));
+  const video = html.match(/<video\b[^>]*>/)?.[0];
+  assert.ok(video && video.includes('preload="none"') && video.includes('controls'));
+  assert.doesNotMatch(video, /(?:autoplay|\ssrc=)/);
+  assert.doesNotMatch(html, /(?:prefetch|preload)[^>]+\.mp4/i);
+  assert.match(html, /href="#film"/);
+  assert.ok(gallery.includes('reduce.matches'));
+  assert.ok(gallery.includes('player.pause()'));
+  const shots = [...html.matchAll(/data-scene="([a-z]+)"/g)].map(match => match[1]);
+  assert.deepEqual(shots, ['month', 'price', 'share', 'dark']);
+  for (const language of ['zh', 'en']) {
+    for (const name of [...shots, 'overview']) {
+      const image = readFileSync(join(site, 'assets', 'film', name + '-' + language + '.webp'));
+      assert.equal(image.toString('ascii', 8, 12), 'WEBP');
+    }
+    const movie = readFileSync(join(site, 'assets', 'film', 'fill-' + language + '.mp4'));
+    assert.equal(movie.toString('ascii', 4, 8), 'ftyp');
+    assert.ok(movie.indexOf('moov') > 0 && movie.indexOf('mdat') > movie.indexOf('moov'));
+    assert.ok(html.includes('assets/film/fill-' + language + '.mp4'));
+  }
+  assert.ok(css.includes('prefers-reduced-motion'));
+  for (const file of ['bowl', 'waterside', 'drop']) {
+    const name = 'assets/film/' + file + '.webp';
+    assert.ok((html + css + gallery).includes(name));
+    assert.ok(existsSync(join(site, name)));
+  }
+});
+
+test('the download includes its matching checksum, signing notice and release notes', () => {
+  const tag = new URL(release.downloadURL).pathname.split('/')[5];
+  assert.equal(tag, 'v' + release.version);
+  for (const source of [html, read(join(root, 'README.md')), read(join(root, 'README.en.md'))]) {
+    assert.ok(source.includes(release.downloadURL + '.sha256'));
+    assert.ok(source.includes('/releases/tag/' + tag));
+    assert.match(source, /未经 Apple 公证|not been notarized by Apple/);
+  }
+});
+
+test('the two introductions link to real files and account for the whole sample', () => {
+  for (const file of ['README.md', 'README.en.md']) {
+    const body = read(join(root, file));
+    assert.ok(body.includes('#film') && body.includes('#demo'));
+    const figures = [...body.matchAll(/\d{1,3}(?:,\d{3}){2}/g)].map(match => Number(match[0].replaceAll(',', '')));
+    assert.equal(figures.length, 3);
+    assert.equal(figures[0], figures[1] + figures[2]);
+    for (const [, ref] of body.matchAll(/(?:\]\(|\bsrc(?:set)?=")([^)"\s#]+)/g)) {
+      if (/^https:\/\//.test(ref)) continue;
+      assert.ok(existsSync(join(root, ref)), 'Missing local reference ' + ref);
+    }
+  }
 });

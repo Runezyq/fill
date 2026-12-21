@@ -1,7 +1,7 @@
-#if os(macOS) && TOKENFIELD_MAC_LIVE_ACTIVITY
+#if os(macOS) && FILL_MAC_LIVE_ACTIVITY
 import ActivityKit
 import Foundation
-import TokenfieldCore
+import FillCore
 
 @available(macOS 27.3, *)
 struct CodexActivityAttributes: ActivityAttributes {

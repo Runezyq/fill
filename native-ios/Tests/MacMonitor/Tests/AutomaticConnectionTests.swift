@@ -19,7 +19,7 @@ private actor DiscoveryGate {
 
 final class AutomaticConnectionTests: XCTestCase {
     private func fixture(_ id: String = "automatic-fixture") throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("TokenfieldAuto-" + UUID().uuidString)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FillAuto-" + UUID().uuidString)
         let folder = root.appendingPathComponent("sessions/2026/11/05")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let content = """
@@ -32,7 +32,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testFreshLaunchConnectsDiscoveredLogsWithoutBookmark() async throws {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let root = try fixture()
         let store = CodexMonitorStore(defaults: defaults, discovery: { root })
@@ -47,7 +47,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testSavedSelectionTakesPriorityOverAutomaticDiscovery() async throws {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let root = try fixture("saved-selection")
         let saved = Data([1,2,3])
@@ -61,7 +61,7 @@ final class AutomaticConnectionTests: XCTestCase {
 
     @MainActor func testExpiredScopeRecoversOnlyTheSameReadOnlyRootOrSessionsFolder() async throws {
         let root = try fixture("same-directory")
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name); try? FileManager.default.removeItem(at: root) }
         for selected in [root, root.appendingPathComponent("sessions", isDirectory: true)] {
@@ -82,7 +82,7 @@ final class AutomaticConnectionTests: XCTestCase {
     @MainActor func testExpiredCustomSelectionNeverReadsAnUnrelatedDirectory() async throws {
         let selected = try fixture("custom")
         let other = try fixture("other")
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer {
             defaults.removePersistentDomain(forName: name)
@@ -102,7 +102,7 @@ final class AutomaticConnectionTests: XCTestCase {
 
     @MainActor func testExpiredScopeDiscoveryCannotUndoAUserDisconnect() async throws {
         let root = try fixture()
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name); try? FileManager.default.removeItem(at: root) }
         let saved = try root.bookmarkData(includingResourceValuesForKeys: [.pathKey])
@@ -122,7 +122,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testDisconnectPersistsAndExplicitRetryReenablesAutomaticConnection() async throws {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let root = try fixture()
         let first = CodexMonitorStore(defaults: defaults, discovery: { root })
@@ -138,7 +138,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testMissingLogsLeaveActionableDisconnectedState() async {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let store = CodexMonitorStore(defaults: defaults, discovery: { nil })
         defer { store.disconnect(); defaults.removePersistentDomain(forName: name) }
@@ -150,7 +150,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testDelayedDiscoverySuccessCannotReconnectAfterDisconnect() async throws {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let root = try fixture()
         let gate = DiscoveryGate()
@@ -164,7 +164,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testDelayedDiscoveryFailureCannotOverwriteDisconnect() async {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let gate = DiscoveryGate()
         let store = CodexMonitorStore(defaults: defaults, discovery: { try await gate.discover() })
@@ -176,7 +176,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testCancelledDiscoveryDoesNotPublishConnection() async throws {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let root = try fixture()
         let gate = DiscoveryGate()
@@ -189,7 +189,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testFailedSelectionKeepsOriginalConnectionAndBookmarkAcrossRestart() async throws {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let original = try fixture("original-selection")
         let fallback = try fixture("unwanted-default")
@@ -210,7 +210,7 @@ final class AutomaticConnectionTests: XCTestCase {
     }
 
     @MainActor func testFailedBookmarkCreationKeepsOriginalConnectionAcrossRestart() async throws {
-        let name = "TokenfieldAutoTests-" + UUID().uuidString
+        let name = "FillAutoTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         let original = try fixture("original-selection")
         let replacement = try fixture("replacement")

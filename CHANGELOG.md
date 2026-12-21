@@ -1,5 +1,43 @@
 # 更新日志 · Changelog
 
+## 盏 · Fill 1.0.1（Build 31） · 2026-12-21
+
+### V1.0.1 Ripple
+
+<img src="https://raw.githubusercontent.com/Runezyq/fill/main/site/assets/app-icon.png" width="72" height="72" alt="盏 · Fill">
+
+#### Changelog
+
+1. **Mac controls** In light mode, the selected sidebar item uses black text on translucent glass; drag between time ranges, reports or settings tabs while the labels stay still.
+2. **Usage overview** Click a tool to filter the chart without shifting nearby bubbles; the 90-day trend fits in a standard window.
+3. **First connection** Start with one tool; Fill distinguishes an empty folder from a source it can read only in part.
+4. **Usage details** Open Sources in Overview to compare local and synced usage, check which tokens have prices and see when each quota window was last reported and when it resets.
+5. **Accounts and calendar** The accounts page shows five-hour and weekly balances side by side; the calendar counts down only to reported resets in the future.
+6. **GitHub profile cards** The totals card breaks down usage by tool; the daily card shows peak usage and active days; preview at phone width and copy Markdown for one or both cards.
+7. **Ledger recovery** Review changes to monthly fees by currency, renewal dates, accounts and local connections before restoring; if the ledger changes, refresh the comparison first.
+8. **Ledger cleanup** Removed quick usage logging, break-even estimates and simulated plan comparisons; saved notes remain readable and no longer drive token or cost estimates.
+9. **Other fixes and performance improvements** Exported monthly reports stay legible in dark mode; returning to a report keeps the selected month; hidden sharing previews pause updates.
+
+#### 更新日志
+
+1. **Mac 界面** 浅色模式下，侧栏选中项采用黑字和半透明玻璃底；拖动滑块切换时段、战报或设置时，文字保持原位。
+2. **用量概览** 点击工具筛选走势时，旁边的圆球保持原位；常规窗口可一次看完 90 天的趋势。
+3. **首次接入** 可以先连接一个工具；区分目录为空和只能读取部分记录的情况。
+4. **读数来源** 在概览里点「读数来源」，可对照本机与其他设备的用量，查看哪些 Token 有价格，以及各额度窗口的上报时间和重置时间。
+5. **账号与日历** 账号页并排显示 5 小时和周剩余额度；日历只对已上报且尚未到来的重置时间倒计时。
+6. **GitHub 主页卡片** 总量卡按工具列出用量；每日卡标出单日峰值和活跃天数；可按手机宽度预览，复制单张或双张卡片的 Markdown。
+7. **账本恢复** 恢复前可按币种核对月费变化，查看续费日、账号和本机连接的差异；账本有变动时，先刷新对比再恢复。
+8. **账本精简** 移除快捷记次、会员回本估算和模拟比价；旧手记仍可查看，手记次数不再用于推算 Token 和费用。
+9. **其他修复与性能优化** 深色模式下导出的月报文字更清晰；切回战报会保留选中的月份；离开分享页后暂停预览刷新。
+
+---
+
+**Fill is free. 盏可免费使用。**
+
+```sh
+brew install --cask runezyq/tap/fill
+```
+
 ## 盏 · Fill 1.0.0（Build 23） · 2026-12-20
 
 - 盏里的水表示当前剩余额度。菜单栏可以看任务进度，订阅和 API 用量分别显示。
@@ -43,7 +81,7 @@
 - **第三方 Agent「今日花费优先」与多来源模型计价**：实时进度、概览与设置页优先展示「今日花费」而非原始调用数；内置常见模型价格表（DeepSeek / OpenAI / Anthropic / Gemini / Qwen / MiniMax / Kimi / GLM），支持手动自定义或一键生成提示词由 AI 自动写入价格配置。
 - **自定义显示币种 & GitHub 卡片独立币种选择**：应用默认显示币种聚焦「人民币 ¥ / 美元 \$ / 自定义」，继续通过 Frankfurter (ECB) 接口自动刷新参考汇率并支持任意自定义币种；GitHub 主页卡片的等价 API 价值新增独立币种选择（跟随应用 / 人民币 ¥ / 美元 \$ / 自定义）。
 - **关于页极简外链、侧栏应用图标与 DeepSeek Harness 稳定重连**：关于页仅保留官方 GitHub 仓库入口；侧栏左上角切换为真实应用图标；修复 DeepSeek Harness 等本地目录 Agent 重装/重启后安全域书签失效导致消失的问题（支持默认目录自动发现与失活回退）。
-- **验证**：`TokenfieldCore` 245 项与全部 5 套原生测试（共 **370 项**）全部通过。
+- **验证**：`FillCore` 245 项与全部 5 套原生测试（共 **370 项**）全部通过。
 
 ## v1.1.2beta2（Build 12）— 2026-12-13
 
@@ -51,7 +89,7 @@
 
 - **修复 Codex 5 小时 / 7 天额度环与菜单栏弹窗过早变灰**：实时进度页（`CodexDashboard`）与菜单栏灵动胶囊弹窗现统一以 `resetsAt` 判断 5h / 7d 窗口活跃状态（与概览页口径一致），不再在 Codex 任务结束满 5 分钟后误灰为「上次 XX%」，在窗口真正重置前持续展示活跃额度与重置倒计时。
 - **Codex 日志单行上限提升与按日目录实时监听**：`CodexLogReader` 单行解析上限从 256 KB 提升至 **1 MB**（防止大上下文工具回执行被截断），并将当天本地 / UTC 的 `~/.codex/sessions/YYYY/MM/DD` 子目录纳入 macOS `kqueue` 监听目标，确保新会话和进度变更第一时间刷新。
-- **验证**：`TokenfieldCore` 全部 **240 项**单元测试通过。
+- **验证**：`FillCore` 全部 **240 项**单元测试通过。
 
 ## v1.1.2beta1（Build 11）— 2026-12-13
 
@@ -60,7 +98,7 @@
 - **AppKit 单页隔离容器（`MacPageContainer`）与 120Hz 原生切页**：每个页面独立托管 `NSHostingController` / `AttributeGraph`，隐藏页离树即暂停定时刷新与布局计算；切页动效由 120Hz 原生 Core Animation 驱动，彻底消除切页卡顿。
 - **恢复 macOS 原生 Liquid Glass 动效 & 侧栏精简**：重构 `CohesiveSegmentedBar` 与侧栏选中滑轨，窗口标题栏与画布背景无缝融合；侧栏收敛为「监测 / 分享 / 账本 / 偏好」，并将月度账单与费用对比整合为「订阅账本」。
 - **第三方 Agent 一等支持与自定义简称**：
-  - 自动发现 `~/.tokenfield/agent-bridge/<agent-id>.json`（协议见 `docs/AGENT-BRIDGE.md`），设置页内置「一键复制接入提示词」，优先以本机只读方式零 Token 消耗完成接入。
+  - 自动发现 `~/.fill/agent-bridge/<agent-id>.json`（协议见 `docs/AGENT-BRIDGE.md`），设置页内置「一键复制接入提示词」，优先以本机只读方式零 Token 消耗完成接入。
   - 新增 **DeepSeek Harness**、**MiniMax**、**OpenCode** 等本地目录只读解析；接入后在「设置 → 显示的 Agent」独立开关，并与内置 5 源一致进入实时进度、菜单栏胶囊与 GitHub 主页卡片。
   - 支持自定义任意内置或第三方 Agent 的显示名称与菜单栏简称（如 `DSH`、`OC`）。
 - **全中文额度口径、Antigravity 双池配额与双窗口真实可用裁决（`QuotaUsabilityResolver`）**：
@@ -69,7 +107,7 @@
 - **菜单栏灵动胶囊、热力图与 GitHub 卡片升级**：
   - 修复菜单栏胶囊双边框叠影，新增「空闲时自动隐藏」开关（空闲 30 秒自动隐藏，新任务/待审批立即显示），支持第三方 Agent 完成闪烁。
   - 修复近 12 周热力图与 24 小时高峰分布快速滑动悬停跳动；GitHub 主页卡片支持第三方 Agent、后台异步渲染与加宽名称列；设置页双栏重新对齐并补充语言切换重启提示。
-  - 开启二进制 `.strings` 输出与本地化查表缓存，后台异步合并同步账本；`TokenfieldCore` 单元测试扩充至 **239 项**。
+  - 开启二进制 `.strings` 输出与本地化查表缓存，后台异步合并同步账本；`FillCore` 单元测试扩充至 **239 项**。
 
 ## v1.1.1（Build 10）— 2026-12-07
 
@@ -107,13 +145,13 @@
 - **首次启动三步新手引导**：macOS 与 iOS 均可在启动时通过原生三步向导完成「语言与默认币种确认 → 本地 Agent 与工作空间选择 → 就绪总览」，并支持一键开启分步交互引导；随时可在「设置 → 重开新手引导」重新打开。静默后台自启（`--background`）保持不弹窗。
 - **启动自动读取系统语言与默认币种**：首次启动自动读取系统语言和系统货币（支持 `CNY` / `USD` / `JPY`）；若读取不到或暂不支持，自动按语言降级为「简体中文 + 人民币」或「English + USD」。设置页外观卡片常驻默认显示币种切换。
 - **修复 Antigravity Token 统计偏低（1%）的问题**：
-  - `AntigravityLogReader` 与 `tokenfield-quota` 插件（v1.1.0）现将 `cache_read_tokens` 纳入总 Token 口径（与 Codex 保持一致），并增量扫描全部历史会话按本地时区生成每日明细。
+  - `AntigravityLogReader` 与 `fill-quota` 插件（v1.1.0）现将 `cache_read_tokens` 纳入总 Token 口径（与 Codex 保持一致），并增量扫描全部历史会话按本地时区生成每日明细。
   - 修复 GitHub 主页卡片聚合器此前仅读取单日数据、缓存输入计价偏差的问题；`GitHubCardLedger.upsert` 按来源合并，回填 Antigravity 历史数据时不再影响同日 Codex 历史记录。
   - 自动过滤过期超过 12 小时或陈旧超过 48 小时的 5h/7d 采样，看板与菜单栏胶囊优雅回退展示实时 Token 消耗。
 
 ## v1.0.0（Build 1）— 2026-12-06（首个开源正式版）
 
-Tokenfield（额度终端）首个开源正式版发布，面向 Apple Silicon（`arm64`）macOS 14+，纯本地只读、零对话上传。
+Fill（额度终端）首个开源正式版发布，面向 Apple Silicon（`arm64`）macOS 14+，纯本地只读、零对话上传。
 
 ### 核心功能
 

@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseQuota, refresh } from '../antigravity-plugin/tokenfield-quota/scripts/refresh-account-quota.mjs';
+import { parseQuota, refresh } from '../antigravity-plugin/fill-quota/scripts/refresh-account-quota.mjs';
 
 const bucket = (id, fraction, reset) => ({ id, window: id.split('-').at(-1), remaining_fraction: fraction, reset_time: reset });
 const success = (...buckets) => ({
@@ -89,8 +89,8 @@ test('older success or failure cannot overwrite a newer attempt',async t=>{
 
 test('bridge picks one family before either window, rejects unknown models and missing samples',async t=>{
   const dir=await folder(t);
-  const script=fileURLToPath(new URL('../antigravity-plugin/tokenfield-quota/scripts/sync-quota.mjs',import.meta.url));
-  const plugin=join(dir,'plugin_data','tokenfield-quota');
+  const script=fileURLToPath(new URL('../antigravity-plugin/fill-quota/scripts/sync-quota.mjs',import.meta.url));
+  const plugin=join(dir,'plugin_data','fill-quota');
   const sampleDir=join(dir,'plugin_data','agy-powertools');
   await mkdir(sampleDir,{recursive:true});
   const entry=(id,fraction)=>({id,checkpoints:[{fraction,atMs:Date.now()-3000}]});
@@ -113,8 +113,8 @@ test('bridge picks one family before either window, rejects unknown models and m
 
 test('optional samples cannot mix profiles or revive conflicting or invalid readings',async t=>{
   const dir=await folder(t);
-  const script=fileURLToPath(new URL('../antigravity-plugin/tokenfield-quota/scripts/sync-quota.mjs',import.meta.url));
-  const plugin=join(dir,'plugin_data','tokenfield-quota');
+  const script=fileURLToPath(new URL('../antigravity-plugin/fill-quota/scripts/sync-quota.mjs',import.meta.url));
+  const plugin=join(dir,'plugin_data','fill-quota');
   const sampleDir=join(dir,'plugin_data','agy-powertools');
   await mkdir(sampleDir,{recursive:true});
   const stamp=Date.now()-1000;
@@ -145,9 +145,9 @@ test('optional samples cannot mix profiles or revive conflicting or invalid read
 
 test('sidecar --once runs only usage --json, preserves good data on CLI failure and recovers', async t=>{
   const home=await folder(t);
-  const script=fileURLToPath(new URL('../antigravity-plugin/tokenfield-quota/scripts/refresh-account-quota.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../antigravity-plugin/fill-quota/scripts/refresh-account-quota.mjs',import.meta.url));
   const cli=join(home,'mock agy.mjs');
-  const plugin=join(home,'data','plugin_data','tokenfield-quota');
+  const plugin=join(home,'data','plugin_data','fill-quota');
   const goodPath=join(plugin,'account-quota.json');
   const statusPath=join(plugin,'account-quota-status.json');
   await writeFile(cli, [
@@ -163,7 +163,7 @@ test('sidecar --once runs only usage --json, preserves good data on CLI failure 
   const run=(mode,result=valid)=>spawnSync(process.execPath,[script,'--once'],{
     cwd:home,encoding:'utf8',timeout:12000,
     env:{HOME:home,PATH:process.env.PATH,MODE:mode,RESULT:JSON.stringify(result),
-         TOKENFIELD_AGY_APP_DATA_DIR:join(home,'data'),TOKENFIELD_AGY_USAGE_CLI:cli}
+         FILL_AGY_APP_DATA_DIR:join(home,'data'),FILL_AGY_USAGE_CLI:cli}
   });
   const first=run('ok');
   assert.equal(first.status,0,first.stderr);

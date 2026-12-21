@@ -40,6 +40,8 @@ struct PageTransitionChecks {
         app.setActivationPolicy(.prohibited)
         Task {
             do {
+                try checkSourceMenu()
+                try await checkNativeControls()
                 try await run()
                 try await NavigationChecks.run()
                 print("PASS · Mac 页面切换、后台暂停、单一点击目标与超时回收")
@@ -55,6 +57,124 @@ struct PageTransitionChecks {
     struct Failure: Error, CustomStringConvertible {
         let description: String
         init(_ message: String) { description = message }
+    }
+
+    static func checkNativeControls() async throws {
+        @MainActor final class Values {
+            var input = ""
+            var submits = 0
+            var choice = 0
+            var writes: [Int] = []
+        }
+        let state = Values()
+        let original = NSImage(size: .init(width: 512, height: 512))
+        let view = NSHostingView(rootView: VStack {
+            AgentSearchField(placeholder: "Search", query: Binding(get: { state.input }, set: { state.input = $0 })) {
+                state.submits += 1
+            }
+            AgentSegments(items: [.init(value: 0, label: "Codex", image: original),
+                                  .init(value: 1, label: "GPT", image: nil)],
+                          selection: Binding(get: { state.choice }, set: { state.choice = $0; state.writes.append($0) }))
+                .frame(width: 300, height: 38)
+        }.frame(width: 360, height: 130))
+        let rect = NSRect(x: (NSScreen.main?.frame.maxX ?? 800) - 2, y: 10, width: 360, height: 130)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderBack(nil)
+        defer { window.close() }
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(90))
+        func find<T: NSView>(_ type: T.Type, in current: NSView) -> T? {
+            if let result = current as? T { return result }
+            for child in current.subviews {
+                if let result = find(type, in: child) { return result }
+            }
+            return nil
+        }
+        guard let field = find(NSSearchField.self, in: view),
+              let delegate = field.delegate as? AgentSearchField.Coordinator,
+              field.recentsAutosaveName == nil, field.maximumRecents == 0 else {
+            throw Failure("Expected a native search field without history")
+        }
+        field.stringValue = "代码"
+        delegate.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        guard state.input == "代码", state.submits == 0 else { throw Failure("Typing should only filter") }
+        let editor = NSTextView()
+        guard delegate.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))),
+              state.submits == 1 else { throw Failure("Return did not open exactly one result") }
+        field.stringValue = ""
+        _ = field.sendAction(field.action, to: field.target)
+        guard state.input.isEmpty, state.submits == 1 else { throw Failure("Clear submitted a search") }
+        guard find(NSSegmentedControl.self, in: view) == nil, original.size.width == 512 else {
+            throw Failure("Selection must use the glass rail and preserve the original image")
+        }
+        // Post only to our test window. Real events exercise SwiftUI hit testing,
+        // including releases over a different segment and reselecting the same one.
+        func pointer(_ kind: NSEvent.EventType, _ x: CGFloat) throws {
+            guard let event = NSEvent.mouseEvent(with: kind, location: CGPoint(x: x, y: 49),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: kind == .leftMouseUp ? 0 : 1) else { throw Failure("Could not build event") }
+            NSApp.postEvent(event, atStart: false)
+        }
+        for _ in 0..<2 {
+            try pointer(.leftMouseDown, 250)
+            try await Task.sleep(for: .milliseconds(60))
+            try pointer(.leftMouseUp, 250)
+            try await Task.sleep(for: .milliseconds(110))
+        }
+        guard state.writes == [1] else { throw Failure("Reselection wrote \(state.writes)") }
+        try pointer(.leftMouseDown, 250)
+        try await Task.sleep(for: .milliseconds(70))
+        try pointer(.leftMouseDragged, 103)
+        try await Task.sleep(for: .milliseconds(70))
+        guard state.writes == [1] else { throw Failure("Dragging committed a preview") }
+        try pointer(.leftMouseUp, 103)
+        try await Task.sleep(for: .milliseconds(120))
+        guard state.writes == [1, 0], original.size.width == 512 else {
+            throw Failure("Drag should commit once without changing the source logo: \(state.writes)")
+        }
+        for count in 2...5 {
+            let width = CGFloat(count * 60)
+            for index in 0..<count {
+                let x = 30 + CGFloat(index * 60)
+                for rtl in [false, true] {
+                    let value = GlassTrack.position(x: rtl ? width - x : x, width: width, count: count, rtl: rtl)
+                    guard Int(value.rounded()) == index else { throw Failure("Incorrect segment in mirrored rail") }
+                }
+            }
+            guard GlassTrack.position(x: -30, width: width, count: count, rtl: false) == 0,
+                  GlassTrack.position(x: width + 50, width: width, count: count, rtl: false) == CGFloat(count-1),
+                  GlassTrack.position(x: 3, width: 0, count: count, rtl: true) == 0 else {
+                throw Failure("Drag must stay within the first and last segments")
+            }
+        }
+        print("PASS · 原生搜索、回车与清空。玻璃滑块点击和拖动各提交一次，保留图标尺寸，双向布局与边界通过")
+    }
+
+    static func checkSourceMenu() throws {
+        // Use real AppKit images, including a full-size bitmap. A symbol alone
+        // cannot reproduce the native menu's image-size regression.
+        func height<M: View>(_ title: String, _ mark: M) -> CGFloat {
+            let menu = OverviewSourceMenu(title: title) {
+                mark
+            } items: {
+                Button("All") {}
+            }
+            let host = NSHostingView(rootView: menu.frame(width: 160))
+            return host.fittingSize.height
+        }
+        let normal = height("All", Image(systemName: "square.stack.3d.up"))
+        guard normal >= 16, normal <= 34 else { throw Failure("Unexpected menu height: \(normal)") }
+        for (title, side) in [("Codex", 256), ("DeepSeek Harness", 512)] {
+            let image = NSImage(size: NSSize(width: side, height: side))
+            let selected = height(title, Image(nsImage: image).resizable().scaledToFit().frame(width: 19, height: 19))
+            guard abs(normal - selected) < 0.5 else {
+                throw Failure("Source filter moved for \(title): \(normal) → \(selected)")
+            }
+        }
+        print("PASS · 来源菜单切换图标与长名称时高度保持 \(normal) pt")
     }
 
     static func run() async throws {
@@ -77,7 +197,7 @@ struct PageTransitionChecks {
                 let jobs = probe.jobs.filter { $0.value != 0 }
                 if probe.active == [id], jobs == [id: 1], visible.count == 1,
                    let top = visible.first, top.frame == host.view.bounds,
-                   top.layer?.animation(forKey: "tokenfield.page.fade") == nil,
+                   top.layer?.animation(forKey: "fill.page.fade") == nil,
                    slots.filter({ $0.hitTest(point) != nil }) == [top] {
                     print("✓ \(title) · 当前 \(id) · 保留 \(slots.count) · 活动任务 1")
                     return
@@ -159,7 +279,7 @@ private enum NavigationChecks {
     private struct Detail: View {
         let model: Model
         let route: MacDetailRoute
-        @Environment(\.tokenfieldJumpToTab) private var jump
+        @Environment(\.fillJumpToTab) private var jump
         @Environment(\.dismiss) private var dismiss
 
         var body: some View {

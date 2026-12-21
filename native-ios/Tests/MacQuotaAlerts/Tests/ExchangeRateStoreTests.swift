@@ -1,5 +1,5 @@
 import XCTest
-import TokenfieldCore
+import FillCore
 @testable import MacQuotaAlertsHarness
 
 @MainActor final class ExchangeRateStoreTests: XCTestCase {

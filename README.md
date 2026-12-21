@@ -1,56 +1,58 @@
 # 盏 · Fill
 
-[官网与演示](https://runezyq.github.io/fill/)　[下载 Mac 版](https://github.com/Runezyq/fill/releases/latest)　[更新日志](CHANGELOG.md)　[English](README.en.md)
+在 Mac 菜单栏看 AI 编程任务、额度和花费。
 
-盏里的水，代表还能用多少。看一眼 Mac 菜单栏，就知道哪个 Agent 正在工作、离重置还有多久。用 API 时，看今天花了多少 Token 和钱。
+[下载 1.0.1 Ripple](https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg)　[看 48 秒短片](https://runezyq.github.io/fill/#film)　[在线试用](https://runezyq.github.io/fill/#demo)　[更新日志](CHANGELOG.md)　[English](README.en.md)
 
-[![Fill 概览及菜单栏演示，使用模拟数据](site/assets/cover.png)](https://runezyq.github.io/fill/#demo)
+[![盏的 Mac 概览，展示过去 30 天的示例数据和各工具的用量](site/assets/film/overview-zh.webp)](https://runezyq.github.io/fill/#preview)
+
+## 为什么叫盏
+
+后台还在跑测试，下一轮任务要不要等到额度重置再开？看一眼菜单栏就能决定。
+
+盏把余量画成水位。水越少，离上限越近。空盏表示用完了，短横线表示暂时没有可靠的单一读数。用 API 时，菜单栏里看用量和花费。
+
+## 从菜单栏开始
+
+1. **看任务**　先连一个常用工具。Codex 在跑测试、Claude Code 在改文件，或有任务在等你确认，菜单栏会随新事件更新。打开「活动」看详情。能显示的内容取决于工具提供的记录。
+2. **看重置时间**　[Antigravity](docs/ANTIGRAVITY.md) 分开列出 Gemini 与 Claude / GPT 的 5 小时和 7 天额度。读取失败时保留上一次成功读数，标出时间和原因。家庭共享显示整个池的余量。
+3. **对账**　[Codex](docs/CODEX-API.md) 的订阅额度和 API 花费分开显示。代理轮换上游账号时，记录仍归到同一个 API 入口。可从 CC Switch 导入、填写实付金额或设置提醒。
+4. **查来源**　在「概览」切换 5 小时、24 小时、7 天、30 天或 90 天，按 Token 或 API 等值比较。打开「读数来源」，核对本机与同步用量、计价范围和额度窗口。只上报模型时，倍速显示未知。
+5. **恢复前先核对**　导入旧账本前，预览各币种的月费、续费日、账号增减和本机连接。对照无误后再恢复。[迁移与回退](docs/MIGRATION.md)
+
+上图的示例共计 **157,496,147 Token**。其中 152,242,031 有单价，另外 5,254,116 仍算入用量。API 等值只估算有单价的部分，实付以服务商账单为准。
+
+## 把用量放在 GitHub 主页
+
+打开「分享 → 用量卡片」，选工具和时段，按手机宽度预览。总量卡看各工具的占比，每日卡看峰值和活跃天数。可以只保存 PNG，或复制一张、两张卡片的 Markdown。下面是独立的卡片示例。
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/sample-stats-dark.svg">
+    <img alt="总量与工具占比" src="site/assets/sample-stats.svg" width="400">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/sample-daily-dark.svg">
+    <img alt="每日用量和活跃天数" src="site/assets/sample-daily.svg" width="400">
+  </picture>
+</p>
+
+自动发布、金额和每日明细文件默认关闭。即使只引用一张，发布也会更新深浅两套共四张 SVG。盏会检查目标仓库、分支和工作区，遇到无关改动或尚未推送的提交就会停止。[设置与发布范围](GITHUB-CARDS.md)
 
 ## 安装
 
-[下载盏 · Fill 1.0.0 · Build 23](https://github.com/Runezyq/fill/releases/download/v1.0.0/Fill-1.0.0-macOS-arm64.dmg)　[校验文件](https://github.com/Runezyq/fill/releases/download/v1.0.0/Fill-1.0.0-macOS-arm64.dmg.sha256)　[构建源码](docs/BUILD.md)
-
-适用于 Apple 芯片的 Mac，系统为 macOS 14 或更新版本。打开 DMG，将「盏 · Fill」拖入「应用程序」。首次打开，在设置里连接常用的编程助手。也可以使用 Homebrew。
+**1.0.1 Ripple · Build 31** 适用于 Apple 芯片的 Mac，需要 macOS 14 或更新版本。打开 [DMG](https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg)，将「盏 · Fill」拖入「应用程序」。也可以使用 Homebrew。
 
 ```sh
 brew install --cask runezyq/tap/fill
 ```
 
-本版采用本机临时签名，未经 Apple 公证。请从[发行页](https://github.com/Runezyq/fill/releases/tag/v1.0.0)核对校验值。**如用过旧版，请先导出账本，保留原应用**，再按[迁移说明](docs/MIGRATION.md)核对。iPhone 版可从源码构建，需要 iOS 17 或更新版本。
+**免费。本版采用本机临时签名，未经 Apple 公证。** 请核对 [SHA-256 校验文件](https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg.sha256)。从 1.0.0 更新前请先备份账本并保留原应用，升级后先检查原有记录，无需重复导入。iPhone 版需从源码构建，要求 iOS 17 或更新版本。
 
-## 看懂这只盏
+## 数据与权限
 
-水多，剩余额度就多。空盏表示额度用尽，短横线表示目前没有可靠的单一读数。多个窗口同时有效时，取当前工具余量较少的窗口。将鼠标停在图标上可查看来源。账号切换、额度过期或多个工具并行时，请看各自明细。API 计费看金额，不把提醒线当作余额。
+用量在本机统计。更新检查、汇率、额度查询、云同步和 GitHub 发布会按功能连接相应服务。账号助手可按你的操作切换本机登录或 API 配置。反馈时请隐去密钥、对话、账号和本机路径。
 
-## 从菜单栏开始
+在「设置 → 通用 → 功能模块」选择需要的功能。其他工具可参考[本机接入说明](docs/AGENT-BRIDGE.md)和[自定义概览卡](docs/MODULES.md)。
 
-**看任务。** 在设置中连接你使用的工具。任务有了新事件，菜单栏会显示正在改文件、运行测试或等待确认。进入「活动」看详情。可读取的信息取决于工具写入的记录。
-
-**看额度。** [Antigravity](docs/ANTIGRAVITY.md) 按 Gemini、Claude / GPT 分组，同时列出 5 小时和 7 天的剩余量与重置时间。读取失败时保留上次成功数据，标出时间和原因。共享账号显示整个池的余量。
-
-**对账。** [Codex 的订阅和 API](docs/CODEX-API.md) 分开显示。通过兼容 API 调用时按入口汇总，不把轮换的上游误当成本机账号。可从 CC Switch 选取入口、录入账单金额并设置提醒。概览可按 7、30、90 天比较 Token 和 API 等值，估算金额与实际支付分开。
-
-**只开自己用的。** 在「设置 → 通用 → 功能模块」选择活动、花费、账号、日历、账本或分享。其他工具可参考[本机接入说明](docs/AGENT-BRIDGE.md)，自定义概览卡见[功能模块](docs/MODULES.md)。
-
-## 把一张用量图放到 GitHub
-
-在「分享 → 用量卡片」选工具、时间范围和主题。先预览，想自己留一份就导出 PNG。下图使用示例数据。
-
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/assets/sample-stats-dark.svg">
-    <img alt="总量与各工具占比示例" src="site/assets/sample-stats.svg" width="49%">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/assets/sample-daily-dark.svg">
-    <img alt="每日用量趋势示例" src="site/assets/sample-daily.svg" width="49%">
-  </picture>
-</p>
-
-自动发布默认关闭。确认目标仓库、分支和公开字段后，应用才会用本机 Git 提交深浅各两张 SVG。发现无关改动或本地提交尚未同步时停止。金额和每日明细文件需要另外选择。[设置主页卡片 →](GITHUB-CARDS.md)
-
-## 数据与网络
-
-用量由本机解析。工具目录、账号助手、通知和同步按需要授权。更新检查、汇率、供应商额度查询等功能会连接对应服务。账号助手按你的操作切换本机登录或 API 配置。请勿把包含凭据、真实对话或个人路径的文件附到公开反馈中。
-
-[构建与测试](docs/BUILD.md)　[反馈问题](https://github.com/Runezyq/fill/issues)　[图标与致谢](CREDITS.md)
+[官网](https://runezyq.github.io/fill/)　[发行说明](https://github.com/Runezyq/fill/releases/tag/v1.0.1)　[构建与测试](docs/BUILD.md)　[反馈问题](https://github.com/Runezyq/fill/issues)　[图标与致谢](CREDITS.md)

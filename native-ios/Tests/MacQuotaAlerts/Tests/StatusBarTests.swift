@@ -1,12 +1,12 @@
 import AppKit
 import XCTest
-@testable import TokenfieldCore
+@testable import FillCore
 @testable import MacQuotaAlertsHarness
 
 @MainActor
 final class StatusBarTests: XCTestCase {
     func testCompactMenuPreservesBothFamiliesOnPluginFailureAndDoesNotCallThemCurrent() throws {
-        let name = "tokenfield.menu.privacy." + UUID().uuidString
+        let name = "fill.menu.privacy." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let controller = CodexStatusBarController(navigation: CodexNotificationNavigation(),
@@ -38,7 +38,7 @@ final class StatusBarTests: XCTestCase {
     }
 
     func testExpiredLogKeepsLastReadingAndDoesNotRepeatWaitingCopy() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "tokenfield.menu-bar-stale.\(UUID().uuidString)"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "fill.menu-bar-stale.\(UUID().uuidString)"))
         let controller = CodexStatusBarController(navigation: CodexNotificationNavigation(),
                                                  preferences: CodexMenuBarPreferences(defaults: defaults))
         let old = Date().addingTimeInterval(-600)
@@ -61,7 +61,7 @@ final class StatusBarTests: XCTestCase {
             scannedAt: now, warnings: 0, bytesRead: 0)
     }
     func testMenuInformationUsesNativePrimaryTextInsteadOfDisabledMenuColor() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "tokenfield.menu-bar-detail.\(UUID().uuidString)"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "fill.menu-bar-detail.\(UUID().uuidString)"))
         let preferences = CodexMenuBarPreferences(defaults: defaults)
         preferences.mode = .detailed
         let controller = CodexStatusBarController(navigation: CodexNotificationNavigation(), preferences: preferences)
@@ -80,7 +80,7 @@ final class StatusBarTests: XCTestCase {
     }
 
     func testCompactMenuKeepsQuotaResetAndTaskButOmitsMetadataAndNavigation() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "tokenfield.menu-bar-compact.\(UUID().uuidString)"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "fill.menu-bar-compact.\(UUID().uuidString)"))
         let preferences = CodexMenuBarPreferences(defaults: defaults)
         let controller = CodexStatusBarController(navigation: CodexNotificationNavigation(), preferences: preferences)
         controller.update(snapshot: quotaSnapshot(), connected: true)
@@ -97,7 +97,7 @@ final class StatusBarTests: XCTestCase {
     }
 
     func testCustomPanelFieldsOnlyShowSelectedSections() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "tokenfield.menu-bar-custom.\(UUID().uuidString)"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "fill.menu-bar-custom.\(UUID().uuidString)"))
         let preferences = CodexMenuBarPreferences(defaults: defaults)
         preferences.mode = .custom
         for field in CodexMenuBarPreferences.Field.allCases {
@@ -150,7 +150,7 @@ final class StatusBarTests: XCTestCase {
     }
 
     func testMenuBarPresetsPreserveCustomSelectionAcrossRelaunches() throws {
-        let domain = "tokenfield.menu-bar-tests.\(UUID().uuidString)"
+        let domain = "fill.menu-bar-tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
         let preferences = CodexMenuBarPreferences(defaults: defaults)

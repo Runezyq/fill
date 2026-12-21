@@ -1,13 +1,13 @@
 {
-  "version": "1.0.0",
-  "build": 23,
-  "releasedAt": "2026-12-20",
-  "downloadURL": "https://github.com/Runezyq/fill/releases/download/v1.0.0/Fill-1.0.0-macOS-arm64.dmg",
-  "sha256": "43dcb68804f097a8fab74ef8e303517afddae52c6d64a24377bf0e628fdce357",
+  "version": "1.0.1",
+  "build": 31,
+  "releasedAt": "2026-12-21",
+  "downloadURL": "https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg",
+  "sha256": "cdbf4f439d0828e1feee5a34fb1a728a638f1d1e90a3d507099beec1b7a22353",
   "notes": [
-    "菜单栏水位显示当前可用额度，运行时可查看 Agent 进度。",
-    "分别查看 Gemini 和 Claude / GPT 的 5 小时、周窗口与重置时间。",
-    "概览支持按 Token 和 API 等值查看，实付可单独记录。",
-    "首次从旧版迁移请先导出账本并保留旧应用。本版使用本机临时签名，未经 Apple 公证。"
+    "概览新增「读数来源」，按时段核对本机与同步用量、计价范围和重置时间。",
+    "首次接入可从一个工具开始。账号页并排显示 5 小时和周余量。",
+    "GitHub 主页卡片支持按手机宽度预览，单独复制总量卡或每日卡的引用。",
+    "恢复前可查看月费、续费日和账号变化。请先备份账本。本版采用本机临时签名，未经 Apple 公证。"
   ]
 }

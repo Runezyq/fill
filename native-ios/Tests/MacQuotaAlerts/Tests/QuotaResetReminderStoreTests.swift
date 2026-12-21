@@ -1,6 +1,6 @@
 import XCTest
 @testable import MacQuotaAlertsHarness
-@testable import TokenfieldCore
+@testable import FillCore
 
 @MainActor
 final class QuotaResetReminderStoreTests: XCTestCase {
@@ -39,7 +39,8 @@ final class QuotaResetReminderStoreTests: XCTestCase {
         XCTAssertEqual(f.transport.pending.values.first?.deliveryDate, f.base.addingTimeInterval(5_400))
     }
 
-    func testDefaultClockSkewGraceIsAppliedToRecoveryDeliveryDate() async {
+    func testRecoveryUsesOnlyOneSecondForCalendarPrecision() async {
+        XCTAssertEqual(CodexQuotaResetReminderStore.defaultRecoveryGraceSeconds, 1)
         let f = Fixture(graceSeconds: CodexQuotaResetReminderStore.defaultRecoveryGraceSeconds)
         f.observe(primary: 3_600, secondary: 86_400, primaryUsed: 0, secondaryUsed: 100)
         await f.store.setEnabled(true)

@@ -43,7 +43,7 @@ function positionSwitch(el) {
   el.style.setProperty('--thumb-width', selected.offsetWidth + 'px');
 }
 
-const themeKey = 'tokenfield.theme';
+const themeKey = 'fill.theme';
 let preferred;
 try { preferred = localStorage.getItem(themeKey); } catch {}
 
@@ -65,9 +65,9 @@ function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $('#theme use').setAttribute('href', dark ? '#sun' : '#moon');
   $('#theme').setAttribute('aria-pressed', String(dark));
-  $('meta[name="theme-color"]').content = dark ? '#191816' : '#faf9f6';
+  $('meta[name="theme-color"]').content = dark ? '#171716' : '#faf9f7';
   $('.nav .brand img').src = dark ? 'assets/mark-dark.svg' : 'assets/mark.svg';
-  $$('.app-tile, .mac-brand img, .meter img, footer .brand img, .app-release img, #download>img').forEach(img => {
+  $$('.mac-brand img, .meter img, footer .brand img, .app-release img, #download>img').forEach(img => {
     img.src = dark ? 'assets/app-icon-dark.png' : 'assets/app-icon.png';
   });
   showCards(theme);
@@ -156,7 +156,7 @@ const agents = {
     reset: tr('2 小时 08 分', '2h 08m'), tint: '#5087df'},
   claude: {name: 'Claude Code', icon: 'claude-code', status: tr('正在运行测试', 'Running tests'), short: 58, week: 81,
     reset: tr('47 分钟', '47m'), tint: '#e38c67'},
-  agy: {name: 'Antigravity', icon: 'antigravity', status: tr('Gemini · 正在规划', 'Gemini · Planning'), short: 26, week: 68,
+  agy: {name: 'Antigravity', icon: 'antigravity', status: tr('Gemini · 正在规划', 'Gemini · Planning'), short: 22, week: 68,
     reset: tr('1 小时 24 分', '1h 24m'), tint: '#30aba6'},
   deep: {name: 'DeepSeek Harness', icon: 'deepseek-harness', status: tr('正在读取项目', 'Reading project'),
     price: '$0.12', tokens: '96.0K', tint: '#636879'}

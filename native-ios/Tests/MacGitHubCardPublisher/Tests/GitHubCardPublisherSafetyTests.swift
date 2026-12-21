@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import TokenfieldCore
+import FillCore
 @testable import MacGitHubCardPublisherHarness
 
 /// Runs real `SystemGitCommandRunner` against local temporary bare remotes by injecting
@@ -98,11 +98,11 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("tokenfield-ghcard-safety-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("fill-ghcard-safety-\(UUID().uuidString)", isDirectory: true)
         mirrorRoot = tempRoot.appendingPathComponent("mirror", isDirectory: true)
         try FileManager.default.createDirectory(at: mirrorRoot, withIntermediateDirectories: true)
 
-        suiteName = "tokenfield.ghcard.safety.tests.\(UUID().uuidString)"
+        suiteName = "fill.ghcard.safety.tests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
     }
@@ -252,7 +252,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         try runGit(["symbolic-ref", "HEAD", "refs/heads/homepage"], in: bare)
         let result = await store.publishNow(input: makeInput(), now: makeDate(day: 15), calendar: shanghaiCalendar)
         guard case .failure = result else { return XCTFail("Remote HEAD changed. Expected a stop.") }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: local.appendingPathComponent("tokenfield").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: local.appendingPathComponent("fill").path))
         XCTAssertFalse(runner.recordedArguments.contains { ["commit", "push"].contains($0.first ?? "") })
     }
 
@@ -281,9 +281,33 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         try runGit(["push", "origin", "main"], in: peer)
         let result = await store.publishNow(input: makeInput(), now: makeDate(day: 15), calendar: shanghaiCalendar)
         XCTAssertEqual(try runGit(["rev-parse", "HEAD"], in: local), before)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: local.appendingPathComponent("tokenfield").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: local.appendingPathComponent("fill").path))
         XCTAssertFalse(runner.recordedArguments.contains { ["add", "commit", "rebase", "push"].contains($0.first ?? "") })
         guard case .failure = result else { return XCTFail("Behind must stop before writing.") }
+    }
+
+    func testPriorScheduleCannotWriteToRenamedFolder() async throws {
+        let (_, _, runner, store) = try makeFixture(defaultBranch: "profile", remoteURLStyle: "ssh-url")
+        let input = makeInput()
+        let date = makeDate(day: 15)
+        let preview = await store.preparePublication(input: input, now: date, calendar: shanghaiCalendar)
+        let plan = try XCTUnwrap(preview)
+        let result = await store.publishNow(input: input, approvedPreview: plan, enablesSchedule: true,
+                                            now: date, calendar: shanghaiCalendar)
+        guard case .success = result else { return XCTFail("Fixture did not enable scheduling") }
+        let key = "github-card.schedule-approval.v3"
+        let saved = try XCTUnwrap(defaults.data(forKey: key))
+        var values = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        for paths in [nil, ["previous/stats.svg"]] as [[String]?] {
+            values["targetPaths"] = paths
+            defaults.set(try JSONSerialization.data(withJSONObject: values), forKey: key)
+            let updated = GitHubCardPublisherStore(defaults: defaults, gitRunner: runner)
+            XCTAssertFalse(updated.isAutomatic)
+            XCTAssertTrue(updated.scheduleNeedsReview)
+            runner.resetRecordedArguments()
+            await updated.evaluateDailyAutoPublishIfNeeded(inputProvider: { input }, now: makeDate(day: 17), calendar: shanghaiCalendar)
+            XCTAssertTrue(runner.recordedArguments.isEmpty)
+        }
     }
 
     func testFirstApprovalPublishesNowThenSurvivesRestartAndHonorsPause() async throws {
@@ -467,7 +491,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
     func testIgnoredSymlinkedAndEditedCardsAreNeverOverwritten() async throws {
         for kind in ["ignored", "linked", "modified"] {
             let (_, local, runner, store) = try makeFixture(ownerRepo: "octocat/\(kind)")
-            let dir = local.appendingPathComponent("tokenfield")
+            let dir = local.appendingPathComponent("fill")
             let target = dir.appendingPathComponent("stats.svg")
             let external = tempRoot.appendingPathComponent("outside-\(kind)")
             try "keep".write(to: external, atomically: true, encoding: .utf8)
@@ -477,7 +501,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try "hand-edited".write(to: target, atomically: true, encoding: .utf8)
                 if kind == "ignored" {
-                    try "tokenfield/\n".write(to: local.appendingPathComponent(".git/info/exclude"), atomically: true, encoding: .utf8)
+                    try "fill/\n".write(to: local.appendingPathComponent(".git/info/exclude"), atomically: true, encoding: .utf8)
                 }
             }
             let result = await store.publishNow(input: makeInput())
@@ -498,7 +522,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         await store.publishNow(input: input, approvedPreview: try XCTUnwrap(plan), enablesSchedule: true,
                                now: date, calendar: shanghaiCalendar)
         let before = try runGit(["rev-parse", "HEAD"], in: bare)
-        let file = local.appendingPathComponent("tokenfield/stats.svg")
+        let file = local.appendingPathComponent("fill/stats.svg")
         let created = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         runner.resetRecordedArguments()
         let next = date.addingTimeInterval(900)
@@ -583,14 +607,14 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
             holder.store = store
             let result = await store.publishNow(input: makeInput())
             guard case .failure = result else { return XCTFail("Missed changed \(kind)") }
-            XCTAssertFalse(FileManager.default.fileExists(atPath: local.appendingPathComponent("tokenfield").path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: local.appendingPathComponent("fill").path))
             XCTAssertFalse(runner.recordedArguments.contains { ["add","commit","push"].contains($0.first ?? "") })
         }
     }
 
     func testBranchRaceBeforeExplicitPushKeepsTheNewLocalCommitUnpublished() async throws {
         let (bare, local, runner, store) = try makeFixture { args, repo in
-            guard args.first == "ls-remote", FileManager.default.fileExists(atPath: repo.appendingPathComponent("tokenfield/stats.svg").path) else { return nil }
+            guard args.first == "ls-remote", FileManager.default.fileExists(atPath: repo.appendingPathComponent("fill/stats.svg").path) else { return nil }
             return GitCommandOutput(exitCode: 0, stdout: "ref: refs/heads/docs\tHEAD\n", stderr: "")
         }
         let before = try runGit(["rev-parse", "HEAD"], in: bare)
@@ -647,11 +671,11 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         XCTAssertTrue(error.localizedDescription.contains("工作区有无关改动"))
         XCTAssertTrue(error.localizedDescription.contains("secret-notes.txt"))
 
-        // Verify nothing was committed, pushed, stashed, or written to tokenfield/
+        // Verify nothing was committed, pushed, stashed, or written to fill/
         XCTAssertEqual(try runGit(["rev-parse", "HEAD"], in: localRepo), beforeLocalHead)
         XCTAssertEqual(try runGit(["rev-parse", "refs/heads/main"], in: bareRepo), beforeRemoteHead)
         XCTAssertEqual(try runGit(["diff", "--cached", "--name-only"], in: localRepo), "secret-notes.txt")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: localRepo.appendingPathComponent("tokenfield").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: localRepo.appendingPathComponent("fill").path))
         XCTAssertFalse(runner.recordedArguments.contains { $0.first == "commit" || $0.first == "push" })
     }
 
@@ -665,14 +689,14 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         XCTAssertEqual(res1, .failure(.dirtyWorkingTree(paths: ["README.md"])))
         XCTAssertEqual(try runGit(["rev-parse", "refs/heads/main"], in: bareRepo), beforeRemoteHead)
 
-        // Restore README, add untracked unrelated file inside tokenfield/
+        // Restore README, add untracked unrelated file inside fill/
         try runGit(["checkout", "--", "README.md"], in: localRepo)
-        let extraDir = localRepo.appendingPathComponent("tokenfield/data", isDirectory: true)
+        let extraDir = localRepo.appendingPathComponent("fill/data", isDirectory: true)
         try FileManager.default.createDirectory(at: extraDir, withIntermediateDirectories: true)
         try "other\n".write(to: extraDir.appendingPathComponent("other-device.jsonl"), atomically: true, encoding: .utf8)
 
         let res2 = await store.publishNow(input: makeInput(), now: makeDate(day: 15), calendar: shanghaiCalendar)
-        XCTAssertEqual(res2, .failure(.dirtyWorkingTree(paths: ["tokenfield/data/other-device.jsonl"])))
+        XCTAssertEqual(res2, .failure(.dirtyWorkingTree(paths: ["fill/data/other-device.jsonl"])))
         XCTAssertFalse(runner.recordedArguments.contains { $0.contains("--autostash") })
     }
 
@@ -681,7 +705,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
     func testRejectsLocalAheadCommitWithChangesAndWithoutChanges() async throws {
         let (bareRepo, localRepo, runner, store) = try makeFixture()
 
-        // First publish cleanly so tokenfield/ files exist on both local & remote
+        // First publish cleanly so fill/ files exist on both local & remote
         let initial = await store.publishNow(input: makeInput(), now: makeDate(day: 15), calendar: shanghaiCalendar)
         guard case .success(.published(_, commitCreated: true)) = initial else {
             return XCTFail("Expected initial clean publish to succeed, got \(initial)")
@@ -846,10 +870,10 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
                     .filter { !$0.isEmpty }
             )
             let expectedFiles: Set<String> = [
-                "tokenfield/stats.svg",
-                "tokenfield/stats-dark.svg",
-                "tokenfield/daily.svg",
-                "tokenfield/daily-dark.svg"
+                "fill/stats.svg",
+                "fill/stats-dark.svg",
+                "fill/daily.svg",
+                "fill/daily-dark.svg"
             ]
             XCTAssertEqual(committedFiles, expectedFiles)
 
@@ -885,9 +909,9 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
 
     func testDetailsRequireConfirmationAndMatchThePreviewWithPrivateHistoryPreserved() async throws {
         let (bareRepo, localRepo, _, store) = try makeFixture()
-        let dataDirectory = localRepo.appendingPathComponent("tokenfield/data", isDirectory: true)
+        let dataDirectory = localRepo.appendingPathComponent("fill/data", isDirectory: true)
         try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
-        let legacyPath = "tokenfield/data/Mac.jsonl"
+        let legacyPath = "fill/data/Mac.jsonl"
         let legacy = """
         {"date":"2026-12-15","codex":1000000,"cursor":900000,"estimated_cost_usd":42.5}
         """
@@ -917,7 +941,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
             input: makeInput(), approvedPreview: reviewed, now: now, calendar: shanghaiCalendar
         )
         guard case .success(.published) = result else { return XCTFail("Expected the confirmed file list to publish.") }
-        let jsonl = try runGit(["show", "HEAD:tokenfield/usage.jsonl"], in: bareRepo)
+        let jsonl = try runGit(["show", "HEAD:fill/usage.jsonl"], in: bareRepo)
         XCTAssertEqual(jsonl, reviewed.bundle.publicJSONL?.trimmingCharacters(in: .newlines))
         XCTAssertTrue(jsonl.contains("\"codex\":1000000"))
         XCTAssertFalse(jsonl.contains("cursor"))
@@ -974,7 +998,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
     func testPushRejectsAnUnexpectedPathOrChangedPreviewBytesInTheOnlyCommit() async throws {
         for (repository, tamperedPath) in [
             ("octocat/extra-path", "draft.txt"),
-            ("octocat/rewritten-card", "tokenfield/stats.svg")
+            ("octocat/rewritten-card", "fill/stats.svg")
         ] {
             let (bareRepo, localRepo, runner, store) = try makeFixture(ownerRepo: repository) { arguments, directory in
                 guard Array(arguments.prefix(2)) == ["cat-file", "commit"] else { return nil }
@@ -1053,7 +1077,7 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
     func testConflictingRemoteUpdateStopsBeforeEditingTheWorkingTree() async throws {
         let (bareRepo, localRepo, _, store) = try makeFixture()
 
-        // 1. Initial publish so tokenfield/stats.svg exists on remote
+        // 1. Initial publish so fill/stats.svg exists on remote
         let initial = await store.publishNow(input: makeInput(), now: makeDate(day: 15), calendar: shanghaiCalendar)
         guard case .success(.published(_, commitCreated: true)) = initial else {
             return XCTFail("Expected initial publish to succeed, got \(initial)")
@@ -1066,11 +1090,11 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         try runGit(["config", "user.email", "peer@example.com"], in: peerDir)
         try runGit(["config", "commit.gpgsign", "false"], in: peerDir)
         try "<svg>conflicting remote edit</svg>\n".write(
-            to: peerDir.appendingPathComponent("tokenfield/stats.svg"),
+            to: peerDir.appendingPathComponent("fill/stats.svg"),
             atomically: true,
             encoding: .utf8
         )
-        try runGit(["add", "tokenfield/stats.svg"], in: peerDir)
+        try runGit(["add", "fill/stats.svg"], in: peerDir)
         try runGit(["commit", "-m", "remote conflicting svg change"], in: peerDir)
         try runGit(["push", "origin", "main"], in: peerDir)
 
@@ -1106,16 +1130,16 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         XCTAssertEqual(GitHubCardPublisherStore.sanitizedRemoteDescription("invalid address with fixture-secret"), "origin")
 
         let allowed: Set<String> = [
-            "tokenfield/stats.svg",
-            "tokenfield/stats-dark.svg",
-            "tokenfield/daily.svg",
-            "tokenfield/daily-dark.svg",
-            "tokenfield/data/Mac.jsonl"
+            "fill/stats.svg",
+            "fill/stats-dark.svg",
+            "fill/daily.svg",
+            "fill/daily-dark.svg",
+            "fill/data/Mac.jsonl"
         ]
-        let porcelainClean = " M tokenfield/stats.svg\0?? tokenfield/data/Mac.jsonl\0"
+        let porcelainClean = " M fill/stats.svg\0?? fill/data/Mac.jsonl\0"
         XCTAssertEqual(GitHubCardPublisherStore.parseUnexpectedPorcelainZPaths(porcelainClean, allowedFiles: allowed), [])
 
-        let porcelainDirty = " M tokenfield/stats.svg\0R  new name.txt\0old name.txt\0?? 中文 笔记.md\0"
+        let porcelainDirty = " M fill/stats.svg\0R  new name.txt\0old name.txt\0?? 中文 笔记.md\0"
         XCTAssertEqual(
             GitHubCardPublisherStore.parseUnexpectedPorcelainZPaths(porcelainDirty, allowedFiles: allowed),
             ["new name.txt", "old name.txt", "中文 笔记.md"]

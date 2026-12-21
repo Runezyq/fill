@@ -36,7 +36,7 @@ Antigravity 需先确认中断会话和受限模型池，按引导完成 Google 
 
 点「复制给 Agent 的填写说明」获取当前入口、日期与币种。将说明和你确认的累计实付金额发给本机 Agent。以下演示入口为 `relay-demo`，实际操作请用按钮提供的入口标识和本地日期。
 
-文件为 `~/.tokenfield/agent-bridge/codex-spend/relay-demo.json`。
+文件为 `~/.fill/agent-bridge/codex-spend/relay-demo.json`。
 
 ```json
 {"version":1,"route":"relay-demo","day":"2026-12-19","amount":12.38,"currency":"CNY"}

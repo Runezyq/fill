@@ -1,0 +1,12 @@
+FILL_MAC_BUNDLE_ID = app.fill.quota
+FILL_MAC_DISPLAY_NAME = 盏 · Fill
+
+// Xcode's SDK condition is separate from Swift's runtime #available check.
+// The project supports Xcode 27.2 and later; explicitly opt out the pre-27.3 SDKs.
+FILL_MAC_ACTIVITY_CONDITION = FILL_MAC_LIVE_ACTIVITY
+FILL_MAC_ACTIVITY_CONDITION[sdk=macosx26*] =
+FILL_MAC_ACTIVITY_CONDITION[sdk=macosx27.0*] =
+FILL_MAC_ACTIVITY_CONDITION[sdk=macosx27.1*] =
+FILL_MAC_ACTIVITY_CONDITION[sdk=macosx27.2] =
+FILL_MAC_ACTIVITY_CONDITION[sdk=macosx27.2.*] =
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(FILL_MAC_ACTIVITY_CONDITION)

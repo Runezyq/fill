@@ -18,10 +18,10 @@ final class UninstallerModel: ObservableObject {
 
     init() {
         let info = Bundle.main.infoDictionary ?? [:]
-        latestVersion = info["TokenfieldLatestVersion"] as? String ?? "未知"
+        latestVersion = info["FillLatestVersion"] as? String ?? "未知"
         finder = OldAppFinder(
             latestVersion: latestVersion,
-            latestBuild: info["TokenfieldLatestBuild"] as? String ?? "",
+            latestBuild: info["FillLatestBuild"] as? String ?? "",
             protectedApps: [Bundle.main.bundleURL, Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("盏 · Fill.app")]
         )
     }
@@ -32,8 +32,8 @@ final class UninstallerModel: ObservableObject {
         let fm = FileManager.default
         let roots = [URL(fileURLWithPath: "/Applications", isDirectory: true), fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)]
         let legacy = [
-            fm.temporaryDirectory.appendingPathComponent("TokenfieldLocal/TokenfieldMac.app"),
-            URL(fileURLWithPath: "/private/tmp/TokenfieldLocal/TokenfieldMac.app")
+            fm.temporaryDirectory.appendingPathComponent("FillLocal/FillMac.app"),
+            URL(fileURLWithPath: "/private/tmp/FillLocal/FillMac.app")
         ]
         let running = NSWorkspace.shared.runningApplications
             .filter { $0.bundleIdentifier == OldAppFinder.bundleID }.compactMap(\.bundleURL)
@@ -100,14 +100,14 @@ final class UninstallerModel: ObservableObject {
         }
         for process in running where !process.isTerminated {
             guard process.terminate() else {
-                throw NSError(domain: "TokenfieldUninstaller", code: 1, userInfo: [NSLocalizedDescriptionKey: "请先正常退出这个旧版本，再重新扫描。"])
+                throw NSError(domain: "FillUninstaller", code: 1, userInfo: [NSLocalizedDescriptionKey: "请先正常退出这个旧版本，再重新扫描。"])
             }
         }
         for _ in 0..<50 {
             if running.allSatisfy(\.isTerminated) { return }
             try await Task.sleep(for: .milliseconds(200))
         }
-        throw NSError(domain: "TokenfieldUninstaller", code: 2, userInfo: [NSLocalizedDescriptionKey: "旧版本尚未退出。请处理它的未保存提示并退出后，再重新扫描；没有强制关闭应用。"])
+        throw NSError(domain: "FillUninstaller", code: 2, userInfo: [NSLocalizedDescriptionKey: "旧版本尚未退出。请处理它的未保存提示并退出后，再重新扫描；没有强制关闭应用。"])
     }
 }
 
@@ -215,7 +215,7 @@ final class UninstallerDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct TokenfieldUninstallerApp: App {
+struct FillUninstallerApp: App {
     @NSApplicationDelegateAdaptor(UninstallerDelegate.self) private var delegate
     var body: some Scene {
         Window("卸载旧版本", id: "uninstaller") { UninstallerView() }

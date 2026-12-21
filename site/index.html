@@ -6,18 +6,18 @@
   <title>盏 · Fill · 在 Mac 菜单栏看 AI 任务和额度</title>
   <meta name="description" content="在 Mac 菜单栏查看 Codex、Claude Code 和 Antigravity 的任务进度，核对 5 小时和每周额度、Token 用量与 API 花费。试用网页演示，下载 Apple 芯片版或查看源码。">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#faf9f6">
+  <meta name="theme-color" content="#faf9f7">
   <meta name="referrer" content="no-referrer">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:site_name" content="Fill">
   <meta property="og:url" content="https://runezyq.github.io/fill/">
   <meta property="og:title" content="Fill · 在 Mac 菜单栏看 AI 任务和额度">
-  <meta property="og:description" content="任务跑到哪了？额度还够吗？在 Mac 上查看进度、重置时间和 API 花费。">
+  <meta property="og:description" content="在 Mac 菜单栏看任务进度、额度余量和重置时间。按模型估算 API 花费，核对有多少用量参与了计价。">
   <meta property="og:image" content="https://runezyq.github.io/fill/assets/cover.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Fill 的 Mac 菜单栏、额度面板和用量概览">
+  <meta property="og:image:alt" content="盏 · Fill，玻璃盏中的水位代表 AI 剩余额度">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://runezyq.github.io/fill/">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -26,7 +26,12 @@
   <script src="estimate.js" defer></script>
   <script src="app.js" defer></script>
   <script src="motion.js" defer></script>
-  <noscript><style>.monitor,.demo-foot,#theme,#mobile,#fault,.copy,.gallery-bar,.lang,#cost,.cta .outline{display:none!important}noscript a{text-decoration:underline}#demo{padding:12px 24px;text-align:center;background:var(--page)}.panorama{display:block!important}.intro{margin:auto}.intro-bottom{align-items:center}.samples button{pointer-events:none}</style></noscript>
+  <link rel="stylesheet" href="ripple.css">
+  <script src="ripple.js" defer></script>
+  <noscript><style>
+    #theme,#mobile,#fault,.copy,.gallery-bar,.lang,#cost,.scenes,.enlarge,#watch,#preview .cta,[href="#cost"]{display:none!important}
+    .samples button,.drop,#open-shot{pointer-events:none}
+  </style></noscript>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -54,7 +59,7 @@
     <a class="brand" href="#start"><img src="assets/mark.svg" width="29" height="29" alt="">盏 · Fill</a>
     <nav id="links" aria-label="主导航" data-label="Navigation">
       <span class="lens" aria-hidden="true"></span>
-      <a href="#demo" data-en="Preview">预览</a>
+      <a href="#preview" data-en="Preview">预览</a>
       <a href="#quota" data-en="Quotas">额度</a>
       <a href="#cost" data-en="Cost">费用</a>
       <a href="#cards" data-en="Cards">卡片</a>
@@ -69,19 +74,46 @@
   </div>
 </header>
 <main id="start">
-  <div class="panorama">
-    <section class="intro wrap" aria-labelledby="title">
-      <img class="app-tile" alt="" width="98" height="98" src="assets/app-icon.png">
+  <section class="opening" aria-labelledby="title">
+    <div class="opening-text">
       <h1 id="title"><span lang="zh-Hans">盏</span> Fill</h1>
-      <div class="intro-bottom">
-        <p data-en="An AI usage meter for your Mac.">在 Mac 菜单栏看 AI 额度与花费</p>
-        <div class="cta">
-          <a class="button black" href="#install" data-open><svg class="i"><use href="#apple"/></svg><span data-en="Get for Mac">下载 Mac 版</span></a>
-          <a class="button outline glass" href="#demo"><span data-en="Try Fill">在线试用</span><svg class="i play"><use href="#play"/></svg></a>
-        </div>
-        <small data-en="1.0.0 · Apple silicon · macOS 14+">1.0.0 · Apple 芯片 · macOS 14 及以上</small>
+      <p class="promise" data-en="AI quotas and costs in your Mac menu bar.">在 Mac 菜单栏看 AI 额度和花费。</p>
+      <p class="line" data-en="Track progress and resets for Codex, Claude Code and Antigravity.">查看 Codex、Claude Code 和 Antigravity 的进度与重置时间。</p>
+      <div class="cta">
+        <a class="button black" href="#install" data-open><svg class="i"><use href="#apple"/></svg><span data-en="Get for Mac">下载 Mac 版</span></a>
+        <a class="button outline glass" href="#film" aria-haspopup="dialog" aria-controls="film" id="watch"><svg class="i play"><use href="#play"/></svg><span data-en="Watch">看短片</span><span class="clock">0:48</span></a>
       </div>
-    </section>
+      <div class="system-line">
+        <span data-en="Free · Apple silicon · macOS 14+">免费 · Apple 芯片 · macOS 14+</span>
+        <a href="https://github.com/Runezyq/fill/releases/tag/v1.0.1">1.0.1 Ripple<svg class="i ne"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+    <button class="drop" aria-label="让水滴落入盏中" data-label="Drop water into the bowl" type="button">
+      <img src="assets/film/bowl.webp" alt="" width="1240" height="1240" fetchpriority="high">
+      <canvas width="548" height="548" aria-hidden="true" hidden></canvas>
+    </button>
+  </section>
+  <section id="preview" aria-label="应用实景" data-label="Inside Fill">
+    <figure>
+      <div class="lake">
+        <button id="open-shot" aria-haspopup="dialog" aria-controls="photo" aria-label="放大应用截图" data-label="Enlarge the app screenshot">
+          <img id="shot" src="assets/film/month-zh.webp" alt="过去 30 天各个工具的用量" decoding="async" width="2010" height="1520">
+          <span class="enlarge"><svg class="i"><use href="#expand"/></svg></span>
+        </button>
+      </div>
+      <figcaption>
+        <div class="switch scenes" role="group" aria-label="选择应用截图" data-label="App screenshots">
+          <button data-scene="month" aria-pressed="true" data-en="Usage">用量</button>
+          <button data-scene="price" aria-pressed="false" data-en="Cost">估算</button>
+          <button data-scene="share" aria-pressed="false" data-en="Cards">卡片</button>
+          <button data-scene="dark" aria-pressed="false" data-en="Dark">深色</button>
+        </div>
+        <span class="cta"><a class="text-link" href="#demo" aria-haspopup="dialog" aria-controls="studio"><span data-en="Try Fill">试用菜单栏</span><svg class="i"><use href="#arrow"/></svg></a></span>
+      </figcaption>
+    </figure>
+    <div class="shot-line"><p id="shot-caption" role="status" data-en="In the last 30 days, Antigravity used the most tokens.">近 30 天，Antigravity 用掉的 Token 最多。</p><small data-en="Sample data">示例数据</small></div>
+  </section>
+  <div id="demo-slot" hidden>
     <section id="demo" aria-label="Mac 交互演示，使用样例数据" data-label="Mac demo with sample data">
       <div class="monitor">
         <div class="screen" aria-label="Fill" role="group">
@@ -176,8 +208,8 @@
   <section id="quota" class="section pair">
     <div class="story">
       <p class="eyebrow">Antigravity</p>
-      <h2 data-en="Water shows what’s left.">盏里的水，就是余量。</h2>
-      <p data-en="Select a window and drag the level to see how the icon changes. Each window resets independently.">选一个额度窗口，拖动滑块。每用一点，水位就降一点。5 小时和本周的额度各自重置。</p>
+      <h2 data-en="Two clocks, one glance.">五小时和一周，分开看。</h2>
+      <p data-en="Gemini and Claude / GPT can have different limits. Select a window, then drag the slider to see how the water level tracks what’s left.">Gemini 和 Claude / GPT 各有一组额度。选一个窗口，拖动滑块，盏里的水位会跟着余量升降。</p>
       <div class="water-lab" hidden>
         <svg viewBox="0 0 100 100" aria-hidden="true" class="vessel" fill="currentColor">
           <defs><clipPath id="water-line"><path d="M21 30C23 52 35 64 50 64S77 52 79 30Z"/></clipPath></defs>
@@ -187,12 +219,12 @@
           <rect x="34" y="40" width="32" height="9" rx="4.5" class="missing"/>
         </svg>
         <div class="water-rail">
-          <label for="level"><span id="pool-name">Gemini · 5 小时</span><output for="level" id="level-value">26%</output></label>
-          <input id="level" type="range" min="0" max="100" value="26" aria-describedby="level-help">
+          <label for="level"><span id="pool-name">Gemini · 5 小时</span><output for="level" id="level-value">22%</output></label>
+          <input id="level" type="range" min="0" max="100" value="22" aria-describedby="level-help">
           <span id="level-help" data-en="Drag to adjust the sample quota">拖动试试 · 仅为示例</span>
         </div>
       </div>
-      <p data-en="An empty cup means zero. A dash means the reading failed. Your last good values stay visible.">空盏表示用完了。读不到时用短横标记，保留上次读数、时间和原因。</p>
+      <p data-en="An empty bowl means zero. A failed read keeps the last known values, with the time and reason shown.">空盏表示用完了。读取失败时，盏会保留上一次的读数，标明时间和原因。</p>
       <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/ANTIGRAVITY.md"><span data-en="Connect Antigravity">接入 Antigravity</span><svg class="i ne"><use href="#arrow"/></svg></a>
     </div>
     <div class="quota-lab">
@@ -203,13 +235,13 @@
       <div class="quota-rows">
         <div class="quota-row">
           <b>Gemini</b>
-          <div class="limit"><div><span data-en="5 hours left">5 小时剩余</span><strong>26%</strong></div><meter max="100" value="26" aria-label="Gemini 5h"></meter><small data-en="Resets in 1h 24m">1 小时 24 分后重置</small></div>
-          <div class="limit"><div><span data-en="Week left">本周剩余</span><strong>68%</strong></div><meter max="100" value="68" aria-label="Gemini 7d"></meter><small data-en="Resets in 3d 6h">3 天 6 小时后重置</small></div>
+          <div class="limit"><div><span data-en="5h remaining">5 小时剩余</span><strong>22%</strong></div><meter max="100" value="22" aria-label="Gemini 5h"></meter><small data-en="Resets in 1h 24m">1 小时 24 分后重置</small></div>
+          <div class="limit"><div><span data-en="Week remaining">本周剩余</span><strong>68%</strong></div><meter max="100" value="68" aria-label="Gemini 7d"></meter><small data-en="Resets in 3d 6h">3 天 6 小时后重置</small></div>
         </div>
         <div class="quota-row">
           <b>Claude / GPT</b>
-          <div class="limit"><div><span data-en="5 hours left">5 小时剩余</span><strong>74%</strong></div><meter max="100" value="74" aria-label="Claude / GPT 5h"></meter><small data-en="Resets in 3h 12m">3 小时 12 分后重置</small></div>
-          <div class="limit"><div><span data-en="Week left">本周剩余</span><strong>43%</strong></div><meter max="100" value="43" aria-label="Claude / GPT 7d"></meter><small data-en="Resets in 1d 8h">1 天 8 小时后重置</small></div>
+          <div class="limit"><div><span data-en="5h remaining">5 小时剩余</span><strong>55%</strong></div><meter max="100" value="55" aria-label="Claude / GPT 5h"></meter><small data-en="Resets in 3h 12m">3 小时 12 分后重置</small></div>
+          <div class="limit"><div><span data-en="Week remaining">本周剩余</span><strong>72%</strong></div><meter max="100" value="72" aria-label="Claude / GPT 7d"></meter><small data-en="Resets in 1d 8h">1 天 8 小时后重置</small></div>
         </div>
       </div>
     </div>
@@ -217,9 +249,9 @@
   <section id="cost" class="section pair">
     <div class="story">
       <p class="eyebrow">Codex API</p>
-      <h2 data-en="One bill per API">每个 API，一笔账</h2>
-      <p data-en="Usage stays with your API endpoint when a proxy rotates accounts. You or your agent can enter the actual bill.">代理切换上游账号，用量仍记在同一个 API 下。实付金额可以自己填，也可以让助手代记。</p>
-      <p data-en="Change the counts or rates to try an estimate in this browser.">试着改动用量和单价。计算只在本页进行。</p>
+      <h2 data-en="What went into that estimate?">每笔估算都能核对。</h2>
+      <p data-en="When a proxy rotates accounts, Fill groups usage by API. In Sources, you can see which tokens have a price and which count toward usage only.">代理轮换上游账号时，用量仍归到同一个 API 下。在「读数来源」里，能看到多少 Token 有单价，多少只计入用量。</p>
+      <p data-en="Try your own rates here. The calculation runs in this browser. Check the actual charge with your provider.">改改示例中的单价和用量，直接在浏览器里试算。实际花费以服务商账单为准。</p>
       <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/CODEX-API.md"><span data-en="Set up spending alerts">设置金额提醒</span><svg class="i ne"><use href="#arrow"/></svg></a>
     </div>
     <div class="calculator" role="group" aria-label="API 费用试算" data-label="API cost calculator">
@@ -237,8 +269,8 @@
   </section>
   <section class="section" id="cards">
     <div class="chapter">
-      <div><p class="eyebrow">GitHub</p><h2 data-en="Share your usage">分享用量卡片</h2></div>
-      <p data-en="Save a PNG or update the two cards on your GitHub profile on a schedule. Both support light and dark mode.">保存为 PNG，或让 GitHub 主页定期展示用量和每日趋势。深浅外观各有一套。</p>
+      <div><p class="eyebrow">GitHub</p><h2 data-en="Two cards for GitHub">把用量放在 GitHub 主页</h2></div>
+      <p data-en="See which tools you use most and how your usage changes each day. Preview the cards at phone width, save a PNG or copy Markdown for one or both.">总量卡看工具占比，每日卡看用量起伏。按手机宽度预览，保存 PNG，或复制单张、双张卡片的 Markdown。</p>
     </div>
     <div class="gallery" id="gallery">
       <div class="gallery-bar">
@@ -253,7 +285,7 @@
         <button data-zoom="daily"><img src="assets/sample-daily.svg" data-card="daily" width="500" height="312" alt="查看每日用量示例"></button>
       </div>
     </div>
-    <div class="after-gallery"><p data-en="Publishing is off by default. Review the destination, branch and files first. Costs and daily data files are optional.">发布默认关闭。先确认仓库、分支和文件，再选择是否包含金额和每日明细。</p><a class="text-link" href="https://github.com/Runezyq/fill/blob/main/GITHUB-CARDS.md"><span data-en="Add the cards">添加到主页</span><svg class="i ne"><use href="#arrow"/></svg></a></div>
+    <div class="after-gallery"><p data-en="Publish only if you choose. Even if you embed just one card, publishing updates all four light and dark images. Costs and daily data files are off by default.">自动发布默认关闭。即使主页只引用一张，发布仍会更新深浅两套共四张图。默认不公开金额和每日明细文件。</p><a class="text-link" href="https://github.com/Runezyq/fill/blob/main/GITHUB-CARDS.md"><span data-en="Add the cards">添加到主页</span><svg class="i ne"><use href="#arrow"/></svg></a></div>
   </section>
   <section class="section" id="install">
     <div class="chapter">
@@ -263,14 +295,15 @@
     <div class="download-block">
       <div class="app-release">
         <img src="assets/app-icon.png" alt="" width="84" height="84">
-        <div><h3 data-en="Fill 1.0.0">盏 · Fill 1.0.0</h3><p data-en="Build 23 · Apple silicon · macOS 14+">Build 23 · Apple 芯片 · macOS 14+</p></div>
+        <div><h3 data-en="Fill 1.0.1 Ripple">盏 · Fill 1.0.1 Ripple</h3><p data-en="Build 31 · Apple silicon · macOS 14+">Build 31 · Apple 芯片 · macOS 14+</p></div>
       </div>
-      <a class="button black" href="https://github.com/Runezyq/fill/releases/download/v1.0.0/Fill-1.0.0-macOS-arm64.dmg"><svg class="i"><use href="#apple"/></svg><span data-en="Download .dmg">下载 .dmg</span></a>
+      <a class="button black" href="https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg"><svg class="i"><use href="#apple"/></svg><span data-en="Download .dmg">下载 .dmg</span></a>
     </div>
     <div class="brew"><code>brew install --cask runezyq/tap/fill</code><button class="icon-btn copy" data-copy aria-label="复制安装命令" data-label="Copy command"><svg class="i"><use href="#copy"/></svg></button></div>
     <p class="install-note" data-en="This release is ad hoc signed and has not been notarized by Apple. Verify the checksum. Back up your ledger before switching from an older installation.">本版采用本机临时签名，未经 Apple 公证。请核对校验值。使用过旧版请先导出账本并保留原应用。</p>
     <div class="related">
-      <a class="text-link" href="https://github.com/Runezyq/fill/releases/tag/v1.0.0"><span data-en="Release notes &amp; checksum">发行说明与校验值</span><svg class="i ne"><use href="#arrow"/></svg></a>
+      <a class="text-link" href="https://github.com/Runezyq/fill/releases/tag/v1.0.1"><span data-en="Changelog">更新日志</span><svg class="i ne"><use href="#arrow"/></svg></a>
+      <a class="text-link" href="https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg.sha256"><span data-en="SHA-256 file">SHA-256 校验文件</span><svg class="i ne"><use href="#arrow"/></svg></a>
       <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/BUILD.md" data-href-en="https://github.com/Runezyq/fill/blob/main/docs/BUILD.en.md"><span data-en="Build from source">从源码构建</span><svg class="i ne"><use href="#arrow"/></svg></a>
       <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/MIGRATION.md"><span data-en="Migration guide">迁移说明</span><svg class="i ne"><use href="#arrow"/></svg></a>
     </div>
@@ -296,11 +329,34 @@
       </details>
       <details>
         <summary data-en="Can I move my ledger from an older version?">之前的账本能带过来吗？</summary>
-        <p data-en="Yes. Export a copy from the previous app, keep that app and import the file in Settings → Backup and Restore in Fill. Review accounts and dates before reconnecting helpers.">可以。保留原应用，先导出账本，再到盏的「设置 → 备份与恢复」导入。请先核对账号、到期日和用量，再连接助手。</p>
+        <p data-en="Back up your ledger first. Fill 1.0.1 uses the same storage as 1.0.0. Check your records after upgrading. If importing a backup, preview accounts, fees and dates before restoring.">更新前先备份。1.0.1 沿用 1.0.0 的数据，更新后先核对，无需重复导入。如果从备份恢复，可先预览账号、月费和续费日的变化。</p>
       </details>
     </div>
   </section>
 </main>
+<dialog id="film" aria-labelledby="film-title">
+  <div class="film-bar">
+    <h2 id="film-title" data-en="Fill · In your menu bar">盏 · 菜单栏里的余量</h2>
+    <button class="icon-btn dismiss" aria-label="关闭短片" data-label="Close film" autofocus><svg class="i"><use href="#close"/></svg></button>
+  </div>
+  <video controls playsinline preload="none" width="1280" height="720" aria-describedby="film-title" aria-label="盏 · Fill 介绍短片，48 秒" data-label="Introducing Fill, 48 seconds"></video>
+  <div class="film-info">
+    <details>
+      <summary data-en="Scene guide">短片内容</summary>
+      <ol>
+        <li data-en="04s · Check Codex tasks and the five-hour and weekly limits for Antigravity.">04 秒 · 从菜单栏看 Codex 的任务和 Antigravity 的两个额度窗口。</li>
+        <li data-en="12s · Compare 30 days of usage by tokens, then by estimated API cost.">12 秒 · 在概览看过去 30 天的用量，再切换到 API 等值。</li>
+        <li data-en="22s · In Sources, 152.2M of 157.5M tokens have a price. The remaining 5.3M still count toward usage.">22 秒 · 在「读数来源」核对计价范围。约 1.575 亿 Token 中有 525 万只计入用量。</li>
+        <li data-en="29s · Preview both GitHub cards at phone width. Embed either card or both on your profile.">29 秒 · 按手机宽度预览 GitHub 卡片，选择在主页引用其中一张或两张。</li>
+      </ol>
+    </details>
+    <a class="film-link" href="assets/film/fill-zh.mp4" data-href-en="assets/film/fill-en.mp4" data-en="Open video">单独打开视频</a>
+  </div>
+</dialog>
+<dialog id="photo" aria-label="应用截图" data-label="App screenshot">
+  <button class="icon-btn dismiss" aria-label="关闭截图" data-label="Close screenshot" autofocus><svg class="i"><use href="#close"/></svg></button>
+  <img width="2010" height="1520" alt="">
+</dialog>
 <dialog id="studio" aria-label="交互预览" data-label="Interactive preview">
   <div class="studio-top">
     <span data-en="Fill · Sample data">Fill · 示例数据</span>
@@ -317,10 +373,10 @@
   <button class="icon-btn dismiss" aria-label="关闭" data-label="Close" autofocus><svg class="i"><use href="#close"/></svg></button>
   <img src="assets/app-icon.png" alt="" height="64" width="64">
   <h2 id="download-title" data-en="Download Fill for Mac">下载盏 · Fill</h2>
-  <p data-en="1.0.0 · Build 23">1.0.0 · Build 23</p>
-  <p data-en="Apple silicon · macOS 14 or later · 11.3 MB">Apple 芯片 · macOS 14 及以上 · 11.3 MB</p>
+  <p data-en="1.0.1 · Build 31">1.0.1 · Build 31</p>
+  <p data-en="Apple silicon · macOS 14 or later · 11.5 MB">Apple 芯片 · macOS 14 及以上 · 11.5 MB</p>
   <p class="advice" data-en="Ad hoc signed. This release has not been notarized by Apple. Check the digest on the release page. Keep your previous app and export your ledger before migrating.">本版采用本机临时签名，未经 Apple 公证。请从发行页核对校验值。旧版用户请先导出账本，保留原应用。</p>
-  <a class="button black" href="https://github.com/Runezyq/fill/releases/download/v1.0.0/Fill-1.0.0-macOS-arm64.dmg"><svg class="i"><use href="#apple"/></svg><span data-en="Download .dmg">下载 .dmg</span></a>
+  <a class="button black" href="https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg"><svg class="i"><use href="#apple"/></svg><span data-en="Download .dmg">下载 .dmg</span></a>
   <a class="button outline" href="#install" data-install data-en="Homebrew, checksum &amp; source">Homebrew、校验值与源码</a>
 </dialog>
 <dialog id="lightbox" aria-label="卡片大图" data-label="Full-size card">

@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 let package = Package(
-    name: "TokenfieldInstaller",
+    name: "FillInstaller",
     platforms: [.macOS(.v14)],
     products: [.library(name: "InstallerCore", targets: ["InstallerCore"])],
     targets: [

@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
+import {runInNewContext} from 'node:vm';
 
-const estimate = createRequire(import.meta.url)('../site/estimate.js');
+// The site loads this as a classic script. A parent package can opt into ESM
+// on a developer's machine, which changes require() but not the actual page.
+const script = new URL('../site/estimate.js', import.meta.url);
+const page = {};
+runInNewContext(readFileSync(script, 'utf8'), page, {filename: 'estimate.js'});
+const estimate = values => structuredClone(page.estimateCost(values));
 
 test('calculator uses the same three row order and rates as the page', () => {
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
@@ -31,7 +36,7 @@ test('round once across uncached input, cached input and output', () => {
 });
 
 test('missing, negative, invalid, or oversized values never appear as a zero-cost call', () => {
-  assert.throws(() => estimate([]), TypeError);
+  assert.throws(() => estimate([]), {name: 'TypeError', message: 'Expected three pairs'});
   for (const [i, error] of [[0,''],[1,'-1'],[2,'100.1'],[3,'1e4'],[4,'1000000000000'],[5,'1.2345678'],[1,'Infinity'],[5,'NaN']]) {
     const values = Array(6).fill('999');
     values[i] = error;

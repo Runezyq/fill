@@ -12,7 +12,7 @@ private actor ResolutionGate {
 }
 final class RestoreTests: XCTestCase {
     @MainActor func testDelayedSuccessfulResolutionCannotReconnectAfterDisconnect() async {
-        let name = "TokenfieldRestoreTests-" + UUID().uuidString
+        let name = "FillRestoreTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(Data([1]), forKey: "codex.monitor.readonly-folder.v1")
@@ -27,7 +27,7 @@ final class RestoreTests: XCTestCase {
         XCTAssertFalse(store.isConnecting)
     }
     @MainActor func testDelayedFailedResolutionCannotPublishAfterDisconnect() async {
-        let name = "TokenfieldRestoreTests-" + UUID().uuidString
+        let name = "FillRestoreTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(Data([1]), forKey: "codex.monitor.readonly-folder.v1")

@@ -43,7 +43,7 @@ button:active,.button:active{transform:scale(.965)}
 .key.claude img{width:74%;height:74%}
 .key:focus-visible>span,.key:hover>span{transform:translateY(-4px) scale(1.05)}
 .key:active>span{transform:scale(.97)}
-.nav,.actions,.brand,nav,.button,.cta,.intro-bottom,.icon-btn,.demo-foot,.demo-foot button,.text-link,.gallery-bar,.download-block,.app-release,.brew,.related,footer,footer>div,.after-gallery,.provider,.quota-top,#fault{display:flex;align-items:center}
+.nav,.actions,.brand,nav,.button,.cta,.icon-btn,.demo-foot,.demo-foot button,.text-link,.gallery-bar,.download-block,.app-release,.brew,.related,footer,footer>div,.after-gallery,.provider,.quota-top,#fault{display:flex;align-items:center}
 .icon-btn{justify-content:center;border-radius:50%;width:38px;height:38px}
 .lang{font-size:14px;font-weight:570}
 #mobile{display:none}
@@ -564,17 +564,6 @@ nav a:hover{color:var(--ink)}
 .nav .icon-btn{height:38px;width:38px}
 .nav .icon-btn:hover{background-color:var(--press)}
 .lang{font-size:13px}
-.panorama{position:relative;display:grid;align-items:center;
-  grid-template-columns:minmax(342px, .945fr) minmax(0,1.83fr);gap:2.8%;
-  width:min(1180px,100% - 8vw);margin-inline:auto;padding-block:clamp(80px,10svh,156px) clamp(68px,9svh,142px)}
-.intro{width:auto;margin:0;padding-bottom:54px}
-.app-tile{display:block;border-radius:23%;box-shadow:0 1px 2px #3825122b,0 8px 17px -7px #3a241b40;transition:transform .55s var(--spring)}
-.app-tile:hover{transform:scale(1.035) rotate(-3deg)}
-h1{font-family:var(--serif);font-weight:500;font-size:clamp(64px,6.35vw,90px);letter-spacing:-.055em;
-  line-height:1.08;margin:24px 0 15px -.03em;color:var(--ink);font-kerning:normal}
-.intro-bottom{align-items:flex-start;flex-direction:column}
-.intro-bottom p{font-size:clamp(18px,1.52vw,21px);line-height:1.52;letter-spacing:-.022em;color:var(--muted);text-wrap:balance}
-.intro-bottom small{font-size:13px;color:var(--muted);margin:17px 0 0 3px}
 .cta{gap:13px;margin-top:34px}
 .cta .button{padding-inline:22px;height:48px;font-size:15px;font-weight:560}
 .button.outline.glass{color:var(--ink);border-color:var(--glass-line);background:linear-gradient(165deg,var(--glass-line),transparent 69%),var(--nav)}
@@ -629,24 +618,13 @@ h2,.story h2{font-weight:595;letter-spacing:-.03em;line-height:1.38;font-size:cl
   .mast.scrolled .nav{width:min(960px,91vw)}
 }
 @media(max-width:1130px){
-  .panorama{grid-template-columns:32% 65%;width:92%}
-  .app-tile{width:78px;height:78px}
   .cta .button{height:45px;padding-inline:18px}
-  h1{font-size:6.58vw}
-  .intro-bottom p{font-size:18px}
   .demo-tools{gap:11px}
 }
 @media(max-width:980px){
   .nav{padding-inline:19px 11px;height:54px}
   .nav .brand{font-size:23px}
   nav a{min-width:48px;padding-inline:11px}
-  .panorama{width:90%;grid-template-columns:1fr;gap:52px;padding-block:48px 63px}
-  .intro{margin-inline:auto;padding:0;text-align:center}
-  .app-tile{margin:auto;width:82px;height:82px}
-  h1{margin:16px 0 11px;font-size:74px}
-  .intro-bottom{align-items:center}
-  .intro-bottom p{font-size:19px}
-  .intro-bottom small{margin-top:15px}
   .cta{margin-top:22px}
   .cta .button{padding-inline:22px}
   #demo{width:min(810px,100%);margin-inline:auto}
@@ -661,11 +639,6 @@ h2,.story h2{font-weight:595;letter-spacing:-.03em;line-height:1.38;font-size:cl
   nav a{display:flex;justify-content:flex-start;min-height:45px;font-size:16px;padding:0 18px}
   nav a[aria-current],nav a:hover{background-color:var(--press)}
   nav .lens{display:none}
-  .panorama{width:91%;padding-block:42px 58px;gap:42px}
-  .app-tile{height:75px;width:75px}
-  h1{font-size:clamp(53px,13vw,73px);line-height:1.1}
-  .intro-bottom p{font-size:18px}
-  .intro-bottom small{font-size:12px}
   .cta{margin-top:23px}
   .cta .button{padding-inline:19px}
   .demo-foot{grid-template-columns:auto 1fr;width:96%;gap:11px 0;font-size:12px;margin-top:24px}
@@ -681,10 +654,8 @@ h2,.story h2{font-weight:595;letter-spacing:-.03em;line-height:1.38;font-size:cl
   #studio .screen{border-radius:3.5em}
 }
 @media(max-width:560px){
-  .panorama{gap:38px;padding-top:36px}
   .demo-foot{gap:12px 5px}
   .demo-tools button{font-size:12px}
-  .intro-bottom p{font-size:17px}
   .brand{letter-spacing:-.035em}
   #studio .stage .screen{aspect-ratio:.82}
   #studio .screen .window{font-size:1.78em;left:2em;top:7em;height:57em}
@@ -705,7 +676,6 @@ h2,.story h2{font-weight:595;letter-spacing:-.03em;line-height:1.38;font-size:cl
   .nav{width:94%;padding-left:13px}
   .nav .brand{font-size:20px;gap:6px}
   .nav .icon-btn{width:32px}
-  .intro-bottom p{font-size:16px}
   .cta .button{font-size:14px;padding-inline:17px}
   .demo-tools{gap:10px}
   .demo-tools button,.demo-foot>span{font-size:11.5px}

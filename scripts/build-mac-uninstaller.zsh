@@ -14,7 +14,7 @@ mkdir -p "$task_app/Contents/MacOS" "$task_app/Contents/Resources" "$task_work"
     -target "arm64-apple-macos14.0" -sdk "$task_sdk" \
     "$task_root/native-mac-installer/Sources/InstallerCore/OldApplications.swift" \
     "$task_root/native-mac-installer/Sources/Uninstaller/UninstallerApp.swift" \
-    -o "$task_app/Contents/MacOS/TokenfieldUninstaller"
+    -o "$task_app/Contents/MacOS/FillUninstaller"
 
 /usr/bin/xcrun actool "$task_root/brand/uninstaller/QuotaUninstallerIcon.icon" \
     --compile "$task_app/Contents/Resources" --platform macosx \
@@ -30,7 +30,7 @@ import plistlib,sys
 app,version,build=Path(sys.argv[1]),sys.argv[2],sys.argv[3]
 info={
     'CFBundleIdentifier':'app.fill.quota.uninstaller',
-    'CFBundleExecutable':'TokenfieldUninstaller',
+    'CFBundleExecutable':'FillUninstaller',
     'CFBundleName':'卸载旧版本',
     'CFBundleDisplayName':'卸载旧版本',
     'CFBundlePackageType':'APPL',
@@ -41,13 +41,13 @@ info={
     'LSMinimumSystemVersion':'14.0',
     'LSApplicationCategoryType':'public.app-category.utilities',
     'NSHighResolutionCapable':True,
-    'TokenfieldLatestVersion':version,
-    'TokenfieldLatestBuild':build,
+    'FillLatestVersion':version,
+    'FillLatestBuild':build,
 }
 with (app/'Contents/Info.plist').open('wb') as f:plistlib.dump(info,f)
 PY
 /usr/bin/xattr -dr com.apple.FinderInfo "$task_app"
 /usr/bin/codesign --force --sign - --timestamp=none "$task_app"
 /usr/bin/codesign --verify --deep --strict "$task_app"
-/usr/bin/lipo "$task_app/Contents/MacOS/TokenfieldUninstaller" -verify_arch arm64
+/usr/bin/lipo "$task_app/Contents/MacOS/FillUninstaller" -verify_arch arm64
 print "已生成卸载助手：$task_app"

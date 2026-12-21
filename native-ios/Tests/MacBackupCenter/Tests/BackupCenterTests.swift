@@ -1,9 +1,80 @@
 import XCTest
 @testable import MacBackupCenterHarness
-@testable import TokenfieldCore
+@testable import FillCore
 
 @MainActor
 final class BackupCenterTests: XCTestCase {
+    func testLedgerInspectionSurvivesCancelRestartRestoreAndReturnToOriginal() async throws {
+        let f = BackupFixture(automatic: false)
+        defer { f.clean() }
+        f.seedCurrent()
+        await f.center.start(store: f.store)
+        let original = try Data(contentsOf: f.file)
+        let accounts = [
+            Account(id: 31, name: "写作", monthlyCost: 12.30, currency: .cny, renewAt: "2027-01-01T00:30:00Z"),
+            Account(id: 32, name: "编程", provider: "gemini", monthlyCost: 6.20, currency: .cny)
+        ]
+        let statements = ["2026-08", "2026-09", "2026-10"].map {
+            MonthlyStatement(month: $0, accounts: accounts, settings: .init())
+        }
+        let target = try Backup(accounts: accounts, statements: statements).portableEncoded()
+        await f.center.preview(data: target, store: f.store)
+        let preview = try XCTUnwrap(f.center.restorePreview)
+        XCTAssertEqual(preview.review.subscriptionCount, 2)
+        XCTAssertEqual(preview.review.fees.first?.monthlyAmount, 18.5)
+        XCTAssertEqual(preview.candidate.counts.statements, 3)
+        XCTAssertEqual(preview.review.rows.first?.change, .remove)
+        XCTAssertEqual(try Data(contentsOf: f.file), original)
+        f.center.cancelPreview()
+        XCTAssertNil(f.center.restorePreview)
+        XCTAssertEqual(try Data(contentsOf: f.file), original)
+        await f.center.preview(data: target, store: f.store)
+        let reopened = AppStore(fileURL: f.file)
+        let center = BackupCenterStore(repository: f.archive, preferences: f.preferences, now: { f.clock.date })
+        await center.start(store: reopened)
+        XCTAssertNil(center.restorePreview)
+        XCTAssertEqual(try Data(contentsOf: f.file), original)
+        await center.preview(data: target, store: reopened)
+        XCTAssertEqual(center.restorePreview?.review, preview.review)
+        let restored = await center.restore(store: reopened)
+        XCTAssertTrue(restored)
+        XCTAssertEqual(reopened.backup.statements.map(\.month).sorted(), statements.map(\.month))
+        XCTAssertEqual(reopened.backup.accounts.map(\.name).sorted(), accounts.map(\.name).sorted())
+        let protection = try XCTUnwrap(center.entries.first { $0.reason == .beforeRestore })
+        await center.preview(data: target, store: reopened)
+        XCTAssertEqual(center.restorePreview?.difference?.hasChanges, false)
+        XCTAssertEqual(center.restorePreview?.review.rows.map(\.change), [.keep, .keep])
+        let repeated = await center.restore(store: reopened)
+        XCTAssertFalse(repeated)
+        center.cancelPreview()
+        await center.preview(entryID: protection.id, store: reopened)
+        let returned = await center.restore(store: reopened)
+        XCTAssertTrue(returned)
+        XCTAssertEqual(AppStore(fileURL: f.file).backup.accounts.map(\.name), ["Current"])
+    }
+
+    func testOldVersionPreviewRechecksAmountsWhenCurrentAccountChanges() async throws {
+        let f = BackupFixture(automatic: false)
+        defer { f.clean() }
+        f.seedCurrent()
+        await f.center.start(store: f.store)
+        var before = try XCTUnwrap(f.store.backup.accounts.first)
+        var incoming = before
+        incoming.monthlyCost = 37
+        let source = try Backup(version: 1, accounts: [incoming]).encoded()
+        await f.center.preview(data: source, store: f.store)
+        let id = try XCTUnwrap(f.center.restorePreview?.id)
+        before.monthlyCost = 25
+        _ = f.store.saveAccount(before)
+        let liveBytes = try Data(contentsOf: f.file)
+        let stale = await f.center.restore(store: f.store, previewID: id)
+        XCTAssertFalse(stale)
+        XCTAssertEqual(try Data(contentsOf: f.file), liveBytes)
+        await f.center.refreshPreview(store: f.store, previewID: id)
+        XCTAssertEqual(f.center.restorePreview?.review.rows.first?.before?.cost, 25)
+        XCTAssertEqual(f.center.restorePreview?.review.rows.first?.after?.cost, 37)
+    }
+
     func testDelayedSheetActionsCannotOperateOnAnotherCandidate() async throws {
         let f = BackupFixture(automatic: false); defer { f.clean() }
         f.seedCurrent(); await f.center.start(store: f.store)
@@ -367,10 +438,10 @@ private final class BackupClock: @unchecked Sendable {
     func advance(_ seconds: TimeInterval) { lock.withLock { value.addTimeInterval(seconds) } }
 }
 @MainActor private final class BackupFixture {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("TokenfieldBackupServiceTests-" + UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("FillBackupServiceTests-" + UUID().uuidString)
     var file: URL { root.appendingPathComponent("data.json") }
     var archiveDirectory: URL { root.appendingPathComponent("Backups-v1") }
-    let suite = "TokenfieldBackupTests-" + UUID().uuidString
+    let suite = "FillBackupTests-" + UUID().uuidString
     let preferences: UserDefaults
     let clock = BackupClock()
     lazy var store = AppStore(fileURL: file)

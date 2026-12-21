@@ -9,7 +9,7 @@ import {spawnSync} from 'node:child_process';
 const data = name => readFileSync(new URL('../' + name, import.meta.url));
 const read = name => data(name).toString();
 const json = name => JSON.parse(read(name));
-const ios = 'native-ios/Tokenfield/';
+const ios = 'native-ios/Fill/';
 const product = '盏 · Fill';
 
 test('system titles, helpers and installer agree on the installed application', () => {
@@ -19,16 +19,16 @@ test('system titles, helpers and installer agree on the installed application', 
     assert.equal(strings['zh-Hans'].stringUnit.value, product);
     assert.equal(strings.en.stringUnit.value, 'Fill');
   }
-  const config = read('native-ios/Config/TokenfieldMac.xcconfig');
-  assert.ok(config.includes('TOKENFIELD_MAC_DISPLAY_NAME = ' + product + '\n'));
-  assert.match(config, /^TOKENFIELD_MAC_BUNDLE_ID = app\.fill\.quota$/m);
-  for (const file of ['scripts/install-tokenfield-account-helper.zsh', 'scripts/install-tokenfield-quota-auto-resume.zsh',
-                      'scripts/tokenfield-account-helper-launcher.swift', ios + 'Services/System/MacLaunchAndDockManager.swift',
+  const config = read('native-ios/Config/FillMac.xcconfig');
+  assert.ok(config.includes('FILL_MAC_DISPLAY_NAME = ' + product + '\n'));
+  assert.match(config, /^FILL_MAC_BUNDLE_ID = app\.fill\.quota$/m);
+  for (const file of ['scripts/install-fill-account-helper.zsh', 'scripts/install-fill-quota-auto-resume.zsh',
+                      'scripts/fill-account-helper-launcher.swift', ios + 'Services/System/MacLaunchAndDockManager.swift',
                       ios + 'Services/Pro/MultiAccountStore.swift']) {
     assert.ok(read(file).includes('/Applications/' + product + '.app'), file);
   }
   assert.ok(read('打包Mac安装包.command').includes('/' + product + '.app"'));
-  const settings = read('native-ios/Tokenfield.xcodeproj/project.pbxproj');
+  const settings = read('native-ios/Fill.xcodeproj/project.pbxproj');
   const versions = new Set([...settings.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map(m => m[1]));
   assert.equal(versions.size, 1);
   assert.ok(read('native-ios/generate_project.py').includes('CURRENT_PROJECT_VERSION = ' + [...versions][0] + ';'));
@@ -42,7 +42,7 @@ test('the single-colour mark has no abandoned icon layers or broken menu templat
   assert.deepEqual(assets.sort(), filenames.sort());
   assert.ok(filenames.length);
   assert.match(read(design + 'Assets/' + filenames[0]), /<title>Fill<\/title>/);
-  const dir = ios + 'Assets.xcassets/tokenfield-menu.imageset/';
+  const dir = ios + 'Assets.xcassets/fill-menu.imageset/';
   const menu = json(dir + 'Contents.json');
   assert.equal(menu.properties['template-rendering-intent'], 'template');
   assert.deepEqual(menu.images.map(m => m.scale), ['1x','2x','3x']);
@@ -74,7 +74,7 @@ test('public pages contain project links only, without profile or author metadat
 
 test('packaging removes local symbols before signing and checks the complete volume before creating a DMG', () => {
   const command = read('打包Mac安装包.command');
-  const sequence = ['/usr/bin/strip -S -x', 'scripts/sign-tokenfield-mac.zsh', 'scripts/build-mac-uninstaller.zsh',
+  const sequence = ['/usr/bin/strip -S -x', 'scripts/sign-fill-mac.zsh', 'scripts/build-mac-uninstaller.zsh',
                     'scripts/verify-release-privacy.py', '/usr/bin/hdiutil create'];
   let previous = -1;
   for (const step of sequence) {
@@ -113,4 +113,22 @@ test('privacy check rejects private paths without printing them, unexpected link
   rmSync(link);
   writeFileSync(join(dir, '.DS_Store'), '');
   inspect();
+});
+
+test('Mac sidebar selection stays neutral when the window becomes key', () => {
+  const sidebar = read(ios + 'Components/WorkspaceSidebar.swift');
+  assert.ok(!/List\(selection:|backgroundProminence|BrandPalette\.tide/.test(sidebar),
+    'Focused list rows must not replace the glass highlight with the system selection fill');
+  assert.ok(sidebar.includes('SelectionLens(') && sidebar.includes('.isSelected'));
+  assert.ok(sidebar.includes('.symbolEffect(.bounce') && sidebar.includes('.onHover'));
+});
+
+test('Mac text and logo tabs share the same moving surface behind labels', () => {
+  for (const file of ['MotionSystem', 'AgentSegments']) {
+    assert.ok(read(ios + 'Components/' + file + '.swift').includes('GlassSelectionRail('), file);
+  }
+  const glass = read(ios + 'Components/GlassSelection.swift');
+  assert.ok(glass.includes('.glassEffect(') && glass.includes('accessibilityReduceTransparency'));
+  assert.ok(glass.includes('accessibilityReduceMotion') && glass.includes('accessibilityAdjustableAction'));
+  assert.ok(glass.includes('SelectionLens(') && !glass.includes('.drawingGroup()'));
 });

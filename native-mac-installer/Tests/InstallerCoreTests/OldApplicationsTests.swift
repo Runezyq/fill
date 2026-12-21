@@ -8,7 +8,7 @@ final class OldApplicationsTests: XCTestCase {
     let fm = FileManager.default
 
     override func setUpWithError() throws {
-        fixture = fm.temporaryDirectory.appendingPathComponent("TokenfieldUninstallerTests-\(UUID().uuidString)")
+        fixture = fm.temporaryDirectory.appendingPathComponent("FillUninstallerTests-\(UUID().uuidString)")
         applications = fixture.appendingPathComponent("Applications")
         trash = fixture.appendingPathComponent("Trash")
         try fm.createDirectory(at: applications, withIntermediateDirectories: true)
@@ -22,13 +22,13 @@ final class OldApplicationsTests: XCTestCase {
         let contents = app.appendingPathComponent("Contents")
         try fm.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
         try plist(app, version: version, build: build, id: id)
-        let executable = contents.appendingPathComponent("MacOS/TokenfieldMac")
+        let executable = contents.appendingPathComponent("MacOS/FillMac")
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: executable)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
         return app
     }
     func plist(_ app: URL, version: String, build: String, id: String = "app.fill.quota") throws {
-        let data: [String: Any] = ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL", "CFBundleExecutable": "TokenfieldMac", "CFBundleShortVersionString": version, "CFBundleVersion": build]
+        let data: [String: Any] = ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL", "CFBundleExecutable": "FillMac", "CFBundleShortVersionString": version, "CFBundleVersion": build]
         try PropertyListSerialization.data(fromPropertyList: data, format: .xml, options: 0)
             .write(to: app.appendingPathComponent("Contents/Info.plist"))
     }
@@ -78,7 +78,7 @@ final class OldApplicationsTests: XCTestCase {
         try fm.createSymbolicLink(at: alias, withDestinationURL: old)
         XCTAssertThrowsError(try finder().inspect(alias))
         let malformed = try app("损坏", version: "1.0.0")
-        try fm.removeItem(at: malformed.appendingPathComponent("Contents/MacOS/TokenfieldMac"))
+        try fm.removeItem(at: malformed.appendingPathComponent("Contents/MacOS/FillMac"))
         XCTAssertThrowsError(try finder().inspect(malformed))
         let linked = try app("链接元数据", version: "1.0.0")
         let info = linked.appendingPathComponent("Contents/Info.plist")
@@ -104,7 +104,7 @@ final class OldApplicationsTests: XCTestCase {
     // Catches removing a folder containing user records rather than just the validated .app.
     func testTrashMovesOnlyAppAndPreservesUserData() throws {
         let old = try app("旧版", version: "1.0.0")
-        let data = fixture.appendingPathComponent("Library/Application Support/Tokenfield/data.json")
+        let data = fixture.appendingPathComponent("Library/Application Support/Fill/data.json")
         try fm.createDirectory(at: data.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("keep-my-records".utf8).write(to: data)
         let found = try finder().inspect(old)
