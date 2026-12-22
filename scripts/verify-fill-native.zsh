@@ -15,7 +15,7 @@ export SWIFTPM_MODULECACHE_OVERRIDE="$scratch_dir/module-cache"
 typeset -a suites=(
   'core:native-ios/Packages/FillCore'
   'monitor:native-ios/Tests/MacMonitor'
-  'backup:native-ios/Tests/MacBackupCenter'
+  'ledger:native-ios/Tests/MacLedgerStore'
   'quota:native-ios/Tests/MacQuotaAlerts'
   'publisher:native-ios/Tests/MacGitHubCardPublisher'
   'installer:native-mac-installer'

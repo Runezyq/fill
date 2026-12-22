@@ -13,27 +13,33 @@ final class QuotaAlertStoreTests: XCTestCase {
         XCTAssertEqual(UNCodexQuotaAlertTransport.permission(.notDetermined, requestError: NSError(domain: "Example", code: 1)), .notDetermined)
         XCTAssertEqual(UNCodexQuotaAlertTransport.permission(.notDetermined, requestError: NSError(domain: UNErrorDomain, code: 100)), .notDetermined)
     }
-    func testQuotaTargetIsConsumedOnceInsteadOfReplayingAnOldNavigationCounter() {
+    func testActivityIsConsumedOnceAndProfileEntryDoesNotReplayIt() {
         let navigation = CodexNotificationNavigation()
-        navigation.openQuota(); navigation.markHandled(prepareQuota: true)
-        XCTAssertTrue(navigation.takeQuotaPresentation())
-        XCTAssertFalse(navigation.takeQuotaPresentation())
-        navigation.openQuota(); navigation.markHandled(prepareQuota: true)
-        navigation.openTrends(); navigation.markHandled(prepareTrends: true)
-        XCTAssertFalse(navigation.takeQuotaPresentation())
-        XCTAssertTrue(navigation.takeTrendsPresentation())
+        navigation.openActivity()
+        navigation.markHandled(presentInActivity: true)
+        XCTAssertEqual(navigation.takePresentation(), .activity)
+        XCTAssertNil(navigation.takePresentation())
+        navigation.openActivity()
+        navigation.markHandled(presentInActivity: true)
+        navigation.openAccounts()
+        XCTAssertEqual(navigation.destination, .accounts)
+        navigation.resumeAfterSheet()
+        XCTAssertEqual(navigation.destination, .accounts)
+        navigation.markHandled()
+        XCTAssertNil(navigation.takePresentation())
+        XCTAssertEqual(navigation.presentationRevision, 2)
     }
     func testRecoveryNavigationIsConsumedOnceAndQuotaClearsOldTrendTarget() {
         let navigation = CodexNotificationNavigation()
         navigation.openTrends()
         XCTAssertTrue(navigation.hasPendingRequest)
         XCTAssertEqual(navigation.destination, .trends)
-        navigation.markHandled(prepareTrends: true)
-        XCTAssertTrue(navigation.takeTrendsPresentation())
-        XCTAssertFalse(navigation.takeTrendsPresentation())
-        navigation.openTrends(); navigation.markHandled(prepareTrends: true)
+        navigation.markHandled(presentInActivity: true)
+        XCTAssertEqual(navigation.takePresentation(), .trends)
+        XCTAssertNil(navigation.takePresentation())
+        navigation.openTrends(); navigation.markHandled(presentInActivity: true)
         navigation.openQuota(); navigation.markHandled()
-        XCTAssertFalse(navigation.takeTrendsPresentation())
+        XCTAssertNil(navigation.takePresentation())
     }
     func testNotificationPrefixRoutesRecoverySeparatelyFromLowAndRenewal() {
         XCTAssertEqual(CodexQuotaNotificationRequest.route(for: CodexQuotaNotificationRequest.recoveryPrefix + "example"), "codex-trends")
@@ -96,12 +102,12 @@ final class QuotaAlertStoreTests: XCTestCase {
     }
     func testAlertsPresentationIsConsumedOnlyOnceAndQuotaCancelsOldDestination() {
         let navigation = CodexNotificationNavigation()
-        navigation.openAlerts(); navigation.markHandled(prepareAlerts: true)
-        XCTAssertTrue(navigation.takeAlertsPresentation())
-        XCTAssertFalse(navigation.takeAlertsPresentation(), "Recreating the dashboard must not replay an old sheet")
-        navigation.openAlerts(); navigation.markHandled(prepareAlerts: true)
+        navigation.openAlerts(); navigation.markHandled(presentInActivity: true)
+        XCTAssertEqual(navigation.takePresentation(), .alerts)
+        XCTAssertNil(navigation.takePresentation(), "Recreating the dashboard must not replay an old sheet")
+        navigation.openAlerts(); navigation.markHandled(presentInActivity: true)
         navigation.openQuota(); navigation.markHandled()
-        XCTAssertFalse(navigation.takeAlertsPresentation())
+        XCTAssertNil(navigation.takePresentation())
     }
     func testRenewalReconciliationDoesNotOwnQuotaRequests() {
         let id = CodexQuotaNotificationRequest.prefix + "fixture"

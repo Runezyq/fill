@@ -80,6 +80,21 @@ public struct ResolvedManagedAccount: Identifiable, Equatable, Sendable {
     public var provider: ManagedAccountProvider { profile.provider }
     public var alias: String { profile.alias }
     public var tone: AccountAccentTone { profile.tone }
+
+    /// Projection is useful to the calendar. Recommending a switch requires a measured window.
+    /// A previously observed window which has just rolled over is unknown, not full or exhausted.
+    fileprivate func hasCurrentReadings(at date: Date) -> Bool {
+        var observed = false
+        for pool in profile.pools {
+            for window in [pool.fiveHour, pool.weekly].compactMap({ $0 }) {
+                guard window.source == .live, window.remainingPercent.isFinite,
+                      (0...100).contains(window.remainingPercent),
+                      window.resetsAt.map({ $0 > date }) ?? true else { return false }
+                observed = true
+            }
+        }
+        return observed
+    }
 }
 
 /// Actionable switch guidance for one provider (Codex or Antigravity).
@@ -170,11 +185,13 @@ public enum MultiAccountAdvisorEngine {
         usedElsewhere: Bool,
         now: Date
     ) -> ResolvedAccountWindow? {
-        guard let snapshot else { return nil }
+        guard let snapshot, snapshot.remainingPercent.isFinite, (0...100).contains(snapshot.remainingPercent)
+        else { return nil }
         let age = now.timeIntervalSince(snapshot.observedAt)
         let passedReset = snapshot.resetsAt.map { $0 <= now } ?? false
 
-        if passedReset && !isActive {
+        if passedReset {
+            guard !isActive else { return nil }
             // Reset boundary has passed while account was inactive: infer full availability,
             // with next rolling reset unknown until next use.
             let note: String
@@ -236,7 +253,7 @@ public enum MultiAccountAdvisorEngine {
             let representativePool: ResolvedAccountPool? = resolvedPools.min { lhs, rhs in
                 let lScore = lhs.effectiveRemaining ?? 101
                 let rScore = rhs.effectiveRemaining ?? 101
-                if abs(lScore - rScore) > 0.5 { return lScore < rScore }
+                if lScore != rScore { return lScore < rScore }
                 return lhs.id < rhs.id
             }
 
@@ -244,7 +261,7 @@ public enum MultiAccountAdvisorEngine {
             let weekly = representativePool?.weekly
             let hasAnyReading = !resolvedPools.isEmpty && (fiveHour != nil || weekly != nil)
             let isUsable: Bool = {
-                guard hasAnyReading else { return true }
+                guard hasAnyReading else { return false }
                 return resolvedPools.contains { $0.isUsable }
             }()
 
@@ -334,7 +351,7 @@ public enum MultiAccountAdvisorEngine {
 
         let active = accounts.first { $0.isActive }
         let candidates = accounts.filter { !$0.isActive }
-        let usableCandidates = candidates.filter { $0.isUsableNow }
+        let usableCandidates = candidates.filter { $0.isUsableNow && $0.hasCurrentReadings(at: now) }
 
         // Passive-only mode: informational summary, never urges switching.
         if preferences.strategy == .passiveOnly {
@@ -387,7 +404,7 @@ public enum MultiAccountAdvisorEngine {
                         return lhs.profile.isPrimary
                     }
                 }
-                if abs(lhs.availabilityScore - rhs.availabilityScore) > 1 {
+                if lhs.availabilityScore != rhs.availabilityScore {
                     return lhs.availabilityScore > rhs.availabilityScore
                 }
                 return lhs.alias < rhs.alias
@@ -396,6 +413,7 @@ public enum MultiAccountAdvisorEngine {
 
         // 1. Prevent Exhaustion (applies to both preventWaste and primaryFirst).
         if let active {
+            guard active.hasCurrentReadings(at: now) else { return nil }
             let leadSeconds = Double(preferences.exhaustionLeadMinutes) * 60
             let effectiveRemaining = min(
                 active.fiveHour?.remainingPercent ?? 100,
@@ -444,7 +462,7 @@ public enum MultiAccountAdvisorEngine {
                 }
 
                 // All accounts exhausted: point to earliest recovery.
-                if !active.isUsableNow {
+                if !active.isUsableNow && candidates.allSatisfy({ $0.hasCurrentReadings(at: now) }) {
                     let earliestRecovery = accounts
                         .compactMap { acc -> (ResolvedManagedAccount, Date)? in
                             guard let rec = acc.nextRecoveryAt else { return nil }
@@ -508,8 +526,8 @@ public enum MultiAccountAdvisorEngine {
                         targetAlias: primary.alias,
                         recommendedAt: now,
                         urgentWithinOneHour: false,
-                        headline: "主力号「\(primary.alias)」已恢复，可切回",
-                        reason: "主力优先策略：\(targetSummary(primary, now: now))"
+                        headline: "星标账号「\(primary.alias)」已恢复，可切回",
+                        reason: "星标账号优先 · \(targetSummary(primary, now: now))"
                     )
                 }
             }
@@ -539,7 +557,7 @@ public enum MultiAccountAdvisorEngine {
             }).min(by: { $0.1 < $1.1 }) {
                 nextResetDesc = "「\(nextOther.0)」下次重置 \(shortClock(nextOther.1, now: now))"
             } else if let best = bestCandidate(from: usableCandidates) {
-                nextResetDesc = "备用「\(best.alias)」\(percentSummary(best))"
+                nextResetDesc = "可用「\(best.alias)」\(percentSummary(best))"
             } else {
                 nextResetDesc = "当前账号额度充足，暂无需切换"
             }
@@ -557,7 +575,7 @@ public enum MultiAccountAdvisorEngine {
         }
 
         // No active account identified yet: recommend the best available one.
-        if let best = bestCandidate(from: accounts.filter { $0.isUsableNow }) {
+        if let best = bestCandidate(from: usableCandidates) {
             return AccountSwitchRecommendation(
                 provider: provider,
                 kind: .stayCurrent,

@@ -74,7 +74,7 @@ final class StatusBarTests: XCTestCase {
         XCTAssertTrue(menu.items.contains { $0.title.contains("5 小时") && $0.title.contains("80%") })
         XCTAssertTrue(menu.items.contains { $0.title.contains("周限额") && $0.title.contains("40%") })
         XCTAssertTrue(menu.items.contains { $0.title.contains("重置") })
-        XCTAssertTrue(menu.items.contains { $0.title == "打开 Codex 看板" })
+        XCTAssertTrue(menu.items.contains { $0.title == "打开活动" })
         XCTAssertTrue(menu.items.contains { $0.title.contains("上报") })
         XCTAssertFalse(menu.items.contains { $0.title.contains("较低额度") })
     }
@@ -111,31 +111,24 @@ final class StatusBarTests: XCTestCase {
         XCTAssertTrue(titles.contains("等待任务活动"))
         XCTAssertFalse(titles.contains { $0.contains("周限额") || $0.contains("重置") || $0.contains("上报") })
     }
-    func testConcentricCompactRingsEncodeEachWindowIndependently() throws {
-        func bitmap(_ fiveHour: Double, _ weekly: Double) throws -> NSBitmapImageRep {
-            let summary = CodexStatusSummary.make(snapshot: quotaSnapshot(fiveHour: fiveHour, weekly: weekly), connected: true, now: Date())
-            let image = CodexStatusBarController.image(summary: summary, animate: false, highContrast: false)
-            XCTAssertTrue(image.isTemplate); XCTAssertEqual(image.size, NSSize(width: 22, height: 22))
-            return try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
+    func testFallbackMarkUsesLimitingCurrentWindowAndNeverCarriesQuotaIntoAPI() throws {
+        func mark(_ fiveHour: Double, _ weekly: Double, api: Bool = false, age: Double = 0) throws -> Data {
+            let sample = quotaSnapshot(fiveHour: fiveHour, weekly: weekly)
+            let summary = CodexStatusSummary.make(snapshot: sample, connected: true, now: sample.scannedAt.addingTimeInterval(age))
+            let image = CodexStatusBarController.image(summary: summary, usingAPI: api)
+            XCTAssertTrue(image.isTemplate)
+            XCTAssertEqual(image.size, NSSize(width: 17, height: 17))
+            return try XCTUnwrap(image.tiffRepresentation)
         }
-        func region(_ image: NSBitmapImageRep, outer: Bool) -> [CGFloat] {
-            var result: [CGFloat] = []
-            for y in 0..<image.pixelsHigh { for x in 0..<image.pixelsWide {
-                let radius = hypot(Double(x) + 0.5 - 22, Double(y) + 0.5 - 22)
-                if outer ? (12...16.5).contains(radius) : (7.4..<12).contains(radius) {
-                    result.append(image.colorAt(x: x, y: y)?.alphaComponent ?? 0)
-                }
-            } }
-            return result
-        }
-        let original = try bitmap(80, 40), hourChanged = try bitmap(20, 40), weekChanged = try bitmap(80, 90)
-        XCTAssertFalse(region(original, outer: true) == region(hourChanged, outer: true))
-        XCTAssertTrue(region(original, outer: false) == region(hourChanged, outer: false))
-        XCTAssertTrue(region(original, outer: true) == region(weekChanged, outer: true))
-        XCTAssertFalse(region(original, outer: false) == region(weekChanged, outer: false))
+        XCTAssertEqual(try mark(20, 80), try mark(80, 20))
+        XCTAssertNotEqual(try mark(20, 80), try mark(60, 80))
+        XCTAssertNotEqual(try mark(0, 80), try mark(0, 80, api: true))
+        XCTAssertEqual(try mark(80, 30, age: 301), try mark(80, 30, api: true))
     }
-    func testDisconnectedMenuIsHonestAndActionsRemainAvailable() {
-        let controller = CodexStatusBarController(navigation: CodexNotificationNavigation())
+
+    func testDisconnectedMenuIsHonestAndActionsRemainAvailable() throws {
+        let navigation = CodexNotificationNavigation()
+        let controller = CodexStatusBarController(navigation: navigation)
         controller.preferences.mode = .detailed
         let menu = NSMenu()
         controller.menuNeedsUpdate(menu)
@@ -143,7 +136,12 @@ final class StatusBarTests: XCTestCase {
         let titles = menu.items.map(\.title)
         XCTAssertTrue(titles.contains("本机 Codex 尚未连接"))
         XCTAssertFalse(titles.contains { $0.contains("%") })
-        XCTAssertTrue(menu.items.first { $0.title == "打开 Codex 看板" }?.isEnabled == true)
+        let row = try XCTUnwrap(menu.items.first { $0.title == "打开活动" })
+        XCTAssertTrue(row.isEnabled)
+        let action = try XCTUnwrap(row.action)
+        _ = controller.perform(action, with: row)
+        XCTAssertEqual(navigation.destination, .activity)
+        XCTAssertTrue(navigation.hasPendingRequest)
         XCTAssertTrue(menu.items.first { $0.title == "额度提醒…" }?.isEnabled == true)
         XCTAssertTrue(menu.items.first { $0.title == "查看额度趋势" }?.isEnabled == true)
         controller.menuDidClose(menu)
@@ -177,6 +175,131 @@ final class StatusBarTests: XCTestCase {
         XCTAssertEqual(relaunched.fields, [.weekly])
     }
 
+    func testActivityOnlyChoicePersistsIndependentlyOfVisibilityAndAutoHide() throws {
+        let suite = "fill.test.capsule.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = DynamicIslandPreferences(defaults: defaults)
+        XCTAssertFalse(preferences.activityOnly)
+        var changes = 0
+        preferences.onChange = { changes += 1 }
+        preferences.activityOnly = true
+        preferences.activityOnly = true
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(preferences.autoHideWhenIdle)
+        preferences.isEnabled = false
+        let next = DynamicIslandPreferences(defaults: defaults)
+        XCTAssertFalse(next.isEnabled)
+        next.isEnabled = true
+        XCTAssertTrue(next.activityOnly)
+        next.activityOnly = false
+        XCTAssertFalse(DynamicIslandPreferences(defaults: defaults).activityOnly)
+    }
+
+    func testActivityOnlyKeepsTasksAndApprovalButNoSwitchHintNoticeOrIdleReading() {
+        typealias Segment = CapsuleDisplay.Segment
+        let activity = Segment(symbolName: "terminal", label: "Codex·命令", brand: .codex)
+        let approval = Segment(symbolName: "checkmark", label: "待审批")
+        let display = CapsuleDisplay(activityOnly: true)
+        for hint in ["⇄ 21:40", "⇄ 切号"] {
+            for tasks in [[activity], [activity, approval], []] {
+                let items = display.segments(tasks: tasks, fallback: approval, standby: false,
+                                             remaining: 17, switchHint: hint, hasNotice: true)
+                XCTAssertEqual(items, tasks.isEmpty ? [approval] : tasks)
+            }
+        }
+        let idle = Segment(symbolName: "circle.dotted", label: "待命")
+        XCTAssertEqual(display.segments(tasks: [], fallback: idle, standby: true, remaining: 17,
+                                        switchHint: "⇄ 21:40", hasNotice: true), [idle])
+        XCTAssertFalse(display.keepsNoticeVisible(hasNotice: true))
+    }
+
+    func testActivityOnlyNamesTheActionAndGivesAttentionPrecedence() {
+        let display = CapsuleDisplay(activityOnly: true)
+        let compact = CapsuleDisplay(activityOnly: false)
+        XCTAssertEqual(compact.actionLabel(phase: .running, latestKind: .fileChange, isElevation: false), "改码")
+        XCTAssertEqual(display.actionLabel(phase: .running, latestKind: .fileChange, isElevation: false), "修改文件")
+        XCTAssertEqual(display.actionLabel(phase: .running, latestKind: .fileLookup, isElevation: false), "查阅文件")
+        XCTAssertEqual(display.actionLabel(phase: .running, latestKind: .webSearch, isElevation: false), "联网检索")
+        XCTAssertEqual(display.actionLabel(phase: .waitingForApproval, latestKind: .fileChange, isElevation: false), "待审批")
+        XCTAssertEqual(display.actionLabel(phase: .waitingForInput, latestKind: .command, isElevation: false), "待回复")
+        XCTAssertEqual(display.actionLabel(phase: .running, latestKind: .thinking, isElevation: true), "等待授权")
+    }
+
+    func testLongCapsuleActionsLeaveRoomForShortLabelsAndTheLastCount() {
+        XCTAssertEqual(CapsuleDisplay.labelWidths([65, 36], within: 110), [65, 36])
+        XCTAssertEqual(CapsuleDisplay.labelWidths([180, 220, 80, 13], within: 280), [93, 94, 80, 13])
+        XCTAssertEqual(CapsuleDisplay.labelWidths([46, 191], within: 120), [46, 74])
+        XCTAssertEqual(CapsuleDisplay.labelWidths([70, 100], within: 0), [0, 0])
+        XCTAssertEqual(CapsuleDisplay.labelWidths([], within: 0), [])
+    }
+
+    func testCapsuleUsesOneArrowOrPlusAndPreservesTheTaskCount() {
+        let display = CapsuleDisplay(activityOnly: false)
+        let item = CapsuleDisplay.Segment(symbolName: "terminal", label: "Codex·运行")
+        for hint in ["⇄ 21:40", "⇄ 切号"] {
+            let result = display.segments(tasks: [item], fallback: item, standby: false, remaining: nil,
+                                          switchHint: hint, hasNotice: false)
+            XCTAssertEqual(result.last?.label, hint)
+            XCTAssertNil(result.last?.symbolName)
+        }
+        for count in [4, 5, 6, 15] {
+            for only in [false, true] {
+                let result = CapsuleDisplay(activityOnly: only).segments(
+                    tasks: Array(repeating: item, count: count), fallback: item, standby: false,
+                    remaining: nil, switchHint: "⇄ 切号", hasNotice: true)
+                XCTAssertEqual(result.count, 4)
+                if count == 4 {
+                    XCTAssertEqual(result, Array(repeating: item, count: count))
+                } else {
+                    XCTAssertEqual(result.last?.label, "+\(count - 3)")
+                    XCTAssertNil(result.last?.symbolName)
+                }
+            }
+        }
+    }
+
+    func testFullCapsuleRetainsHintsAndQuotaWithAtMostFourSegments() {
+        let display = CapsuleDisplay(activityOnly: false)
+        let item = CapsuleDisplay.Segment(symbolName: "terminal", label: "运行")
+        for count in 0...5 {
+            let tasks = Array(repeating: item, count: count)
+            let items = display.segments(tasks: tasks, fallback: item, standby: false, remaining: 17,
+                                         switchHint: "⇄ 21:40", hasNotice: true)
+            XCTAssertEqual(items.count, min(4, max(count, 1) + 2))
+            XCTAssertEqual(items.contains { $0.label == "⇄ 21:40" }, count < 4)
+            XCTAssertEqual(items.contains { $0.label == "用量提醒" }, count < 3)
+        }
+        let items = display.segments(tasks: [], fallback: item, standby: true, remaining: 17,
+                                     switchHint: "", hasNotice: false)
+        XCTAssertEqual(items.map(\.label), ["17%"])
+        XCTAssertTrue(items[0].showsVessel)
+        XCTAssertTrue(display.keepsNoticeVisible(hasNotice: true))
+    }
+
+    func testRetiredModesOnlyRestoreTheCapsuleAndKeepExplicitPreferences() throws {
+        let suite = "fill.test.capsule.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "dynamic-island.capsule-mode.v4"
+        for oldValue in ["menuBarOnTask", "systemLiveActivity", "menuBarCapsule", "unknown"] {
+            defaults.set(oldValue, forKey: key)
+            let restored = DynamicIslandPreferences(defaults: defaults)
+            XCTAssertTrue(restored.isEnabled)
+            XCTAssertEqual(defaults.string(forKey: key), oldValue)
+        }
+        let current = DynamicIslandPreferences(defaults: defaults)
+        var calls = 0
+        current.onChange = { calls += 1 }
+        current.isEnabled = false
+        current.isEnabled = false
+        current.autoHideWhenIdle = false
+        XCTAssertEqual(calls, 2)
+        let relaunched = DynamicIslandPreferences(defaults: defaults)
+        XCTAssertFalse(relaunched.isEnabled)
+        XCTAssertFalse(relaunched.autoHideWhenIdle)
+    }
+
     func testMenuDoesNotExposeSessionTitleOrProjectAndCanRouteAlerts() throws {
         let now = Date()
         var accumulator = CodexTelemetryAccumulator(fileID: "fixture")
@@ -191,7 +314,6 @@ final class StatusBarTests: XCTestCase {
         controller.preferences.mode = .detailed
         controller.update(snapshot: .init(sessions: [accumulator.snapshot()], quota: nil,
             scannedAt: now, warnings: 0, bytesRead: 0), connected: true)
-        controller.setSystemActivityActive(true)
         let menu = NSMenu()
         controller.menuNeedsUpdate(menu)
         controller.menuWillOpen(menu)
@@ -208,7 +330,7 @@ final class StatusBarTests: XCTestCase {
         controller.menuDidClose(menu)
     }
 
-    func testSystemActivityHidesOnlyTaskGlyphAndStatusItemDescription() throws {
+    func testTaskVisibilityDoesNotHideTheIndividualWindowDescriptions() throws {
         let data = quotaSnapshot()
         let summary = CodexStatusSummary.make(snapshot: data, connected: true, now: data.scannedAt)
         let normalLabel = CodexStatusBarController.statusItemLabel(summary: summary, showsTaskIndicator: true)
@@ -216,57 +338,5 @@ final class StatusBarTests: XCTestCase {
         XCTAssertEqual(normalLabel, quotaOnlyLabel + "，" + summary.taskDescription)
         XCTAssertTrue(quotaOnlyLabel.contains("5 小时剩余"))
         XCTAssertTrue(quotaOnlyLabel.contains("周限额剩余"))
-
-        func bitmap(showsTask: Bool) throws -> NSBitmapImageRep {
-            let image = CodexStatusBarController.image(summary: summary, animate: false,
-                highContrast: true, showsTaskIndicator: showsTask)
-            return try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
-        }
-        let before = try bitmap(showsTask: true)
-        let after = try bitmap(showsTask: false)
-        XCTAssertEqual(before.pixelsWide, after.pixelsWide)
-        XCTAssertEqual(before.pixelsHigh, after.pixelsHigh)
-        var taskHadInk = false
-        var ringsHaveInk = false
-        for y in 0..<after.pixelsHigh {
-            for x in 0..<after.pixelsWide {
-                let alphaBefore = before.colorAt(x: x, y: y)?.alphaComponent ?? 0
-                let alphaAfter = after.colorAt(x: x, y: y)?.alphaComponent ?? 0
-                if abs(x - after.pixelsWide / 2) <= 8 && abs(y - after.pixelsHigh / 2) <= 8 && alphaBefore != alphaAfter {
-                    XCTAssertEqual(alphaAfter, 0)
-                    taskHadInk = true
-                } else {
-                    XCTAssertEqual(alphaBefore, alphaAfter)
-                    ringsHaveInk = ringsHaveInk || alphaAfter > 0
-                }
-            }
-        }
-        XCTAssertTrue(taskHadInk)
-        XCTAssertTrue(ringsHaveInk)
-    }
-
-    func testUnknownRingIsTemplateAtNativeMenuBarSize() {
-        let summary = CodexStatusSummary.make(snapshot: nil, connected: false, now: Date())
-        let image = CodexStatusBarController.image(summary: summary, animate: false, highContrast: false)
-        XCTAssertTrue(image.isTemplate)
-        XCTAssertEqual(image.size, NSSize(width: 22, height: 22))
-        XCTAssertNotNil(image.tiffRepresentation)
-    }
-
-    func testRingVisualBoundsMatchCompactMenuBarSymbols() throws {
-        let summary = CodexStatusSummary.make(snapshot: nil, connected: false, now: Date())
-        let image = CodexStatusBarController.image(summary: summary, animate: false, highContrast: true)
-        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
-        var occupiedX: [Int] = [], occupiedY: [Int] = []
-        for y in 0..<bitmap.pixelsHigh {
-            for x in 0..<bitmap.pixelsWide where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.05 {
-                occupiedX.append(x); occupiedY.append(y)
-            }
-        }
-        XCTAssertFalse(occupiedX.isEmpty)
-        let width = try XCTUnwrap(occupiedX.max()) - XCTUnwrap(occupiedX.min()) + 1
-        let height = try XCTUnwrap(occupiedY.max()) - XCTUnwrap(occupiedY.min()) + 1
-        XCTAssertLessThanOrEqual(width, 32, "Visible glyph must fit within 16 pt at 2x")
-        XCTAssertLessThanOrEqual(height, 32)
     }
 }

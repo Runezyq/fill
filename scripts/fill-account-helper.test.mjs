@@ -7,6 +7,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import {
   createAccountHelper,
+  subscriptionDisplay,
   extractAntigravityIdentity,
   parseCodexCredentialStoreMode,
   parseCodexRateLimitResponse,
@@ -777,4 +778,61 @@ test('a disabled account module does not probe or replay its old work after enab
   assert.ok(probes > 0);
   assert.equal(f.helper.getStatus().receipts[id], undefined);
   assert.equal((await f.send('probe')).state, 'succeeded');
+});
+
+function syntheticLogin(claims, email = 'demo@example.invalid') {
+  const value = JSON.parse(subscriptionAuth);
+  const body = Buffer.from(JSON.stringify({ email, 'https://api.openai.com/auth': claims })).toString('base64url');
+  value.tokens.id_token = 'example.' + body + '.sample';
+  value.tokens.access_token = 'unused';
+  return value;
+}
+
+test('display-only subscription names retain the stated tier and reject unrelated claims', () => {
+  for (const [raw, expected] of [['plus', 'Plus'], ['business', 'Workspace Business'], ['pro', 'Pro'],
+    ['pro-100', 'Pro 100'], ['Pro_200', 'Pro 200'], ['pro500', 'Pro 500'], ['pro 20x', null],
+    ['pro_400', null], ['not-a-plan', null]]) {
+    const auth = syntheticLogin({ chatgpt_account_id: 'subscription-demo', chatgpt_plan_type: raw });
+    assert.deepEqual(subscriptionDisplay(auth), { email: 'demo@example.invalid', plan: expected });
+    assert.equal(subscriptionDisplay({ ...auth, OPENAI_API_KEY: 'fixture' }), null);
+  }
+  const specific = syntheticLogin({ chatgpt_plan_type: 'pro' });
+  specific.tokens.plan_type = 'pro_500';
+  assert.equal(subscriptionDisplay(specific).plan, 'Pro 500');
+  specific.plan_type = 'pro-100';
+  assert.equal(subscriptionDisplay(specific).plan, 'Pro');
+  assert.equal(subscriptionDisplay(syntheticLogin({ chatgpt_account_id: 'someone-else' })), null);
+  assert.equal(subscriptionDisplay(syntheticLogin({}, 'private\nextra@example.invalid')), null);
+  assert.equal(subscriptionDisplay(JSON.parse(subscriptionAuth)), null);
+});
+
+test('mailboxes appear only in a one-time private response for an explicit account screen request', async t => {
+  const f = apiFixture(t, {
+    findBinary: name => name === 'agy' ? 'simulated' : null,
+    runCommand: async (_, args) => args[0] === 'login'
+      ? { code: 0, stdout: 'Signed in as Example@sample.invalid (Google AI Pro)' } : { code: 1 }
+  });
+  const login = syntheticLogin({ chatgpt_plan_type: 'business' });
+  writeFileSync(f.authPath, JSON.stringify(login), { mode: 0o600 });
+  await f.helper.probeAll();
+  const list = () => readdirSync(f.stateDir).filter(x => x.startsWith('account-display-'));
+  assert.deepEqual(list(), []);
+  const id = f.enqueue('probe', { includeDisplay: true });
+  await f.helper.drain();
+  const file = join(f.stateDir, 'account-display-' + id + '.json');
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  const reply = readFileSync(file, 'utf8');
+  const status = f.helper.getStatus();
+  const parsed = JSON.parse(reply);
+  assert.equal(parsed.request, id);
+  assert.deepEqual(parsed.accounts[status.codexActiveFingerprint], {
+    email: 'demo@example.invalid', plan: 'Workspace Business', provider: 'codex'
+  });
+  assert.deepEqual(parsed.accounts[status.antigravityActiveFingerprint], {
+    email: 'example@sample.invalid', plan: 'Google AI Pro', provider: 'antigravity'
+  });
+  assert.doesNotMatch(reply, /unused|synthetic-subscription-refresh|subscription-demo|id_token/);
+  assert.doesNotMatch(JSON.stringify(status), /@|sentinel|example\.invalid|sample\.invalid/);
+  f.reopen();
+  assert.deepEqual(list(), []);
 });

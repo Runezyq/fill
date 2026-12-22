@@ -73,36 +73,6 @@ final class ProBetaAndAdaptersTests: XCTestCase {
         XCTAssertEqual(cursorSnap.sessions[0].title, "Fill")
     }
 
-    func testWorkDigestGeneratesSanitizedMarkdownAndFiltersByPeriod() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let recent = WorkDigestSessionInput(
-            source: .antigravity,
-            title: "Build 2.5 Beta",
-            startedAt: now.addingTimeInterval(-1800),
-            lastActivityAt: now.addingTimeInterval(-300),
-            modules: ["MCP · agy-dart_fast", "代码编辑"],
-            activityCount: 10
-        )
-        let old = WorkDigestSessionInput(
-            source: .codex,
-            title: "Old Sprint",
-            startedAt: now.addingTimeInterval(-5 * 86400),
-            lastActivityAt: now.addingTimeInterval(-5 * 86400 + 600),
-            modules: ["终端命令"],
-            activityCount: 4
-        )
-
-        let daily = WorkDigestExportEngine.generate(sessions: [recent, old], period: .daily, now: now)
-        XCTAssertEqual(daily.totalSessions, 1)
-        XCTAssertTrue(daily.markdown.contains("Build 2.5 Beta"))
-        XCTAssertFalse(daily.markdown.contains("Old Sprint"))
-        XCTAssertTrue(daily.markdown.contains("MCP · agy-dart_fast"))
-
-        let weekly = WorkDigestExportEngine.generate(sessions: [recent, old], period: .weekly, now: now)
-        XCTAssertEqual(weekly.totalSessions, 2)
-        XCTAssertEqual(weekly.sourceBreakdown.count, 2)
-    }
-
     func testDistributionReadinessSummary() {
         let local = AppDistributionReadiness(version: "2.5.0", build: "45", isDeveloperIDSigned: false, sparkleFeedConfigured: false)
         XCTAssertTrue(local.channelSummary.contains("arm64"))

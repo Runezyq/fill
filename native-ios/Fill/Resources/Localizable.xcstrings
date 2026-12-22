@@ -287,6 +287,193 @@
         }
       }
     },
+    "只显示 Agent 活动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show only agent activity"
+          }
+        }
+      }
+    },
+    "隐藏切号时间、额度和用量提醒。点按仍可查看详情，系统通知不受影响。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide switch times, quotas and usage alerts. Click for details. System notifications stay on their existing schedule."
+          }
+        }
+      }
+    },
+    "待更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending"
+          }
+        }
+      }
+    },
+    "已到重置时间": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset time reached"
+          }
+        }
+      }
+    },
+    "Codex 菜单栏图标": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex menu bar icon"
+          }
+        }
+      }
+    },
+    "Codex 应用内图标": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex in-app icon"
+          }
+        }
+      }
+    },
+    "旧版 Codex": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic Codex"
+          }
+        }
+      }
+    },
+    "改码": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing"
+          }
+        }
+      }
+    },
+    "命令": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command"
+          }
+        }
+      }
+    },
+    "等待授权": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awaiting access"
+          }
+        }
+      }
+    },
+    "提权": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access"
+          }
+        }
+      }
+    },
+    "思考": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking"
+          }
+        }
+      }
+    },
+    "运行": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        }
+      }
+    },
+    "整理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compacting"
+          }
+        }
+      }
+    },
+    "启动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting"
+          }
+        }
+      }
+    },
+    "审批": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approval"
+          }
+        }
+      }
+    },
+    "⇄ 切号": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⇄ Switch"
+          }
+        }
+      }
+    },
     "空闲时自动隐藏": {
       "extractionState": "manual",
       "localizations": {
@@ -305,17 +492,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hides after all monitored agents have been idle for %lld seconds. Shows again for new work, approvals, and replies."
-          }
-        }
-      }
-    },
-    "菜单栏灵动胶囊已因空闲自动隐藏": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu Bar Capsule hidden while idle"
           }
         }
       }
@@ -843,17 +1019,6 @@
         }
       }
     },
-    "## 工具分布": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "## Tool Distribution"
-          }
-        }
-      }
-    },
     "## 建议回收的闲置席位": {
       "extractionState": "manual",
       "localizations": {
@@ -876,28 +1041,6 @@
         }
       }
     },
-    "## 最近会话清单": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "## Recent Sessions"
-          }
-        }
-      }
-    },
-    "## 概览": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "## Overview"
-          }
-        }
-      }
-    },
     "## 费用总览": {
       "extractionState": "manual",
       "localizations": {
@@ -905,17 +1048,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "## Cost Summary"
-          }
-        }
-      }
-    },
-    "## 高频调用模块": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "## Top Modules"
           }
         }
       }
@@ -1433,17 +1565,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld"
-          }
-        }
-      }
-    },
-    "%lld 个文件无法作为有效备份读取，已保留原文件。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld files couldn't be read as valid backups and were left untouched."
           }
         }
       }
@@ -2136,17 +2257,6 @@
         }
       }
     },
-    "5 源 Agent 实时进度、菜单栏灵动胶囊、5h/7d 双弧额度环与防浪费提醒": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live 5-source agent progress, menu bar capsule, 5h/7d dual-arc quota rings, and waste alerts"
-          }
-        }
-      }
-    },
     "5h / 7d 额度与 GitHub Token 卡片": {
       "extractionState": "manual",
       "localizations": {
@@ -2373,17 +2483,6 @@
         }
       }
     },
-    "> 已脱敏生成：仅包含工具分布、活跃时长、模块统计与会话标题，不包含任何对话正文、命令参数或源码。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "> Redacted Export: Contains only tool distribution, active duration, module stats, and session titles—no chat text, command arguments, or source code."
-          }
-        }
-      }
-    },
     "> 已脱敏：仅含团队订阅与 API 聚合账单及活跃天数，不含任何源码、提示词或对话正文。": {
       "extractionState": "manual",
       "localizations": {
@@ -2447,17 +2546,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AGY 周限额"
-          }
-        }
-      }
-    },
-    "AI 协同专注模式": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI Co-Focus Mode"
           }
         }
       }
@@ -2528,17 +2616,6 @@
         }
       }
     },
-    "API 单日消费过高预警": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "High Daily API Spend Alert"
-          }
-        }
-      }
-    },
     "API 按量消耗汇总": {
       "extractionState": "manual",
       "localizations": {
@@ -2546,17 +2623,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pay-as-you-go API Summary"
-          }
-        }
-      }
-    },
-    "API 按量预算中心": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pay-as-you-go API Budget"
           }
         }
       }
@@ -3391,17 +3457,6 @@
         }
       }
     },
-    "Codex 当前余量": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex Remaining"
-          }
-        }
-      }
-    },
     "Codex 本地会话、5h / 7d 额度与防浪费提醒": {
       "extractionState": "manual",
       "localizations": {
@@ -3787,17 +3842,6 @@
         }
       }
     },
-    "Pro 2.x 买断": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pro 2.x Lifetime"
-          }
-        }
-      }
-    },
     "Pro 专属能力": {
       "extractionState": "manual",
       "localizations": {
@@ -3809,17 +3853,6 @@
         }
       }
     },
-    "Pro 体验中": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pro Preview"
-          }
-        }
-      }
-    },
     "Pro 已激活": {
       "extractionState": "manual",
       "localizations": {
@@ -3827,28 +3860,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pro Active"
-          }
-        }
-      }
-    },
-    "Pro 年付": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pro Annual"
-          }
-        }
-      }
-    },
-    "Pro 月付": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pro Monthly"
           }
         }
       }
@@ -3871,17 +3882,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fill 3.0 · Local Read-Only Accounting"
-          }
-        }
-      }
-    },
-    "Fill AI 开发复盘": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fill AI Dev Recap"
           }
         }
       }
@@ -4244,39 +4244,6 @@
         }
       }
     },
-    "¥15 / 月": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¥15 / mo"
-          }
-        }
-      }
-    },
-    "¥198 买断": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¥198 Once"
-          }
-        }
-      }
-    },
-    "¥88 / 年": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¥88 / yr"
-          }
-        }
-      }
-    },
     "≈ %@ · 更新于 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -4310,17 +4277,6 @@
         }
       }
     },
-    "一次买断，永久解锁 2.x 全部 Pro 功能": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "One-time purchase to unlock all Pro 2.x features forever"
-          }
-        }
-      }
-    },
     "一键切回 %@ 窗口": {
       "extractionState": "manual",
       "localizations": {
@@ -4328,17 +4284,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switch to %@"
-          }
-        }
-      }
-    },
-    "一键导出不含聊天正文的每日/每周 AI 开发工作摘要": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export daily or weekly AI dev summaries without chat transcripts"
           }
         }
       }
@@ -4427,17 +4372,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top arc: Antigravity 5h window · Bottom arc: 7d window. Click to import resets & pricing via AI prompt (right-click to edit manually)."
-          }
-        }
-      }
-    },
-    "上方短弧为 Codex 5h 窗口，下方长弧为 7d 周限额窗口": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Top arc: Codex 5h window · Bottom arc: 7d weekly limit"
           }
         }
       }
@@ -4658,17 +4592,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Min"
-          }
-        }
-      }
-    },
-    "不会保存聊天、任务标题、项目路径或登录凭据，趋势不会进入账本备份或 iCloud。目录摘要用于区分来源，不代表账号身份；切换 Codex 账号后需要重新确认。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No chats, task titles, project paths, or credentials are saved, and trends are excluded from backups and iCloud. Folder hashes distinguish sources without identifying accounts; reconfirm after switching Codex accounts."
           }
         }
       }
@@ -4926,17 +4849,6 @@
         }
       }
     },
-    "人机协同番茄钟、等待审批超时轻提醒、每日人机并行效率比与 PNG 分享卡": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Human-AI Pomodoro timer, approval-wait nudges, daily parallel efficiency ratio, and PNG share cards"
-          }
-        }
-      }
-    },
     "人民币": {
       "extractionState": "manual",
       "localizations": {
@@ -4992,28 +4904,6 @@
         }
       }
     },
-    "仅任务时胶囊": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Capsule During Tasks Only"
-          }
-        }
-      }
-    },
-    "仅保留实时进度与额度环": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live progress and quota rings only"
-          }
-        }
-      }
-    },
     "仅写入聚合数字（日期、各来源 token 数、等价 API 价值），绝不包含对话正文、文件路径、项目名或提示词。认证完全使用本机已有 Git（SSH Key 或凭据助手），应用不接触任何凭据。": {
       "extractionState": "manual",
       "localizations": {
@@ -5021,17 +4911,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Writes only aggregated totals (date, per-tool tokens, API-equivalent value)—never chat text, file paths, project names, or prompts. Uses your existing local Git auth (SSH key or credential helper) without touching credentials."
-          }
-        }
-      }
-    },
-    "仅在 Antigravity 或 Codex 执行任务及刚完成时显示菜单栏灵动胶囊，空闲后自动收起。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shows the Menu Bar Capsule only while Antigravity or Codex is running or just finished; hides automatically when idle."
           }
         }
       }
@@ -5164,17 +5043,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Today's Tokens"
-          }
-        }
-      }
-    },
-    "今日复盘": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today's Recap"
           }
         }
       }
@@ -5400,23 +5268,6 @@
         }
       }
     },
-    "任务胶囊": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On Task"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "任务胶囊"
-          }
-        }
-      }
-    },
     "任务自动化钩子": {
       "extractionState": "manual",
       "localizations": {
@@ -5494,17 +5345,6 @@
         }
       }
     },
-    "估算协同耗时": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Est. Co-Work Time"
-          }
-        }
-      }
-    },
     "低": {
       "extractionState": "manual",
       "localizations": {
@@ -5556,17 +5396,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Balance must be 0 or greater."
-          }
-        }
-      }
-    },
-    "使用原生加宽菜单栏胶囊（NSStatusItem），自动显示在 Bartender 7 的「新项目在此处」（> 右侧常驻可见），点击展开实时进度与额度面板，不会触发 Bartender 隐藏栏。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses a native wide Menu Bar Capsule (NSStatusItem) visible next to Bartender 7's divider without triggering the hidden bar. Click to expand live progress and quotas."
           }
         }
       }
@@ -6002,17 +5831,6 @@
         }
       }
     },
-    "先看清变化，再恢复到你需要的记录。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Review changes clearly before restoring to any snapshot."
-          }
-        }
-      }
-    },
     "先确认你的界面语言与默认币种，1 分钟完成初始化。": {
       "extractionState": "manual",
       "localizations": {
@@ -6079,45 +5897,6 @@
         }
       }
     },
-    "全功能 + 团队成本分摊与席位回收": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All features + Team Cost Allocation & Seat Reclaim"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全功能 + 团队成本分摊与席位回收"
-          }
-        }
-      }
-    },
-    "全局速切面板": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick Switcher"
-          }
-        }
-      }
-    },
-    "全开 6 大个人模式，高效排班与专注": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All 6 solo modes enabled for peak scheduling and focus"
-          }
-        }
-      }
-    },
     "全栈主程": {
       "extractionState": "manual",
       "localizations": {
@@ -6136,17 +5915,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Full-Stack"
-          }
-        }
-      }
-    },
-    "全能开发者": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Full Developer"
           }
         }
       }
@@ -6338,17 +6106,6 @@
         }
       }
     },
-    "关闭提示": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dismiss"
-          }
-        }
-      }
-    },
     "关闭窗口后可继续观察；退出应用或电脑休眠时会留下空缺。": {
       "extractionState": "manual",
       "localizations": {
@@ -6367,17 +6124,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Disabling trend logging wasn't saved; paused for now—check Settings after reopening."
-          }
-        }
-      }
-    },
-    "关闭顶部灵动胶囊与系统实时活动。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disables both the Menu Bar Capsule and System Live Activities."
           }
         }
       }
@@ -6421,17 +6167,6 @@
         }
       }
     },
-    "其他 API": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Other API"
-          }
-        }
-      }
-    },
     "其他（%@）": {
       "extractionState": "manual",
       "localizations": {
@@ -6439,39 +6174,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Other (%@)"
-          }
-        }
-      }
-    },
-    "内容一致，无需恢复": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contents match; no restore needed"
-          }
-        }
-      }
-    },
-    "内容未变化，已保留最近一份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No changes since last backup; kept latest snapshot"
-          }
-        }
-      }
-    },
-    "内容相同": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identical"
           }
         }
       }
@@ -6593,17 +6295,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switch Window ↗"
-          }
-        }
-      }
-    },
-    "切回 盏 · Fill 前台一次即可激活原生灵动岛": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bring Fill to the foreground once to activate native Dynamic Island"
           }
         }
       }
@@ -6872,17 +6563,6 @@
         }
       }
     },
-    "刷新对比后再决定，避免覆盖刚发生的更改。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh the comparison first to avoid overwriting recent changes."
-          }
-        }
-      }
-    },
     "刷新摘要": {
       "extractionState": "manual",
       "localizations": {
@@ -6929,17 +6609,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Refresh Billing"
-          }
-        }
-      }
-    },
-    "刷新预览": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh Preview"
           }
         }
       }
@@ -7153,17 +6822,6 @@
         }
       }
     },
-    "单机监控、双弧额度、防浪费提醒与基础账本永久免费": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local monitoring, dual-arc quotas, waste alerts, and basic ledger — free forever"
-          }
-        }
-      }
-    },
     "单独开关要在实时进度、菜单栏胶囊、算力日历与快捷发送中显示的 AI 工具。": {
       "extractionState": "manual",
       "localizations": {
@@ -7182,28 +6840,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld% Share"
-          }
-        }
-      }
-    },
-    "卡在审批、长任务完成或额度恢复时推 Bark / 飞书 / 钉钉 / 企微": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push via Bark, Feishu, DingTalk, or WeCom on pending approvals, long task completion, or quota resets"
-          }
-        }
-      }
-    },
-    "卡在审批、长任务完成或额度恢复时秒推手机（Bark / 飞书 / 钉钉 / 企微）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instant mobile alerts for pending approvals, finished tasks, or restored quotas (Bark / Feishu / DingTalk / WeCom)"
           }
         }
       }
@@ -7274,39 +6910,6 @@
         }
       }
     },
-    "原始文件保护": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original File Protection"
-          }
-        }
-      }
-    },
-    "原始文件保护空间已满，请先导出并移除不需要的原始副本，再尝试恢复。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original file protection storage is full. Export and remove unneeded original copies before restoring."
-          }
-        }
-      }
-    },
-    "原生灵动岛已激活（显示在菜单栏系统区）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native Dynamic Island active (in System Menu Bar)"
-          }
-        }
-      }
-    },
     "原生灵动岛已激活（菜单栏系统区）· %@ · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -7347,17 +6950,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "5h / 7d Cycle Glance"
-          }
-        }
-      }
-    },
-    "双弧额度与重置倒计时": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dual-Arc Quota & Reset Countdown"
           }
         }
       }
@@ -7655,17 +7247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Track Antigravity, Codex, Claude Code, Gemini CLI, and Cursor side by side in real time."
-          }
-        }
-      }
-    },
-    "同步与备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync & Backup"
           }
         }
       }
@@ -8094,17 +7675,6 @@
         }
       }
     },
-    "团队 / 工作室成本看板": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Team & Studio Costs"
-          }
-        }
-      }
-    },
     "团队 / 工作室成本看板（3.0）": {
       "extractionState": "manual",
       "localizations": {
@@ -8193,17 +7763,6 @@
         }
       }
     },
-    "在 Antigravity 或 Codex 启动新任务后，这里与右上角菜单栏胶囊会即时同步。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New tasks started in Antigravity or Codex sync here and in the menu bar pill instantly."
-          }
-        }
-      }
-    },
     "在 Antigravity 或 Codex 开始任务后自动刷新": {
       "extractionState": "manual",
       "localizations": {
@@ -8255,17 +7814,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add subscriptions or balances in Overview with automatic CNY / USD / JPY conversion, and archive statements in Monthly Bills."
-          }
-        }
-      }
-    },
-    "在「设置」中可自定义主题强调色（支持跟随系统或任意取色）、单独开关 5 种 Agent 显示、配置菜单栏灵动胶囊、手机推送哨兵与快捷指令钩子。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Settings, customize accent colors (System or custom), toggle each of the 5 Agents, and set up the Menu Bar Pill, mobile push alerts, and Shortcuts hooks."
           }
         }
       }
@@ -8332,17 +7880,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Online"
-          }
-        }
-      }
-    },
-    "在设置中选择与 Mac 共用的 iCloud Drive 文件夹，即可查看实时双弧额度与恢复提醒；本机账本的 API 预算与热力图已可直接查看。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select your shared Mac iCloud Drive folder in Settings for live dual-arc quota and recovery alerts. Local API budgets and heatmaps are already available."
           }
         }
       }
@@ -8457,72 +7994,6 @@
         }
       }
     },
-    "备份与恢复": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup & Restore"
-          }
-        }
-      }
-    },
-    "备份与恢复中心": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup & Restore"
-          }
-        }
-      }
-    },
-    "备份与月报仅在你主动导出或分享时交给所选位置或接收方。分享前请确认其中的账号名称、金额和署名。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backups and statements leave your device only when you export or share them. Review account names, amounts, and attribution before sharing."
-          }
-        }
-      }
-    },
-    "备份中有什么": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup Contents"
-          }
-        }
-      }
-    },
-    "备份包含账本记录与计算设置，不包含同步日志、云账号标识、外观、通知授权或 Codex 趋势。恢复前会先保护当前数据；损坏的原始文件单独保留，只在你明确导出或移除时处理。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backups include ledger entries and calculation settings, excluding sync logs, cloud account IDs, appearance, notification permissions, and Codex trends. Current data is safeguarded before restore; damaged files are preserved until you export or remove them."
-          }
-        }
-      }
-    },
-    "备份历史": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup History"
-          }
-        }
-      }
-    },
     "备份原文件并重新开启": {
       "extractionState": "manual",
       "localizations": {
@@ -8530,50 +8001,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back Up Original & Restart"
-          }
-        }
-      }
-    },
-    "备份当前数据并恢复": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back Up Current & Restore"
-          }
-        }
-      }
-    },
-    "备份未完成：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup incomplete: %@"
-          }
-        }
-      }
-    },
-    "备份来源已改变，请重新打开备份中心。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup source changed. Please reopen Backup & Restore."
-          }
-        }
-      }
-    },
-    "备份超过 20 MB，请选择 盏 · Fill JSON 备份。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup exceeds 20 MB. Choose a Fill JSON backup."
           }
         }
       }
@@ -8717,17 +8144,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resets In"
-          }
-        }
-      }
-    },
-    "多工具算力日历": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Multi-Tool Capacity Calendar"
           }
         }
       }
@@ -8904,17 +8320,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finish"
-          }
-        }
-      }
-    },
-    "完整数据可在「设置 → 备份与恢复」中导出备份。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export full backups anytime in Settings → Backup & Restore."
           }
         }
       }
@@ -9101,17 +8506,6 @@
         }
       }
     },
-    "实时进度与双弧额度": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live Activity & Dual-Arc Quota"
-          }
-        }
-      }
-    },
     "审批/回复等待超时": {
       "extractionState": "manual",
       "localizations": {
@@ -9130,17 +8524,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Play Sound on Approval Wait"
-          }
-        }
-      }
-    },
-    "审批超时轻提醒": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Approval Timeout Nudge"
           }
         }
       }
@@ -9178,17 +8561,6 @@
         }
       }
     },
-    "导入 JSON…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import JSON…"
-          }
-        }
-      }
-    },
     "导入价格目录 JSON": {
       "extractionState": "manual",
       "localizations": {
@@ -9222,17 +8594,6 @@
         }
       }
     },
-    "导入备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import Backup"
-          }
-        }
-      }
-    },
     "导入失败，现有数据未变更。\\n%@": {
       "extractionState": "manual",
       "localizations": {
@@ -9244,17 +8605,6 @@
         }
       }
     },
-    "导入已有备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import Existing Backup"
-          }
-        }
-      }
-    },
     "导入并替换": {
       "extractionState": "manual",
       "localizations": {
@@ -9262,17 +8612,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import & Replace"
-          }
-        }
-      }
-    },
-    "导入的备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imported Backup"
           }
         }
       }
@@ -9393,17 +8732,6 @@
         }
       }
     },
-    "导出原始副本": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export Original Copy"
-          }
-        }
-      }
-    },
     "导出图片": {
       "extractionState": "manual",
       "localizations": {
@@ -9444,28 +8772,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export Current Catalog"
-          }
-        }
-      }
-    },
-    "导出当前原始文件": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export Current Original File"
-          }
-        }
-      }
-    },
-    "导出当前数据": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export Current Data"
           }
         }
       }
@@ -9521,17 +8827,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pending alerts for the previous scope will stop and wait for new Codex reports. If trends are enabled, a new scope starts while keeping prior history."
-          }
-        }
-      }
-    },
-    "将发生的变化": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes to Apply"
           }
         }
       }
@@ -9822,17 +9117,6 @@
         }
       }
     },
-    "已保存自动本机备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic local backup saved"
-          }
-        }
-      }
-    },
     "已停止": {
       "extractionState": "manual",
       "localizations": {
@@ -9844,28 +9128,6 @@
         }
       }
     },
-    "已关闭系统原生灵动岛": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native Dynamic Island turned off"
-          }
-        }
-      }
-    },
-    "已关闭菜单栏灵动胶囊与系统实时活动": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu Bar Pill and Live Activities turned off"
-          }
-        }
-      }
-    },
     "已切到 %@，指令已复制（按 ⌘V 发送）": {
       "extractionState": "manual",
       "localizations": {
@@ -9873,17 +9135,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switched to %@. Prompt copied—press ⌘V to send"
-          }
-        }
-      }
-    },
-    "已创建本机备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local backup created"
           }
         }
       }
@@ -10164,17 +9415,6 @@
         }
       }
     },
-    "已开启自动本机备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic local backup enabled"
-          }
-        }
-      }
-    },
     "已恢复内置价格目录": {
       "extractionState": "manual",
       "localizations": {
@@ -10186,17 +9426,6 @@
         }
       }
     },
-    "已恢复，替换前的数据已在本机保留": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restored. Previous data was saved locally before replacement."
-          }
-        }
-      }
-    },
     "已成功发布至 %@（%@ %@）。": {
       "extractionState": "manual",
       "localizations": {
@@ -10204,17 +9433,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Published to %@ (%@ %@)."
-          }
-        }
-      }
-    },
-    "已手动关闭，点击按钮可重新激活": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manually dismissed. Click to reactivate."
           }
         }
       }
@@ -10437,17 +9655,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已直连"
-          }
-        }
-      }
-    },
-    "已移除这份原始文件副本": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Removed raw file copy"
           }
         }
       }
@@ -10778,23 +9985,6 @@
         }
       }
     },
-    "常驻胶囊": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Capsule"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常驻胶囊"
-          }
-        }
-      }
-    },
     "平台": {
       "extractionState": "manual",
       "localizations": {
@@ -11059,17 +10249,6 @@
         }
       }
     },
-    "当前 macOS 版本不支持系统原生实时活动（需要 macOS 27.3+）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native Live Activities require macOS 27.3 or later"
-          }
-        }
-      }
-    },
     "当前价格目录已导出": {
       "extractionState": "manual",
       "localizations": {
@@ -11131,72 +10310,6 @@
         }
       }
     },
-    "当前数据已更新": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current Data Updated"
-          }
-        }
-      }
-    },
-    "当前数据已更新，请刷新预览后再恢复；刚完成的保护备份仍会保留。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current data changed. Refresh the preview before restoring; your safeguard backup is preserved."
-          }
-        }
-      }
-    },
-    "当前数据无法读取，不能生成有效备份。你仍可导入已有备份来恢复。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current data is unreadable and cannot be backed up. You can still import an existing backup to restore."
-          }
-        }
-      }
-    },
-    "当前数据需要恢复，原文件仍在本机": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Data needs recovery; original file is still on this device"
-          }
-        }
-      }
-    },
-    "当前数据需要恢复，自动备份已暂停": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-backup paused because current data needs recovery"
-          }
-        }
-      }
-    },
-    "当前文件无法读取。导入有效备份后，会先另存原始文件再恢复。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current file is unreadable. Importing a valid backup saves the original file first before restoring."
-          }
-        }
-      }
-    },
     "当前日志来源需要重新确认。": {
       "extractionState": "manual",
       "localizations": {
@@ -11204,28 +10317,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Current log source needs reconfirmation."
-          }
-        }
-      }
-    },
-    "当前构建未启用 macOS 27.3 系统实时活动": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native macOS 27.3 Live Activities are not enabled in this build"
-          }
-        }
-      }
-    },
-    "当前没有运行中的 Agent 任务": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Active Agent Tasks"
           }
         }
       }
@@ -11254,17 +10345,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前空闲 · 等待新任务"
-          }
-        }
-      }
-    },
-    "当前账本无法读取": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current Ledger Unreadable"
           }
         }
       }
@@ -11468,28 +10548,6 @@
         }
       }
     },
-    "快捷键一键列出运行中的 Agent 并秒切对应窗口": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "List running agents via shortcut and jump straight to any window"
-          }
-        }
-      }
-    },
-    "快速切换 Agent": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick Switch Agent"
-          }
-        }
-      }
-    },
     "快速填写": {
       "extractionState": "manual",
       "localizations": {
@@ -11508,17 +10566,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Billing Type"
-          }
-        }
-      }
-    },
-    "恢复会替换当前账号、到期事项、使用记录、历史月报及计算设置。未保存的设置编辑也会被替换。当前可读数据会先生成“恢复前保护”备份，之后可从历史中找回。外观、通知授权和 Codex 趋势不变。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restoring replaces current accounts, expiring items, usage logs, past reports, and calculation settings (including unsaved edits). Readable current data is saved as a Pre-Restore Snapshot first. Appearance, notifications, and Codex trends are unchanged."
           }
         }
       }
@@ -11556,28 +10603,6 @@
         }
       }
     },
-    "恢复前会先保留原始文件，再写入这份有效备份。若原文件无法另存，恢复会停止。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The original file will be saved before writing this backup. If the original can't be saved, restoration will abort."
-          }
-        }
-      }
-    },
-    "恢复前保护": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pre-Restore Snapshot"
-          }
-        }
-      }
-    },
     "恢复可用": {
       "extractionState": "manual",
       "localizations": {
@@ -11585,17 +10610,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Available"
-          }
-        }
-      }
-    },
-    "恢复损坏账本前另存的原文件，请先导出再移除；它们不是有效 JSON 备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original files saved before recovering a damaged ledger. Export before removing; these are not valid JSON backups."
           }
         }
       }
@@ -11629,17 +10643,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recovery alert may be queued, though confirmation wasn't saved. Won't resend to avoid duplicates."
-          }
-        }
-      }
-    },
-    "恢复预览": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restore Preview"
           }
         }
       }
@@ -11684,17 +10687,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "All paid seats have been active within the last %lld days."
-          }
-        }
-      }
-    },
-    "所有本机备份与设置均支持随时在备份中心导出 JSON 迁移。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export local backups and settings to JSON anytime in Backup Center."
           }
         }
       }
@@ -11787,28 +10779,6 @@
         }
       }
     },
-    "手动备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manual Backup"
-          }
-        }
-      }
-    },
-    "手动编辑 Antigravity 账本…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit Antigravity Ledger Manually…"
-          }
-        }
-      }
-    },
     "手机同步 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -11827,28 +10797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mobile Push Sentinel"
-          }
-        }
-      }
-    },
-    "手机推送哨兵（Bark/飞书/钉钉/企微）、Apple 快捷指令钩子与开放只读插件": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mobile sentinel alerts (Bark/Feishu/DingTalk/WeCom), Apple Shortcuts hooks, and read-only plugins"
-          }
-        }
-      }
-    },
-    "打开 Codex 看板": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Codex Dashboard"
           }
         }
       }
@@ -12102,17 +11050,6 @@
         }
       }
     },
-    "折合 ¥7.3/月，含跨大版本升级（主推）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "~¥7.3/mo, includes major version upgrades (Recommended)"
-          }
-        }
-      }
-    },
     "报错": {
       "extractionState": "manual",
       "localizations": {
@@ -12208,23 +11145,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "~%lld days to limit at current pace"
-          }
-        }
-      }
-    },
-    "按成员与项目分摊 AI 成本、闲置席位回收提醒、财务报销 CSV 与脱敏月报": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI cost allocation by member and project, idle seat reclaim alerts, finance CSV, and redacted monthly reports"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按成员与项目分摊 AI 成本、闲置席位回收提醒、财务报销 CSV 与脱敏月报"
           }
         }
       }
@@ -12675,28 +11595,6 @@
         }
       }
     },
-    "效率复盘": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Insights"
-          }
-        }
-      }
-    },
-    "效率复盘与算力排班": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recap & Capacity Scheduling"
-          }
-        }
-      }
-    },
     "数据中台": {
       "extractionState": "manual",
       "localizations": {
@@ -13000,17 +11898,6 @@
         }
       }
     },
-    "无法保留当前原始文件，已停止恢复。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not preserve the current original file. Restore stopped."
-          }
-        }
-      }
-    },
     "无法导入这个价格目录，当前目录已保留。\\n%@": {
       "extractionState": "manual",
       "localizations": {
@@ -13073,28 +11960,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unavailable Time"
-          }
-        }
-      }
-    },
-    "无法读取本地数据，原文件已保留。请先检查备份或导入有效备份。\\n%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't read local data. Your original file has been preserved. Please check your backups or import a valid backup.\n%@"
-          }
-        }
-      }
-    },
-    "无法读取这份备份，当前数据已保留。\\n%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unable to read backup; current data kept.\\n%@"
           }
         }
       }
@@ -13172,17 +12037,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unable to select local repository folder: %@"
-          }
-        }
-      }
-    },
-    "无法预览这个备份，当前数据已保留。\\n%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unable to preview backup; current data kept.\\n%@"
           }
         }
       }
@@ -13392,17 +12246,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Appearance"
-          }
-        }
-      }
-    },
-    "显示的 Agent": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Visible Agents"
           }
         }
       }
@@ -13672,17 +12515,6 @@
         }
       }
     },
-    "更改会先保存在本机": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes are saved locally first"
-          }
-        }
-      }
-    },
     "更新 %@（台北时间）": {
       "extractionState": "manual",
       "localizations": {
@@ -13778,17 +12610,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Min %@ · %lld reports"
-          }
-        }
-      }
-    },
-    "最多保留 20 份、30 天、100 MB；重要备份请导出另存": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keeps up to 20 backups, 30 days, or 100 MB; export important backups elsewhere"
           }
         }
       }
@@ -13972,17 +12793,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recent Usage Logs"
-          }
-        }
-      }
-    },
-    "最近自动备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Latest Auto-Backup"
           }
         }
       }
@@ -14438,17 +13248,6 @@
         }
       }
     },
-    "服务账号": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Service Accounts"
-          }
-        }
-      }
-    },
     "未启用 · 可随时开启随系统静默启动": {
       "extractionState": "manual",
       "localizations": {
@@ -14776,28 +13575,6 @@
         }
       }
     },
-    "本地数据未能读取，无法生成备份。原文件已保留，请先恢复有效备份。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't read local data to create a backup. The original file has been preserved; restore a valid backup first."
-          }
-        }
-      }
-    },
-    "本地数据读取失败，已暂停写入以保留原文件。请导入有效备份后继续。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't read local data. Writing is paused to preserve the original file. Import a valid backup to continue."
-          }
-        }
-      }
-    },
     "本地聚合统计 · 按本地时区划分日界 · 不含对话内容": {
       "extractionState": "manual",
       "localizations": {
@@ -14926,83 +13703,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved locally. Merging changes from other devices."
-          }
-        }
-      }
-    },
-    "本机保存，放心迁移": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stored Locally, Easy to Migrate"
-          }
-        }
-      }
-    },
-    "本机历史备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local Backup History"
-          }
-        }
-      }
-    },
-    "本机备份不会自动传到另一台设备。导出 JSON 后，可在 Mac 或 iPhone 导入；重要备份请另存到“文件”或你选择的位置。外观、通知授权和 Codex 额度趋势不包含在账本备份中。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local backups don't sync automatically across devices. Export JSON to import on Mac or iPhone, and save important backups to Files or another location. Appearance, notification permissions, and Codex quota trends are excluded."
-          }
-        }
-      }
-    },
-    "本机备份与恢复": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local Backup & Restore"
-          }
-        }
-      }
-    },
-    "本机备份列表暂时无法读取，原文件已保留。\\n%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unable to read local backup list; original files kept.\\n%@"
-          }
-        }
-      }
-    },
-    "本机备份已就绪": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local backups ready"
-          }
-        }
-      }
-    },
-    "本机备份空间不足，原有备份已保留。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Insufficient local backup storage. Your existing backup was kept."
           }
         }
       }
@@ -15245,17 +13945,6 @@
         }
       }
     },
-    "极简监测": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimal Monitor"
-          }
-        }
-      }
-    },
     "林晨": {
       "extractionState": "manual",
       "localizations": {
@@ -15357,17 +14046,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看实时进度"
-          }
-        }
-      }
-    },
-    "查看或刷新本机模型与套餐参考价": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View or update local model and plan reference prices"
           }
         }
       }
@@ -15500,39 +14178,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Core Client"
-          }
-        }
-      }
-    },
-    "核心监测": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Core Monitoring"
-          }
-        }
-      }
-    },
-    "核心监测 + 订阅账单 + API 预算": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Core Monitor + Subscriptions + API Budget"
-          }
-        }
-      }
-    },
-    "核心监测与额度规划": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Core Monitoring & Quota Planning"
           }
         }
       }
@@ -15812,17 +14457,6 @@
         }
       }
     },
-    "正在保留当前数据并恢复…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saving Snapshot & Restoring…"
-          }
-        }
-      }
-    },
     "正在修改 LiveIslandStatusItemController.swift": {
       "extractionState": "manual",
       "localizations": {
@@ -15852,17 +14486,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Editing files"
-          }
-        }
-      }
-    },
-    "正在准备导出…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparing Export…"
           }
         }
       }
@@ -15939,17 +14562,6 @@
         }
       }
     },
-    "正在初始化菜单栏灵动胶囊…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Initializing Menu Bar Capsule…"
-          }
-        }
-      }
-    },
     "正在刷新": {
       "extractionState": "manual",
       "localizations": {
@@ -16012,17 +14624,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Syncing"
-          }
-        }
-      }
-    },
-    "正在处理备份…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Processing Backup…"
           }
         }
       }
@@ -16172,17 +14773,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checking Sync Folder…"
-          }
-        }
-      }
-    },
-    "正在检查本机备份…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checking local backups…"
           }
         }
       }
@@ -16402,17 +14992,6 @@
         }
       }
     },
-    "正在读取本机备份…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading Local Backups…"
-          }
-        }
-      }
-    },
     "正在读取本机记录…": {
       "extractionState": "manual",
       "localizations": {
@@ -16503,17 +15082,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Writing response and summary"
-          }
-        }
-      }
-    },
-    "正在进行与刚刚活跃": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active & Recently Active"
           }
         }
       }
@@ -16656,17 +15224,6 @@
         }
       }
     },
-    "每日/每周脱敏复盘导出": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daily & Weekly Redacted Recap Export"
-          }
-        }
-      }
-    },
     "每日图样式": {
       "extractionState": "manual",
       "localizations": {
@@ -16766,17 +15323,6 @@
         }
       }
     },
-    "没有匹配的活跃会话": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No matching active sessions"
-          }
-        }
-      }
-    },
     "活动赠送额度": {
       "extractionState": "manual",
       "localizations": {
@@ -16795,17 +15341,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld active days · %lld-day streak"
-          }
-        }
-      }
-    },
-    "活跃会话数": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active Sessions"
           }
         }
       }
@@ -17129,39 +15664,6 @@
         }
       }
     },
-    "激活码方案标识无效": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invalid license plan identifier."
-          }
-        }
-      }
-    },
-    "激活码校验未通过，请检查是否输入有误": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "License verification failed. Check for typos and try again."
-          }
-        }
-      }
-    },
-    "激活码格式应为 TFPRO-X-XXXX-XXXX": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "License key must follow TFPRO-X-XXXX-XXXX format."
-          }
-        }
-      }
-    },
     "灰色区间暂无上报": {
       "extractionState": "manual",
       "localizations": {
@@ -17190,28 +15692,6 @@
         }
       }
     },
-    "灵动胶囊实时预览": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live Capsule Preview"
-          }
-        }
-      }
-    },
-    "点“立即备份”保存当前记录，或导入其他设备导出的 JSON。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click \"Back Up Now\" to save current records, or import JSON from another device."
-          }
-        }
-      }
-    },
     "点击任意卡片可直达对应重置设置或跳回宿主窗口。": {
       "extractionState": "manual",
       "localizations": {
@@ -17219,17 +15699,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click any card to open reset settings or jump to its host window."
-          }
-        }
-      }
-    },
-    "点击右侧按钮即可在菜单栏系统区激活原生灵动岛": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click the button on the right to activate native Dynamic Island"
           }
         }
       }
@@ -17587,17 +16056,6 @@
         }
       }
     },
-    "直接填入「几天几小时几分后重置」，无需自己换算日期，保存后顶部双弧环与算力日历会立即同步。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the remaining days, hours, and minutes until reset—no manual date math needed. The dual-arc ring and Capacity Calendar update immediately."
-          }
-        }
-      }
-    },
     "直接添加服务": {
       "extractionState": "manual",
       "localizations": {
@@ -17660,17 +16118,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Total Direct API Balance"
-          }
-        }
-      }
-    },
-    "直连 DeepSeek/OpenRouter/硅基流动/Kimi 余额、燃尽率与月底红线预警": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live DeepSeek/OpenRouter/SiliconFlow/Kimi balances, burn rate, and month-end budget alerts"
           }
         }
       }
@@ -17868,17 +16315,6 @@
         }
       }
     },
-    "移除副本…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove Copy…"
-          }
-        }
-      }
-    },
     "移除费用": {
       "extractionState": "manual",
       "localizations": {
@@ -17886,28 +16322,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Expense"
-          }
-        }
-      }
-    },
-    "移除这份原始副本": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove Original Copy"
-          }
-        }
-      }
-    },
-    "移除这份原始文件副本？": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove This Original File Copy?"
           }
         }
       }
@@ -17952,17 +16366,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sync Now"
-          }
-        }
-      }
-    },
-    "立即备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back Up Now"
           }
         }
       }
@@ -18591,17 +16994,6 @@
         }
       }
     },
-    "系统实时活动": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System Live Activity"
-          }
-        }
-      }
-    },
     "系统提醒、手机推送哨兵（Bark / 飞书 / 钉钉 / 企业微信 / 自定义 Webhook）与 Apple 快捷指令钩子受系统通知权限、网络状况、第三方平台限流及省电策略影响，不保证 100% 必达或实时送达，不构成生产环境告警 SLA，请勿将其作为唯一关键告警依赖。": {
       "extractionState": "manual",
       "localizations": {
@@ -18631,34 +17023,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "System notifications aren't allowed for this app. Check System Settings; recovery alert stays off while trend logging continues."
-          }
-        }
-      }
-    },
-    "系统未允许实时活动，请在系统设置中开启": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live Activities disabled—enable in System Settings"
-          }
-        }
-      }
-    },
-    "系统活动": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系统活动"
           }
         }
       }
@@ -18845,17 +17209,6 @@
         }
       }
     },
-    "经典状态栏下拉布局": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Classic Menu Bar Dropdown"
-          }
-        }
-      }
-    },
     "结束": {
       "extractionState": "manual",
       "localizations": {
@@ -18874,17 +17227,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send prompt to %@…"
-          }
-        }
-      }
-    },
-    "统一时间轴对比所有 AI 工具余量与重置点，自动推荐此刻主力工具": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compare remaining quotas and resets on one timeline with smart primary-tool recommendations"
           }
         }
       }
@@ -19153,17 +17495,6 @@
         }
       }
     },
-    "自动化与哨兵通知": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automation & Sentinel Alerts"
-          }
-        }
-      }
-    },
     "自动化与开放插件": {
       "extractionState": "manual",
       "localizations": {
@@ -19219,50 +17550,6 @@
         }
       }
     },
-    "自动备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto Backup"
-          }
-        }
-      }
-    },
-    "自动备份已关闭，仍可手动备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-backup paused; manual backups remain available"
-          }
-        }
-      }
-    },
-    "自动备份暂未完成，当前账本仍保存在本机。\\n%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-backup incomplete; current ledger kept locally.\\n%@"
-          }
-        }
-      }
-    },
-    "自动备份默认开启，仅保存在当前设备的应用数据目录。最多保留 20 份、30 天、100 MB，可在备份中心关闭自动备份或导出重要副本。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-backup is on by default in this device's app data folder (up to 20 snapshots, 30 days, or 100 MB). Disable it or export copies anytime in Backup & Restore."
-          }
-        }
-      }
-    },
     "自动审批": {
       "extractionState": "manual",
       "localizations": {
@@ -19274,17 +17561,6 @@
         }
       }
     },
-    "自动快照、恢复预览与 JSON 迁移": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-snapshots, restore preview, and JSON migration"
-          }
-        }
-      }
-    },
     "自动按顺序跳转 5 个核心界面，并在窗口底部显示液态玻璃引导条。": {
       "extractionState": "manual",
       "localizations": {
@@ -19292,17 +17568,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Walks through 5 core views with a Liquid Glass guide bar at the bottom."
-          }
-        }
-      }
-    },
-    "自动本机备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic Local Backups"
           }
         }
       }
@@ -19549,39 +17814,6 @@
         }
       }
     },
-    "菜单栏灵动胶囊已显示 · %@ · %@%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu Bar Capsule active · %@ · %@%@"
-          }
-        }
-      }
-    },
-    "菜单栏灵动胶囊待命中": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu Bar Capsule on standby"
-          }
-        }
-      }
-    },
-    "菜单栏胶囊（推荐）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu Bar Capsule (Recommended)"
-          }
-        }
-      }
-    },
     "补录": {
       "extractionState": "manual",
       "localizations": {
@@ -19802,50 +18034,6 @@
         }
       }
     },
-    "订阅月费": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Monthly Subscription"
-          }
-        }
-      }
-    },
-    "订阅精算": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subscription Optimizer"
-          }
-        }
-      }
-    },
-    "订阅账单": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Billing"
-          }
-        }
-      }
-    },
-    "订阅账单与价格规划": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subscriptions & Pricing"
-          }
-        }
-      }
-    },
     "订阅账本": {
       "extractionState": "manual",
       "localizations": {
@@ -19886,17 +18074,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add to Month"
-          }
-        }
-      }
-    },
-    "记录 AI 会员与余额账本、CNY/USD/JPY 多币种汇总、费用对比与月度账单": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Track AI subscriptions and balances, multi-currency totals (CNY/USD/JPY), cost comparisons, and monthly bills"
           }
         }
       }
@@ -20132,17 +18309,6 @@
         }
       }
     },
-    "请先导出并确认已保存到其他位置。移除后无法再从本机中心取回这份原始副本；当前账本与普通备份不受影响。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export and verify it's saved elsewhere first. Once removed, it can't be recovered from this backup center. Your current ledger and regular backups are unaffected."
-          }
-        }
-      }
-    },
     "请先开启「GitHub 主页卡片」开关后再发布。": {
       "extractionState": "manual",
       "localizations": {
@@ -20161,28 +18327,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a locally cloned GitHub repository folder first."
-          }
-        }
-      }
-    },
-    "请先选择一个灵动胶囊或实时活动模式": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select a Menu Bar Pill or Live Activity mode first"
-          }
-        }
-      }
-    },
-    "请在「系统设置」允许 盏 · Fill 使用实时活动": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow Live Activities for Fill in System Settings"
           }
         }
       }
@@ -20216,17 +18360,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enable notifications in Fill or System Settings."
-          }
-        }
-      }
-    },
-    "请检查本机 Agent 或自动化脚本调用": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check local agents or automation scripts"
           }
         }
       }
@@ -20352,23 +18485,6 @@
         }
       }
     },
-    "调用 macOS 系统原生 ActivityKit 实时活动（未启用 Bartender 时可用）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses native macOS ActivityKit Live Activities (available when Bartender is disabled)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "调用 macOS 系统原生 ActivityKit 实时活动（未启用 Bartender 时可用）。"
-          }
-        }
-      }
-    },
     "调用工具": {
       "extractionState": "manual",
       "localizations": {
@@ -20415,17 +18531,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Billing"
-          }
-        }
-      }
-    },
-    "账单与价格规划": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Billing & Plan Pricing"
           }
         }
       }
@@ -20518,17 +18623,6 @@
         }
       }
     },
-    "账本、设置、快照备份与复盘记录均默认保存在您的个人设备中，开发者不持有、不访问、也无法代为找回您的本地数据。建议定期导出重要备份。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ledgers, settings, backup snapshots, and recaps are stored locally on your device by default. The developer cannot access or recover your data—regular backups are recommended."
-          }
-        }
-      }
-    },
     "账本与测算": {
       "extractionState": "manual",
       "localizations": {
@@ -20602,17 +18696,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Expenses are saved only to this statement."
-          }
-        }
-      }
-    },
-    "费用对比": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price Compare"
           }
         }
       }
@@ -20893,17 +18976,6 @@
         }
       }
     },
-    "近 7 天复盘": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "7-Day Recap"
-          }
-        }
-      }
-    },
     "近30天活跃天数": {
       "extractionState": "manual",
       "localizations": {
@@ -20926,17 +18998,6 @@
         }
       }
     },
-    "还没有本机备份": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Local Backups Yet"
-          }
-        }
-      }
-    },
     "这个到期事项已经被删除，请关闭编辑窗口后重新添加。": {
       "extractionState": "manual",
       "localizations": {
@@ -20944,17 +19005,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This expiring item has been deleted. Close the editor and add it again."
-          }
-        }
-      }
-    },
-    "这个文件不是可安全读取的本机备份，已保留原文件。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This file is not a safely readable local backup. Your existing file was kept."
           }
         }
       }
@@ -20981,17 +19031,6 @@
         }
       }
     },
-    "这份备份无法校验，原文件已保留。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This backup could not be verified. Your existing file was kept."
-          }
-        }
-      }
-    },
     "这份月报将替换原来的费用、汇率和署名。": {
       "extractionState": "manual",
       "localizations": {
@@ -21010,17 +19049,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This ledger entry has been deleted. Close the window and re-enter it."
-          }
-        }
-      }
-    },
-    "这台设备的账本": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This Device's Ledger"
           }
         }
       }
@@ -21109,17 +19137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connect & Merge Ledger"
-          }
-        }
-      }
-    },
-    "连接本机 Agent，查看实时进度与双弧额度": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect Local Agents for Live Activity & Dual-Arc Quota"
           }
         }
       }
@@ -21356,17 +19373,6 @@
         }
       }
     },
-    "选填，如 @你的昵称": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optional, e.g., @handle"
-          }
-        }
-      }
-    },
     "选择 Antigravity 数据目录（通常为 ~/.gemini/antigravity）。仅提取任务阶段和活动类型，不读取对话正文。可按 ⌘⇧G 输入路径。": {
       "extractionState": "manual",
       "localizations": {
@@ -21506,17 +19512,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose Sync Folder…"
-          }
-        }
-      }
-    },
-    "选择文件夹…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Folder…"
           }
         }
       }
@@ -22137,17 +20132,6 @@
         }
       }
     },
-    "隐藏程序坞图标，仅在顶部菜单栏灵动胶囊运行（点击胶囊或应用随时打开主窗口）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Dock icon and run from the Menu Bar Capsule (click the capsule or app anytime to open the main window)"
-          }
-        }
-      }
-    },
     "集中统计按量 API 账户、组织账单与快捷记账，实时预测月底花费并在接近月度红线时给出提醒。": {
       "extractionState": "manual",
       "localizations": {
@@ -22155,17 +20139,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Consolidate pay-as-you-go API accounts, org billing, and quick entries with live month-end forecasts and budget cap alerts."
-          }
-        }
-      }
-    },
-    "零门槛按月体验全部 Pro 能力": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try all Pro features monthly with zero commitment"
           }
         }
       }
@@ -22331,50 +20304,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Preview Theme"
-          }
-        }
-      }
-    },
-    "预览已关闭": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview Closed"
-          }
-        }
-      }
-    },
-    "预览已改变，请先关闭当前预览，再重新选择要恢复的备份。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview changed. Close this preview and reselect the backup to restore."
-          }
-        }
-      }
-    },
-    "预览恢复": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview Restore"
-          }
-        }
-      }
-    },
-    "预览灵动胶囊": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview Capsule"
           }
         }
       }
@@ -22687,17 +20616,6 @@
         }
       }
     },
-    "盏 · Fill · Codex 双弧": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fill · Codex Dual-Arc"
-          }
-        }
-      }
-    },
     "盏 · Fill · 重置提醒测试": {
       "extractionState": "manual",
       "localizations": {
@@ -22775,17 +20693,6 @@
         }
       }
     },
-    "首次运行保存有效数据。以后在账本变化或重新打开应用时检查：内容有变化且距上次满 24 小时，才新增一份。关闭后仍可手动备份。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saves valid data on first run. Checks on ledger changes or app launch and creates a new backup only if content changed and 24 hours have passed. Manual backups remain available if turned off."
-          }
-        }
-      }
-    },
     "高": {
       "extractionState": "manual",
       "localizations": {
@@ -22793,17 +20700,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "High"
-          }
-        }
-      }
-    },
-    "高对比度双弧风格：毫秒级同步查看 Codex 5h/7d 剩余额度与重置时间。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "High-contrast dual-arc rings showing live Codex 5h/7d remaining quota and reset timers."
           }
         }
       }
@@ -22841,17 +20737,6 @@
         }
       }
     },
-    "高频调用模块": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Top Modules"
-          }
-        }
-      }
-    },
     "默认不保存额度历史。你开启趋势后，仅在本机保留额度比例、窗口与时间，最多 30 天；可暂停或清空。记录较密集时优先保留较近的观测。": {
       "extractionState": "manual",
       "localizations": {
@@ -22881,17 +20766,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Core"
-          }
-        }
-      }
-    },
-    "鼠尾草靛": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sage Indigo"
           }
         }
       }
@@ -23079,17 +20953,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use Auto-connect to find local logs or open Agent connections to add them individually."
-          }
-        }
-      }
-    },
-    "算力日历推荐、12 周消耗热力图与脱敏复盘图片/MD 导出": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quota calendar, a 12-week heatmap, and private details removed from image and Markdown exports"
           }
         }
       }
@@ -23563,6 +21426,2052 @@
           "stringUnit": {
             "state": "translated",
             "value": "Current tools"
+          }
+        }
+      }
+    },
+    "本地数据读取失败，已暂停写入以保留原文件。检查文件和读取权限后重新打开。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local data could not be read. Writes are paused. Check the file and its permissions, then reopen Fill."
+          }
+        }
+      }
+    },
+    "本地数据未能读取，无法生成备份。原文件已保留，请先检查原文件。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not make a safety copy. Check the local file before continuing. The original is intact."
+          }
+        }
+      }
+    },
+    "直接填入「几天几小时几分后重置」，无需自己换算日期，保存后概览与算力日历会立即同步。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the days, hours and minutes until reset. Overview and Calendar update when you save."
+          }
+        }
+      }
+    },
+    "当前空闲": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle"
+          }
+        }
+      }
+    },
+    "有新任务时，这里会显示当前步骤。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current step appears here when a task starts."
+          }
+        }
+      }
+    },
+    "Agent 连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connections"
+          }
+        }
+      }
+    },
+    "最近任务": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent tasks"
+          }
+        }
+      }
+    },
+    " · 30 秒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · 30 sec"
+          }
+        }
+      }
+    },
+    "最近 30 分钟": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 30 minutes"
+          }
+        }
+      }
+    },
+    "现在": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        }
+      }
+    },
+    "最近会话中已记录的活动。每格 30 秒，悬停可查看该时段的记录数。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each bar covers 30 seconds of recorded activity. Move the pointer over a bar to see the event count."
+          }
+        }
+      }
+    },
+    "在「活动」里看正在运行和等待确认的任务。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Activity to see tasks in progress or waiting for confirmation."
+          }
+        }
+      }
+    },
+    "在「设置 → 通用」里设置 Codex API 每日金额、Antigravity 共享周用量，点「发送测试」核对系统通知。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Settings → General, set daily Codex API and shared Antigravity weekly alerts. Use Send Test to check notifications."
+          }
+        }
+      }
+    },
+    "连接本机账号助手后可读取邮箱、套餐和余量。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect the local account helper to see email, plan and available quota."
+          }
+        }
+      }
+    },
+    "从本机移除此账号？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this account from this Mac?"
+          }
+        }
+      }
+    },
+    "移除本机记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Local Record"
+          }
+        }
+      }
+    },
+    "当前登录尚未确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in not confirmed"
+          }
+        }
+      }
+    },
+    "登录后查看邮箱、套餐与两段额度。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to see the email, plan and both quota windows."
+          }
+        }
+      }
+    },
+    "其他登录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other accounts"
+          }
+        }
+      }
+    },
+    "等待浏览器登录…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for sign-in…"
+          }
+        }
+      }
+    },
+    "登录 OpenAI": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In with OpenAI"
+          }
+        }
+      }
+    },
+    "登录 Google": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In with Google"
+          }
+        }
+      }
+    },
+    "正在使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current"
+          }
+        }
+      }
+    },
+    "优先使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferred"
+          }
+        }
+      }
+    },
+    "也在其他设备使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also used on other devices"
+          }
+        }
+      }
+    },
+    "保存此账号": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Account"
+          }
+        }
+      }
+    },
+    "切换": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch"
+          }
+        }
+      }
+    },
+    "切换至此登录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to this account"
+          }
+        }
+      }
+    },
+    "请先登录并在切换设置中允许操作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in and allow switching in Switch Settings first."
+          }
+        }
+      }
+    },
+    "取消优先": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Preference"
+          }
+        }
+      }
+    },
+    "从本机移除…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Mac…"
+          }
+        }
+      }
+    },
+    "账号选项": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account Options"
+          }
+        }
+      }
+    },
+    "按选中顺序尝试切换": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try accounts in selection order"
+          }
+        }
+      }
+    },
+    "账本、设置和复盘记录默认保存在设备上。开发者无法查看或找回这些数据。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your ledger, settings and reports stay on your device by default. The developer cannot read or recover them."
+          }
+        }
+      }
+    },
+    "不会保存聊天、任务标题、项目路径或登录凭据，趋势不经账本同步到 iCloud。目录摘要用于区分来源，不代表账号身份；切换 Codex 账号后需要重新确认。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trends store no chats, task titles, project paths or credentials. Ledger sync excludes trends. A directory identifies a data source, not an account. Confirm the source after switching Codex accounts."
+          }
+        }
+      }
+    },
+    "主页卡片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile cards"
+          }
+        }
+      }
+    },
+    "月报与年报": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports"
+          }
+        }
+      }
+    },
+    "手机预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone preview"
+          }
+        }
+      }
+    },
+    "仅本机预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local preview only"
+          }
+        }
+      }
+    },
+    "正在检查仓库": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking repository"
+          }
+        }
+      }
+    },
+    "先预览公开内容，确认后才会发布。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the files before publishing."
+          }
+        }
+      }
+    },
+    "预览并开启…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review and Enable…"
+          }
+        }
+      }
+    },
+    "GitHub 主页": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub profile"
+          }
+        }
+      }
+    },
+    "使用 GitHub CLI 当前登录的同名公开仓库。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with GitHub CLI to find your profile repository."
+          }
+        }
+      }
+    },
+    "重新识别": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        }
+      }
+    },
+    "已有本地副本…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Local Copy…"
+          }
+        }
+      }
+    },
+    "正常启动盏后会识别 GitHub 主页仓库。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Fill normally to find your GitHub profile."
+          }
+        }
+      }
+    },
+    "请检查仓库地址": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the repository address"
+          }
+        }
+      }
+    },
+    "暂停自动发布，保留已有文件": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause updates and keep existing files"
+          }
+        }
+      }
+    },
+    "更新频率": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update frequency"
+          }
+        }
+      }
+    },
+    "盏运行时检查": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check while Fill is open"
+          }
+        }
+      }
+    },
+    "每天一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once a day"
+          }
+        }
+      }
+    },
+    "每日图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily chart"
+          }
+        }
+      }
+    },
+    "显示 API 等值": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show API equivalent"
+          }
+        }
+      }
+    },
+    "按模型参考价估算。关闭后，图片和每日明细都不含金额。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated from model prices. Turn off to hide costs in the images."
+          }
+        }
+      }
+    },
+    "卡片币种": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currency"
+          }
+        }
+      }
+    },
+    "更改…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change…"
+          }
+        }
+      }
+    },
+    "默认只上传四张图片。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only four images are uploaded by default."
+          }
+        }
+      }
+    },
+    "通用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        }
+      }
+    },
+    "菜单栏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar"
+          }
+        }
+      }
+    },
+    "设置分类": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings categories"
+          }
+        }
+      }
+    },
+    "外观、语言与货币": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance, language & currency"
+          }
+        }
+      }
+    },
+    "默认月报署名": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default monthly report name"
+          }
+        }
+      }
+    },
+    "选填": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional"
+          }
+        }
+      }
+    },
+    "启动与同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startup & sync"
+          }
+        }
+      }
+    },
+    "已折叠": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        }
+      }
+    },
+    "个 Agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agents"
+          }
+        }
+      }
+    },
+    "关闭后暂停读取，保留已授权的目录。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning a tool off pauses reads and keeps folder access."
+          }
+        }
+      }
+    },
+    "选择在概览、活动、菜单栏和卡片中显示的工具。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which tools appear in Overview, Activity, the menu bar and cards."
+          }
+        }
+      }
+    },
+    "菜单栏胶囊": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar capsule"
+          }
+        }
+      }
+    },
+    "菜单栏图标": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar icon"
+          }
+        }
+      }
+    },
+    "菜单栏只显示图标，点按可查看用量。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click the menu bar icon to view usage."
+          }
+        }
+      }
+    },
+    "同时显示最多 4 个任务，点按可查看进度与额度。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show up to four tasks. Click to see progress and quota."
+          }
+        }
+      }
+    },
+    "查看实际大小": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual size"
+          }
+        }
+      }
+    },
+    "预览胶囊": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Capsule"
+          }
+        }
+      }
+    },
+    "下拉面板布局": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu layout"
+          }
+        }
+      }
+    },
+    "用量与提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage & alerts"
+          }
+        }
+      }
+    },
+    "额度与自动续跑": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota and auto-resume"
+          }
+        }
+      }
+    },
+    "余量不足或恢复时提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get notified when quota runs low or returns"
+          }
+        }
+      }
+    },
+    "手机推送与自动化": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push notifications & automation"
+          }
+        }
+      }
+    },
+    "手机推送": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone notifications"
+          }
+        }
+      }
+    },
+    "审批、任务完成与额度恢复": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approvals, completed tasks and quota resets"
+          }
+        }
+      }
+    },
+    "自动化与快捷指令": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automation & Shortcuts"
+          }
+        }
+      }
+    },
+    "Apple 快捷指令与提示音钩子": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Shortcuts and sound hooks"
+          }
+        }
+      }
+    },
+    "订阅到期提前提醒（小时）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hours before renewal"
+          }
+        }
+      }
+    },
+    "各 Agent 占比": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage by agent"
+          }
+        }
+      }
+    },
+    "暂无用量记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usage recorded"
+          }
+        }
+      }
+    },
+    "用量提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage alert"
+          }
+        }
+      }
+    },
+    "打开活动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Activity"
+          }
+        }
+      }
+    },
+    "正在准备菜单栏…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the menu bar…"
+          }
+        }
+      }
+    },
+    "打开账号管理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Accounts"
+          }
+        }
+      }
+    },
+    "空闲中，胶囊已隐藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden while idle"
+          }
+        }
+      }
+    },
+    "等待新任务": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for a task"
+          }
+        }
+      }
+    },
+    "无法识别 GitHub 登录。请检查网络和 GitHub CLI 登录，或打开本机的主页仓库。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not identify the GitHub account. Check your connection and GitHub CLI sign-in or use a local profile repository."
+          }
+        }
+      }
+    },
+    "没有找到可写的公开同名仓库。请在 GitHub 核对个人主页仓库和权限。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No writable public profile repository found. Check the repository name and permissions on GitHub."
+          }
+        }
+      }
+    },
+    "正在识别 GitHub 主页": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding your GitHub profile…"
+          }
+        }
+      }
+    },
+    "邮箱未提供": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email unavailable"
+          }
+        }
+      }
+    },
+    "套餐未提供": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan unavailable"
+          }
+        }
+      }
+    },
+    "未能确认其他账号或原会话，未发送继续指令。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not confirm the next account or session. No follow-up was sent."
+          }
+        }
+      }
+    },
+    "没有确认可用的其他账号，未切换。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other account was confirmed available. The current account is unchanged."
+          }
+        }
+      }
+    },
+    "另一个 Antigravity 账号": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Antigravity account"
+          }
+        }
+      }
+    },
+    "目标账号": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target account"
+          }
+        }
+      }
+    },
+    "上次更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last update"
+          }
+        }
+      }
+    },
+    "%lld 个账号": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld accounts"
+          }
+        }
+      }
+    },
+    "最近活动 · %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last activity · %@ · %@"
+          }
+        }
+      }
+    },
+    "%lld 项进行中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld active"
+          }
+        }
+      }
+    },
+    "%lld 条记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld events"
+          }
+        }
+      }
+    },
+    "最近 30 分钟有 %lld 条活动记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld events in the last 30 minutes"
+          }
+        }
+      }
+    },
+    "邮箱和套餐仅供本机账号页显示，不写入分享卡片。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email and plan details appear only in Accounts on this Mac. They are excluded from sharing cards."
+          }
+        }
+      }
+    },
+    "打开主页卡片时，盏会通过已登录的 GitHub CLI 查询用户名和同名仓库。首次公开前可检查每个文件，确认后才会按设置更新。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you open Profile Cards, Fill uses your GitHub CLI sign-in to look up your username and profile repository. Review and confirm the files before scheduled updates begin."
+          }
+        }
+      }
+    },
+    "分享月报前可预览金额和署名。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the amounts and display name before sharing a report."
+          }
+        }
+      }
+    },
+    "切换设置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch settings"
+          }
+        }
+      }
+    },
+    "查看清单": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Sources"
+          }
+        }
+      }
+    },
+    "本次仅在本机核验，自动发布、远程推送与同步已暂停。正常重启后恢复原设置。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local review. Automatic publishing, remote notifications and sync are paused until a normal restart."
+          }
+        }
+      }
+    },
+    "已启用 %lld 项 · %lld 个扩展": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld enabled · %lld extensions"
+          }
+        }
+      }
+    },
+    "功能模块": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modules"
+          }
+        }
+      }
+    },
+    "正在检查通知权限": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking notification permissions"
+          }
+        }
+      }
+    },
+    "尚未请求通知权限": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification permission not requested"
+          }
+        }
+      }
+    },
+    "系统通知已关闭": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off"
+          }
+        }
+      }
+    },
+    "当前为静默推送": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivered quietly"
+          }
+        }
+      }
+    },
+    "已允许通知，横幅已关闭": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications on, banners off"
+          }
+        }
+      }
+    },
+    "系统提醒已开启": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alerts enabled"
+          }
+        }
+      }
+    },
+    "横幅已开启": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banners enabled"
+          }
+        }
+      }
+    },
+    "任务进度": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task progress"
+          }
+        }
+      }
+    },
+    "返回任务": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to tasks"
+          }
+        }
+      }
+    },
+    "倍速未上报": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed unavailable"
+          }
+        }
+      }
+    },
+    "添加 API 密钥": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add API Key"
+          }
+        }
+      }
+    },
+    "从 CC Switch 导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from CC Switch"
+          }
+        }
+      }
+    },
+    "API 花费与共享额度提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spending and shared quota"
+          }
+        }
+      }
+    },
+    "设置 Codex 及第三方 API 每日金额与 Antigravity 周用量提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily API spending and weekly Antigravity usage"
+          }
+        }
+      }
+    },
+    "设置 Codex 及第三方 API 每日金额和 Antigravity 周用量提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily API spending and weekly Antigravity usage"
+          }
+        }
+      }
+    },
+    "仅删除盏中保存的登录记录和切换凭据。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the local sign-in record and credentials stored by Fill will be removed."
+          }
+        }
+      }
+    },
+    "预计已重置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated reset"
+          }
+        }
+      }
+    },
+    "刚刚实时更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated now"
+          }
+        }
+      }
+    },
+    "刚刚更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated now"
+          }
+        }
+      }
+    },
+    "等待首次同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for first sync"
+          }
+        }
+      }
+    },
+    "暂未读取到额度": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota unavailable"
+          }
+        }
+      }
+    },
+    "切换中…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching…"
+          }
+        }
+      }
+    },
+    "立即切换": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Now"
+          }
+        }
+      }
+    },
+    "本次仅预览，自动发布已暂停。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview only. Automatic publishing is paused."
+          }
+        }
+      }
+    },
+    "本次仅在本机预览，正常启动后可发布。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local preview. Restart normally to publish."
+          }
+        }
+      }
+    },
+    "预览四张卡片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review All Four"
+          }
+        }
+      }
+    },
+    "立即发布…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publish Now…"
+          }
+        }
+      }
+    },
+    "重新确认…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Again…"
+          }
+        }
+      }
+    },
+    "卡片内容": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card content"
+          }
+        }
+      }
+    },
+    "仓库与更新频率": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repository and schedule"
+          }
+        }
+      }
+    },
+    "复制引用代码": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Markdown"
+          }
+        }
+      }
+    },
+    "在 README 中显示": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Embed in README"
+          }
+        }
+      }
+    },
+    "复制到主页 README.md，窄屏会自动换行。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste into your profile README. Cards wrap on narrow screens."
+          }
+        }
+      }
+    },
+    "保存 PNG": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save PNG"
+          }
+        }
+      }
+    },
+    "复制 PNG": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy PNG"
+          }
+        }
+      }
+    },
+    "组合": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both"
+          }
+        }
+      }
+    },
+    "总量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        }
+      }
+    },
+    "每日": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily"
+          }
+        }
+      }
+    },
+    "圣诞": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holiday"
+          }
+        }
+      }
+    },
+    "蓝色": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        }
+      }
+    },
+    "粉色": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pink"
+          }
+        }
+      }
+    },
+    "自动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        }
+      }
+    },
+    "用量热力图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage heatmap"
+          }
+        }
+      }
+    },
+    "其他账号": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other accounts"
+          }
+        }
+      }
+    },
+    "上次上报余额": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last balance"
+          }
+        }
+      }
+    },
+    "读取失败": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        }
+      }
+    },
+    "用量卡片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage cards"
+          }
+        }
+      }
+    },
+    "选项": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options"
+          }
+        }
+      }
+    },
+    "订阅与余额": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscriptions & balances"
+          }
+        }
+      }
+    },
+    "日历": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar"
+          }
+        }
+      }
+    },
+    "年份": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Year"
+          }
+        }
+      }
+    },
+    "订阅与余额管理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscriptions & balances"
+          }
+        }
+      }
+    },
+    "战报预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report preview"
+          }
+        }
+      }
+    },
+    "统计周期": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period"
+          }
+        }
+      }
+    },
+    "统计范围（%lld 个 Agent）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope (%lld agents)"
+          }
+        }
+      }
+    },
+    "在战报中注明筛选范围": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include the selected scope"
+          }
+        }
+      }
+    },
+    "标题、署名与标签": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title, signature & highlights"
+          }
+        }
+      }
+    },
+    "显示在底部的标签": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlights in the footer"
+          }
+        }
+      }
+    },
+    "标题（可选）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title (optional)"
+          }
+        }
+      }
+    },
+    "一句话署名（可选）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signature (optional)"
+          }
+        }
+      }
+    },
+    "例如：周末写的小工具": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, Weekend projects"
+          }
+        }
+      }
+    },
+    "卡片主题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card theme"
+          }
+        }
+      }
+    },
+    "年度战报": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yearly"
+          }
+        }
+      }
+    },
+    "月度战报": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monthly"
+          }
+        }
+      }
+    },
+    "战报币种": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report currency"
+          }
+        }
+      }
+    },
+    "显示 API 等值估算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show API estimate"
+          }
+        }
+      }
+    },
+    "所选周期或 Agent 范围内暂无 Token 记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tokens for this period or selection"
+          }
+        }
+      }
+    },
+    "请换一个时间段，或在「统计范围」选择有用量记录的 Agent。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try another period or include an agent with recorded usage."
+          }
+        }
+      }
+    },
+    "正在汇总用量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculating usage"
+          }
+        }
+      }
+    },
+    "展示用量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show usage"
           }
         }
       }

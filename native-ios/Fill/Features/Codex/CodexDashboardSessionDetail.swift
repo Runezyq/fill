@@ -53,14 +53,16 @@ enum UnifiedTaskItem: Identifiable, Equatable {
         }
     }
 
-    var activitiesCount: Int {
+    var recordedEvents: [CodexActivity] {
         switch self {
-        case .antigravity(let s): return s.activities.count
-        case .codex(let s): return s.activities.count
-        case .claudeCode(let s): return s.activities.count
-        case .external(let s): return s.activities.count
+        case .antigravity(let s): return s.activities
+        case .codex(let s): return s.activities
+        case .claudeCode(let s): return s.activities
+        case .external(let s): return s.activities
         }
     }
+
+    var activitiesCount: Int { recordedEvents.count }
 
     var startedAt: Date? {
         switch self {

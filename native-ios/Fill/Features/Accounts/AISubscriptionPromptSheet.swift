@@ -126,7 +126,7 @@ struct AISubscriptionPromptSheet: View {
             Text("按剩余时长设置 Antigravity 的 5h 与 7d 重置")
                 .font(.subheadline.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)
-            Text("直接填入「几天几小时几分后重置」，无需自己换算日期，保存后顶部双弧环与算力日历会立即同步。")
+            Text("直接填入「几天几小时几分后重置」，无需自己换算日期，保存后概览与算力日历会立即同步。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

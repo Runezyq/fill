@@ -220,7 +220,7 @@ struct NativeSurfaceStyle: ViewModifier {
 struct NativeSectionTitle: View {
     let title: String
     var body: some View {
-        Text(title).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+        Text(LocalizedStringKey(title)).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -269,12 +269,6 @@ struct SecondaryActionStyle: ViewModifier {
     var tint: Color = BrandPalette.control
     func body(content: Content) -> some View {
         content.modifier(NativeActionPresentation(prominent: false, tint: tint))
-    }
-}
-
-struct DestructiveActionStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content.modifier(NativeActionPresentation(prominent: true, tint: .red))
     }
 }
 

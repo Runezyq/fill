@@ -46,18 +46,10 @@ struct HomeWorkspace: View {
                 auditBannerReport: dataAudit.shouldShowOverviewBanner ? dataAudit.report : nil,
                 onInspectAudit: { showingDataAudit = true },
                 onDismissAudit: { dataAudit.markIntroBannerSeen() },
-                onSwitchAccount: { provider, targetID in
-                    multiAccount.requestSwitch(provider: provider, to: targetID)
+                onManageMultiAccounts: { source in
+                    multiAccount.selectedProvider = source == .antigravity ? .antigravity : .codex
+                    jumpToTab?(ModuleLibrary.shared.accounts ? 11 : 3)
                 },
-                onMarkAccountActive: { provider, accountID in
-                    multiAccount.markActiveManually(provider: provider, accountID: accountID)
-                },
-                onTogglePrimaryAccount: { accountID in
-                    let isCurrentlyPrimary = multiAccount.profiles.first(where: { $0.id == accountID })?.isPrimary ?? false
-                    multiAccount.updateAccount(id: accountID, isPrimary: !isCurrentlyPrimary)
-                },
-                onManageMultiAccounts: { jumpToTab?(ModuleLibrary.shared.accounts ? 11 : 3) },
-                isSwitchingAccount: multiAccount.isSwitching,
                 onOpenQuota: onOpenQuota,
                 onOpenTrends: onOpenTrends
             )
@@ -163,10 +155,8 @@ struct HomeWorkspace: View {
             activeStageSymbol: session?.activities.last.map { Self.stageSymbol(kind: $0.kind, needsAttention: attention != nil) },
             activeStepCount: 0,
             activeStartedAt: session?.startedAt,
-            ringTopProgress: ratio,
-            ringBottomProgress: nil,
-            ringTopWarning: (ratio ?? 1) <= 0.2,
-            ringBottomWarning: false,
+            firstRemainingFraction: ratio,
+            secondRemainingFraction: nil,
             primarySlot: quota.map(bridgeQuotaSlot) ?? usage ?? unavailable,
             secondarySlot: quota == nil ? nil : usage ?? secondQuota.map(bridgeQuotaSlot),
             stamp: AgentBridgeUsageLabels.recordTime(report.updatedAt, now: now)
@@ -200,7 +190,7 @@ struct HomeWorkspace: View {
                 activeStageLabel: needsAttention ? "等待处理" : latestActive?.activities.last?.kind.capsuleLabel,
                 activeStageSymbol: Self.stageSymbol(kind: latestActive?.activities.last?.kind, needsAttention: needsAttention),
                 activeStepCount: latestActive?.activities.count ?? 0, activeStartedAt: latestActive?.startedAt,
-                ringTopProgress: nil, ringBottomProgress: nil, ringTopWarning: false, ringBottomWarning: over,
+                firstRemainingFraction: nil, secondRemainingFraction: nil,
                 primarySlot: .init(label: "今日 Token", value: spend.tokenLabel, detail: spend.tokens?.formatted(), warning: false),
                 secondarySlot: .init(label: "今日花费", value: spend.amountLabel, detail: spend.source.rawValue, warning: over),
                 stamp: monitor.snapshot.map { WorkspaceUsageLabel.time($0.scannedAt, now: now) })
@@ -250,16 +240,12 @@ struct HomeWorkspace: View {
             activeStageSymbol: Self.stageSymbol(kind: latestActive?.activities.last?.kind, needsAttention: needsAttention),
             activeStepCount: latestActive?.activities.count ?? 0,
             activeStartedAt: latestActive?.startedAt,
-            ringTopProgress: weeklyExhausted ? 0 : fiveRemaining.map { $0 / 100 },
-            ringBottomProgress: weeklyRemaining.map { $0 / 100 },
-            ringTopWarning: weeklyExhausted || fiveHourSlot.warning,
-            ringBottomWarning: weeklyExhausted || weeklySlot.warning,
+            firstRemainingFraction: weeklyExhausted ? nil : fiveRemaining.map { $0 / 100 },
+            secondRemainingFraction: weeklyRemaining.map { $0 / 100 },
             primarySlot: fiveHourSlot,
             secondarySlot: weeklySlot,
             stamp: stamp,
-            multiAccounts: ModuleLibrary.shared.accounts ? multiAccount.resolvedAccounts(for: .codex, now: now) : [],
-            switchRecommendation: ModuleLibrary.shared.accounts ? multiAccount.recommendation(for: .codex, now: now) : nil,
-            canQuickSwitch: ModuleLibrary.shared.accounts && multiAccount.preferences.helperEnabled && multiAccount.isHelperConnected && multiAccount.preferences.allowCodexQuickSwitch
+            accountCount: ModuleLibrary.shared.accounts ? multiAccount.profiles(for: .codex).count : 0
         )
     }
 
@@ -316,18 +302,14 @@ struct HomeWorkspace: View {
             activeStageSymbol: Self.stageSymbol(kind: latestActive?.activities.last?.kind, needsAttention: needsAttention),
             activeStepCount: latestActive?.activities.count ?? 0,
             activeStartedAt: latestActive?.startedAt,
-            ringTopProgress: active.fiveHour.map { $0.remaining / 100 },
-            ringBottomProgress: active.weekly.map { $0.remaining / 100 },
-            ringTopWarning: active.fiveHour.map { $0.remaining <= 20 } == true,
-            ringBottomWarning: active.weekly.map { $0.remaining <= 20 } == true,
+            firstRemainingFraction: active.fiveHour.map { $0.remaining / 100 },
+            secondRemainingFraction: active.weekly.map { $0.remaining / 100 },
             primarySlot: primarySlot,
             secondarySlot: nil,
             antigravityReport: report,
             usageSummary: usageSummary,
             stamp: nil,
-            multiAccounts: ModuleLibrary.shared.accounts ? multiAccount.resolvedAccounts(for: .antigravity, now: now) : [],
-            switchRecommendation: ModuleLibrary.shared.accounts ? multiAccount.recommendation(for: .antigravity, now: now) : nil,
-            canQuickSwitch: ModuleLibrary.shared.accounts && multiAccount.preferences.helperEnabled && multiAccount.isHelperConnected && multiAccount.preferences.allowAntigravityGuidedSwitch
+            accountCount: ModuleLibrary.shared.accounts ? multiAccount.profiles(for: .antigravity).count : 0
         )
     }
 
@@ -378,10 +360,8 @@ struct HomeWorkspace: View {
             needsAttention: needsAttention,
             statusBadge: badge,
             statusDetail: activeSessions.first?.activities.last?.detail ?? activeSessions.first?.title,
-            ringTopProgress: nil,
-            ringBottomProgress: nil,
-            ringTopWarning: false,
-            ringBottomWarning: false,
+            firstRemainingFraction: nil,
+            secondRemainingFraction: nil,
             primarySlot: primarySlot,
             secondarySlot: secondarySlot,
             stamp: claudeCode.hasHealthyLog ? "~/.claude/projects" : nil
@@ -431,10 +411,8 @@ struct HomeWorkspace: View {
             needsAttention: needsAttention,
             statusBadge: badge,
             statusDetail: activeSessions.first?.activities.last?.detail ?? activeSessions.first?.title,
-            ringTopProgress: nil,
-            ringBottomProgress: nil,
-            ringTopWarning: false,
-            ringBottomWarning: false,
+            firstRemainingFraction: nil,
+            secondRemainingFraction: nil,
             primarySlot: primarySlot,
             secondarySlot: secondarySlot,
             stamp: geminiCLI.hasHealthyLog ? "~/.gemini/tmp" : nil
@@ -468,10 +446,8 @@ struct HomeWorkspace: View {
             needsAttention: false,
             statusBadge: badge,
             statusDetail: activeSessions.first?.activities.last?.detail,
-            ringTopProgress: nil,
-            ringBottomProgress: nil,
-            ringTopWarning: false,
-            ringBottomWarning: false,
+            firstRemainingFraction: nil,
+            secondRemainingFraction: nil,
             primarySlot: primarySlot,
             secondarySlot: secondarySlot,
             stamp: cursorMonitor.hasHealthyLog ? "本地工作区" : nil

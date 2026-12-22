@@ -23,18 +23,14 @@ struct OverviewAgentCardModel: Identifiable {
     var activeStageSymbol: String? = nil
     var activeStepCount: Int = 0
     var activeStartedAt: Date? = nil
-    let ringTopProgress: Double?
-    let ringBottomProgress: Double?
-    let ringTopWarning: Bool
-    let ringBottomWarning: Bool
+    let firstRemainingFraction: Double?
+    let secondRemainingFraction: Double?
     let primarySlot: OverviewMetricSlot
     let secondarySlot: OverviewMetricSlot?
     var antigravityReport: AntigravityQuotaReport? = nil
     var usageSummary: String? = nil
     let stamp: String?
-    var multiAccounts: [ResolvedManagedAccount] = []
-    var switchRecommendation: AccountSwitchRecommendation? = nil
-    var canQuickSwitch: Bool = false
+    var accountCount: Int = 0
 
     var id: String { source.rawValue }
 }
@@ -53,7 +49,6 @@ private struct OverviewPalette {
     var accent: Color { BrandPalette.accent }
     var warning: Color { BrandPalette.warning }
     var hairline: Color { BrandPalette.hairline(increasedContrast: high) }
-    var meterTrack: Color { BrandPalette.meterTrack(increasedContrast: high) }
 }
 
 // MARK: - Expanded agent detail
@@ -61,13 +56,9 @@ private struct OverviewPalette {
 private struct OverviewAgentCard: View {
     let item: OverviewAgentCardModel
     let now: Date
-    let isSwitchingAccount: Bool
     let onOpenQuota: () -> Void
     let onFocusHost: () -> Void
-    let onSwitchAccount: (ManagedAccountProvider, String) -> Void
-    let onMarkAccountActive: (ManagedAccountProvider, String) -> Void
-    let onTogglePrimaryAccount: (String) -> Void
-    let onManageMultiAccounts: () -> Void
+    let onManageMultiAccounts: (DevTaskSource) -> Void
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -78,7 +69,7 @@ private struct OverviewAgentCard: View {
         let p = OverviewPalette(scheme, contrast)
         let tone: Color = item.needsAttention ? p.warning : (item.isActive ? p.accent : Color.secondary)
 
-        ContinuumCard(padding: 20, cornerRadius: 22, interactive: true) {
+        ContinuumCard(padding: WorkspaceMetrics.inset, cornerRadius: WorkspaceMetrics.radius, interactive: true) {
             // Top Bar: Agent Name + Live Dot + Action
             HStack(alignment: .center, spacing: 10) {
                 ToolMark(id: GitHubCardSource(devTaskSource: item.source)?.rawValue ?? item.id, size: 32)
@@ -146,20 +137,12 @@ private struct OverviewAgentCard: View {
                     .foregroundStyle(.secondary)
             }
 
-            if item.multiAccounts.count >= 2,
-               let provider = item.source == .codex ? ManagedAccountProvider.codex : (item.source == .antigravity ? .antigravity : nil) {
-                OverviewMultiAccountSection(
-                    provider: provider,
-                    accounts: item.multiAccounts,
-                    recommendation: item.switchRecommendation,
-                    canQuickSwitch: item.canQuickSwitch,
-                    isSwitching: isSwitchingAccount,
-                    now: now,
-                    onSwitchTo: { targetID in onSwitchAccount(provider, targetID) },
-                    onMarkActive: { accountID in onMarkAccountActive(provider, accountID) },
-                    onTogglePrimary: onTogglePrimaryAccount,
-                    onManageAccounts: onManageMultiAccounts
-                )
+            if item.accountCount > 1 {
+                Button { onManageMultiAccounts(item.source) } label: {
+                    Label("查看 \(item.accountCount) 个账号", systemImage: "person.2")
+                        .font(.callout)
+                }
+                .buttonStyle(ContinuumGlassButtonStyle())
             }
 
             // Footer: Live Stage Telemetry Pill or Stamp (replaces meaningless bouncing bars)
@@ -204,21 +187,8 @@ private struct OverviewAgentCard: View {
 
     private func metricSummary(palette p: OverviewPalette) -> some View {
         HStack(alignment: .center, spacing: 16) {
-            if item.ringTopProgress != nil || item.ringBottomProgress != nil {
-                SplitQuotaArcRing(
-                    topProgress: item.ringTopProgress,
-                    bottomProgress: item.ringBottomProgress,
-                    topTint: item.ringTopWarning ? p.warning : p.accent,
-                    bottomTint: item.ringBottomWarning ? p.warning : p.accent.opacity(0.76),
-                    track: p.meterTrack,
-                    size: 62,
-                    lineWidth: 5.5,
-                    centerBrand: item.id
-                )
-            }
-
             HStack(alignment: .top, spacing: 16) {
-                metricColumn(item.primarySlot, palette: p)
+                metricColumn(item.primarySlot, level: item.firstRemainingFraction, palette: p)
                     .overlay(alignment: .trailing) {
                         if item.secondarySlot != nil {
                             Rectangle()
@@ -230,7 +200,7 @@ private struct OverviewAgentCard: View {
                         }
                     }
                 if let secondary = item.secondarySlot {
-                    metricColumn(secondary, palette: p)
+                    metricColumn(secondary, level: item.secondRemainingFraction, palette: p)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -238,14 +208,17 @@ private struct OverviewAgentCard: View {
         .padding(.vertical, 2)
     }
 
-    private func metricColumn(_ slot: OverviewMetricSlot, palette p: OverviewPalette) -> some View {
+    private func metricColumn(_ slot: OverviewMetricSlot, level: Double?, palette p: OverviewPalette) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: AppLocalization.localize(slot.label))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
 
-            renderedValue(slot.value, warning: slot.warning, palette: p)
+            HStack(spacing: 7) {
+                if let level { FillMark(remaining: level * 100).frame(width: 27, height: 27) }
+                renderedValue(slot.value, warning: slot.warning, palette: p)
+            }
 
             if let detail = slot.detail, !detail.isEmpty {
                 Text(verbatim: AppLocalization.localize(detail))
@@ -308,11 +281,7 @@ struct MacWorkspaceOverview: View {
     var auditBannerReport: AgentDataAuditReport? = nil
     var onInspectAudit: (() -> Void)? = nil
     var onDismissAudit: (() -> Void)? = nil
-    var onSwitchAccount: (ManagedAccountProvider, String) -> Void = { _, _ in }
-    var onMarkAccountActive: (ManagedAccountProvider, String) -> Void = { _, _ in }
-    var onTogglePrimaryAccount: (String) -> Void = { _ in }
-    var onManageMultiAccounts: () -> Void = {}
-    var isSwitchingAccount: Bool = false
+    var onManageMultiAccounts: (DevTaskSource) -> Void = { _ in }
     let onOpenQuota: () -> Void
     let onOpenTrends: (() -> Void)?
 
@@ -323,13 +292,14 @@ struct MacWorkspaceOverview: View {
     @State private var expandedSource: String?
     @State private var showLongRange = false
 
-    private func readout(_ metric: OverviewMetricSlot) -> some View {
+    private func readout(_ metric: OverviewMetricSlot, level: Double?) -> some View {
         VStack(alignment: .trailing, spacing: 3) {
             Text(verbatim: metric.label).font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: metric.value)
-                .font(.system(size: 15, weight: .medium)).monospacedDigit()
-                .foregroundStyle(metric.warning ? BrandPalette.warning : .primary)
-                .lineLimit(1).minimumScaleFactor(0.78)
+            HStack(spacing: 5) {
+                if let level { FillMark(remaining: level * 100).frame(width: 18, height: 18) }
+                Text(verbatim: metric.value).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(BrandPalette.ink).lineLimit(1).minimumScaleFactor(0.78)
+            }
         }
         .frame(width: width < 630 ? 86 : 120, alignment: .trailing)
     }
@@ -354,8 +324,8 @@ struct MacWorkspaceOverview: View {
                     AntigravityQuotaPanel(report: report, mode: .row)
                         .frame(maxWidth: width < 680 ? 312 : 430, alignment: .trailing)
                 } else if !isOpen && (item.isConnected || item.isActive) {
-                    readout(item.primarySlot)
-                    if let second = item.secondarySlot { readout(second) }
+                    readout(item.primarySlot, level: item.firstRemainingFraction)
+                    if let second = item.secondarySlot { readout(second, level: item.secondRemainingFraction) }
                 }
                 Image(systemName: "chevron.right")
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
@@ -413,16 +383,12 @@ struct MacWorkspaceOverview: View {
                             OverviewAgentCard(
                                 item: card,
                                 now: now,
-                                isSwitchingAccount: isSwitchingAccount,
                                 onOpenQuota: onOpenQuota,
                                 onFocusHost: {
                                     if !HostAppActivator.activate(source: card.source) {
                                         onOpenQuota()
                                     }
                                 },
-                                onSwitchAccount: onSwitchAccount,
-                                onMarkAccountActive: onMarkAccountActive,
-                                onTogglePrimaryAccount: onTogglePrimaryAccount,
                                 onManageMultiAccounts: onManageMultiAccounts
                             )
                             .padding(.bottom, 12)
@@ -443,7 +409,6 @@ struct MacWorkspaceOverview: View {
                 title: "近 12 周消耗热力图",
                 onOpenTrends: onOpenTrends
             )
-            .continuumScrollBand()
             }
         }
         .animation(FillMotion.panel(reduceMotion: reduceMotion), value: showLongRange)
@@ -550,10 +515,7 @@ struct MacEmptyLedger: View {
                 }
             }
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { addButton; importButton }
-                VStack(alignment: .leading, spacing: 10) { addButton; importButton }
-            }
+            addButton
         }
         .accessibilityElement(children: .contain)
     }
@@ -564,14 +526,6 @@ struct MacEmptyLedger: View {
         }
         .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
         .accessibilityIdentifier("home.empty-add-account")
-    }
-
-    private var importButton: some View {
-        NavigationLink(value: MacDetailRoute.backupCenter(openImport: true)) {
-            Label("导入备份", systemImage: "square.and.arrow.down")
-        }
-        .buttonStyle(ContinuumGlassButtonStyle())
-        .accessibilityIdentifier("home.import-backup")
     }
 }
 #endif

@@ -46,7 +46,7 @@ final class RecordingLocalMirrorGitRunner: GitCommandRunning, @unchecked Sendabl
         }
 
         let effectiveArgs: [String]
-        if let first = arguments.first, ["ls-remote", "fetch", "push"].contains(first) {
+        if let first = arguments.first, ["ls-remote", "fetch", "push", "clone"].contains(first) {
             let prefix = mirrorRoot.path.hasSuffix("/") ? mirrorRoot.path : mirrorRoot.path + "/"
             effectiveArgs = [
                 "-c", "protocol.allow=never",
@@ -115,6 +115,79 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
             try? FileManager.default.removeItem(at: tempRoot)
         }
         try await super.tearDown()
+    }
+
+    func testAutomaticProfileClonesOnlyIntoAppStorageAndWaitsForReview() async throws {
+        let (bare, original, runner, store) = try makeFixture(defaultBranch: "trunk")
+        let tip = try runGit(["rev-parse", "HEAD"], in: bare)
+        let root = tempRoot.appendingPathComponent("ProfileCards")
+        let profile = try await GitHubProfile.resolve { path, query in
+            if path == "user" { return "octocat" }
+            XCTAssertEqual(path, "repos/octocat/octocat")
+            XCTAssertTrue(query.contains(".permissions.push == true"))
+            return "OctoCat/octocat\ttrunk"
+        }
+        store.clearRepositoryFolder()
+        let suppressed = await store.findProfile(root: root) {
+            XCTFail("A deliberate disconnect may not silently rebind")
+            return profile
+        }
+        XCTAssertFalse(suppressed)
+        let found = await store.findProfile(explicit: true, root: root) { profile }
+        XCTAssertTrue(found, store.lastStatusMessage ?? "Missing feedback")
+        XCTAssertFalse(store.config.enabled)
+        XCTAssertFalse(store.isAutomatic)
+        XCTAssertEqual(store.config.sanitizedRepository, "octocat/octocat")
+        XCTAssertEqual(store.localRepoDisplayPath, root.appendingPathComponent("octocat").path)
+        XCTAssertTrue(runner.recordedArguments.contains { $0.first == "clone" })
+        let preview = await store.preparePublication(input: makeInput())
+        let plan = try XCTUnwrap(preview)
+        XCTAssertEqual(plan.branch, "trunk")
+        XCTAssertEqual(plan.files.count, 4)
+        XCTAssertFalse(runner.recordedArguments.contains { ["push", "add", "commit"].contains($0.first ?? "") })
+        XCTAssertEqual(try runGit(["rev-parse", "HEAD"], in: bare), tip)
+        let outcome = await store.publishNow(input: makeInput(), approvedPreview: plan, enablesSchedule: true)
+        if case .failure(let issue) = outcome { XCTFail(issue.localizedDescription) }
+        XCTAssertTrue(store.isAutomatic)
+        XCTAssertEqual(try runGit(["rev-parse", "HEAD"], in: original), tip)
+        XCTAssertEqual(try runGit(["status", "--porcelain"], in: original), "")
+        let changed = try runGit(["diff", "--name-only", tip, "HEAD"], in: bare).split(separator: "\n")
+        XCTAssertEqual(Set(changed.map(String.init)), Set(plan.files.map(\.path)))
+        print("PROFILE-PROOF managed profile: matched owner, non-main branch, no preapproval writes, 4 reviewed files")
+    }
+
+    func testAutomaticProfileRejectsOtherOwnersAndMalformedGitHubResponses() async throws {
+        for (login, repo) in [("octocat", "else/octocat\tmain"), ("x", ""), ("octocat", "octocat/test\tmain"),
+                              ("bad/name", "bad/name\tmain"), ("-team", "name/name\tmain"),
+                              ("octocat", "octocat/octocat\t-f"), ("octocat", "octocat/octocat\tmain\nextra")] {
+            do {
+                _ = try await GitHubProfile.resolve { path, _ in path == "user" ? login : repo }
+                XCTFail("Invalid identity accepted")
+            } catch is GitHubCardPublishError {}
+        }
+        XCTAssertTrue(GitHubProfile.isPersonal("Name/name"))
+        XCTAssertFalse(GitHubProfile.isPersonal("a/b"))
+        XCTAssertFalse(GitHubProfile.isPersonal("../.."))
+    }
+
+    func testAutomaticProfileDoesNotReplaceUserChangesOrFollowALink() async throws {
+        let (_, original, runner, store) = try makeFixture()
+        let profile = try await GitHubProfile.resolve { path, _ in path == "user" ? "octocat" : "octocat/octocat\tmain" }
+        store.clearRepositoryFolder()
+        let root = tempRoot.appendingPathComponent("ProfileCards")
+        let target = root.appendingPathComponent("octocat")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: target, withDestinationURL: original)
+        let linked = await store.findProfile(explicit: true, root: root) { profile }
+        XCTAssertFalse(linked)
+        try FileManager.default.removeItem(at: target)
+        try FileManager.default.copyItem(at: original, to: target)
+        try "private".write(to: target.appendingPathComponent("note"), atomically: true, encoding: .utf8)
+        let dirty = await store.findProfile(explicit: true, root: root) { profile }
+        XCTAssertFalse(dirty)
+        XCTAssertEqual(try String(contentsOf: target.appendingPathComponent("note"), encoding: .utf8), "private")
+        XCTAssertFalse(store.hasLocalRepository)
+        XCTAssertFalse(runner.recordedArguments.contains { ["clone", "push", "add", "commit"].contains($0.first ?? "") })
     }
 
     func testNewerLedgerWinsOverLatePreviewAndEqualUpdatesAreFree() throws {
@@ -415,7 +488,11 @@ final class GitHubCardPublisherSafetyTests: XCTestCase {
         await offline.testGitConnection()
         await offline.evaluateDailyAutoPublishIfNeeded(inputProvider: { input }, now: makeDate(day: 16), calendar: shanghaiCalendar)
         let blocked = await offline.publishNow(input: input, approvedPreview: try XCTUnwrap(plan))
-        await offline.compactGitCache()
+        let resolved = await offline.findProfile(explicit: true) {
+            XCTFail("Review mode must not invoke the GitHub CLI")
+            throw GitHubCardPublishError.localReview
+        }
+        XCTAssertFalse(resolved)
         XCTAssertEqual(blocked, .failure(.localReview))
         XCTAssertFalse(runner.recordedArguments.contains { ["ls-remote", "fetch", "push", "gc", "add", "commit"].contains($0.first ?? "") })
         XCTAssertEqual(try runGit(["rev-parse", "HEAD"], in: bare), before)

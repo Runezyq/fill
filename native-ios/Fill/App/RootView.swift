@@ -10,7 +10,6 @@ struct RootView: View {
     @Environment(CloudSyncService.self) private var cloud
     @Environment(FolderSyncService.self) private var folderSync
     @Environment(ExchangeRateStore.self) private var exchangeRates
-    @Environment(BackupCenterStore.self) private var backupCenter
     @Environment(AppUpdateService.self) private var updateService
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,8 +24,6 @@ struct RootView: View {
     @Environment(CodexQuotaAlertStore.self) private var quotaAlerts
     @Environment(CodexQuotaResetReminderStore.self) private var quotaResetReminders
     @Environment(CodexQuotaHistoryStore.self) private var quotaHistory
-    var onOpenQuickSwitcher: () -> Void = {}
-    @State private var codexSignals = CodexDashboardSignals()
     @State private var workspace = WorkspaceSelection()
     private var tab: Int {
         get { workspace.page }
@@ -81,9 +78,9 @@ struct RootView: View {
         .onChange(of: claudeCodeMonitor.hasHealthyLog) { _, _ in autoImportLocalAccountsIfDetected() }
         .onChange(of: codexMonitor.accountUsage.codex?.observedAt) { _, _ in autoImportLocalAccountsIfDetected() }
         .task {
-            if notifications.codexNavigation.hasPendingRequest { openCodexQuota() }
+            if notifications.codexNavigation.hasPendingRequest { handleNavigationRequest() }
         }
-        .onChange(of: notifications.codexNavigation.revision) { _, _ in openCodexQuota() }
+        .onChange(of: notifications.codexNavigation.revision) { _, _ in handleNavigationRequest() }
         #endif
         #if os(iOS)
         #if DEBUG && targetEnvironment(simulator)
@@ -123,17 +120,12 @@ struct RootView: View {
             if CloudSyncService.signedForCloudKit && folderSync.folderName == nil { await cloud.start(store: store) }
             else { await folderSync.start(store: store) }
         }
-        .task { await backupCenter.start(store: store) }
         .task(id: store.revision) { await notifications.refresh(backup: store.backup) }
         .onChange(of: store.revision) { _, _ in
             if !FillLaunch.localReview {
                 Task { await cloud.localDataChanged(store: store) }
                 Task { await folderSync.sync(store: store) }
             }
-            Task { await backupCenter.observe(store: store) }
-        }
-        .onChange(of: backupCenter.lastRestoreRevision) { _, revision in
-            if revision != nil { settingsEditing.acceptReplacement(store.settings) }
         }
         .onChange(of: scenePhase) { _, phase in
             #if os(macOS)
@@ -163,7 +155,6 @@ struct RootView: View {
                         await notifications.refreshMobileUsage(folderSync.sharedUsage, enabled: mobileUsageReminders)
                     }
                     #endif
-                    await backupCenter.refresh()
                 }
             }
         }
@@ -192,7 +183,7 @@ struct RootView: View {
         #if os(macOS)
         NavigationSplitView {
             Sidebar(selection: workspace, showLedger: billingPlanningEnabled,
-                    navigate: navigateTo, search: onOpenQuickSwitcher)
+                    navigate: navigateTo)
                 .navigationSplitViewColumnWidth(min: 172, ideal: 184, max: 222)
         } detail: {
             MacPageStack(
@@ -211,7 +202,6 @@ struct RootView: View {
         .background { MainWindowConfiguration().frame(width: 0, height: 0).accessibilityHidden(true) }
         .focusedSceneValue(\.navigateDestination, { navigateTo($0) })
         .focusedSceneValue(\.newAccountAction, billingPlanningEnabled ? { newAccount = .blank(catalog: store.catalog) } : nil)
-        .focusedSceneValue(\.openQuickSwitcherAction, onOpenQuickSwitcher)
         .focusedSceneValue(\.refreshAllAgentsAction, {
             Task {
                 async let c: Void = codexMonitor.refresh()
@@ -248,7 +238,7 @@ struct RootView: View {
                 NavigationStack { ReportView() }
                     .tabItem { Label("月报", systemImage: "chart.bar.xaxis") }.tag(1)
             }
-            NavigationStack { SettingsView(editing: $settingsEditing, onOpenModeWizard: { showingWelcome = true }) }
+            NavigationStack { SettingsView(editing: $settingsEditing) }
                 .tabItem { Label("设置", systemImage: "gearshape") }.tag(3)
         }
         .environment(\.fillJumpToTab, { target in
@@ -307,10 +297,9 @@ struct RootView: View {
         let selection: WorkspaceSelection
         let showLedger: Bool
         let navigate: (Int) -> Void
-        let search: () -> Void
 
         var body: some View {
-            WorkspaceSidebar(page: selection.page, showLedger: showLedger, navigate: navigate, search: search)
+            WorkspaceSidebar(page: selection.page, showLedger: showLedger, navigate: navigate)
         }
     }
 
@@ -320,9 +309,9 @@ struct RootView: View {
         case 1:
             MacSubscriptionLedgerView()
         case 3:
-            SettingsView(editing: $settingsEditing, onOpenModeWizard: {})
+            SettingsView(editing: $settingsEditing)
         case 4:
-            CodexDashboardHost(signals: codexSignals)
+            CodexDashboard()
         case 5:
             AvailabilityTimelineView()
         case 10:
@@ -355,8 +344,6 @@ struct RootView: View {
             CodexApprovalReminderSettings()
         case .aiServicesUsage:
             AIServicesUsageView()
-        case .backupCenter(let openImport):
-            BackupCenterView(openImportOnAppear: openImport)
         case .pricingCatalog:
             PricingCatalogSettingsView(service: store.pricing)
         case .pricingSources:
@@ -389,31 +376,28 @@ struct RootView: View {
         )
     }
 
-    private func openCodexQuota() {
+    private func handleNavigationRequest() {
         let navigation = notifications.codexNavigation
         guard navigation.hasPendingRequest else { return }
-        guard ModuleLibrary.shared.activity else {
-            navigateTo(3)
-            navigation.markHandled()
-            return
-        }
         if navigation.alertsSheetVisible && navigation.destination == .alerts {
             navigation.markHandled()
             return
         }
-        // Preserve drafts owned by the current screen. Replay after the user ends the sheet.
+        // Keep the current draft intact and replay the request once its sheet closes.
         guard navigation.alertsSheetVisible || !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return }
-        if navigation.destination == .settings {
+        switch navigation.destination {
+        case .accounts: navigateTo(ModuleLibrary.shared.accounts ? 11 : 3)
+        case .settings: navigateTo(3)
+        case .quota: navigateTo(0)
+        case .activity, .alerts, .trends:
+            if ModuleLibrary.shared.activity {
+                navigateTo(4)
+                navigation.markHandled(presentInActivity: true)
+                return
+            }
             navigateTo(3)
-            navigation.markHandled()
-            return
         }
-        navigateTo(4)
-        if navigation.destination == .alerts { codexSignals.alertsRequest &+= 1 }
-        else if navigation.destination == .trends { codexSignals.trendsRequest &+= 1 }
-        else { codexSignals.focusRequest &+= 1 }
-        navigation.markHandled(prepareAlerts: navigation.destination == .alerts, prepareTrends: navigation.destination == .trends,
-                               prepareQuota: navigation.destination == .quota)
+        navigation.markHandled()
     }
     #endif
 
@@ -518,28 +502,19 @@ struct RootView: View {
 }
 
 #if os(macOS)
-private struct CodexDashboardHost: View {
-    let signals: CodexDashboardSignals
-
-    var body: some View {
-        CodexDashboard(
-            focusRequest: signals.focusRequest,
-            alertsRequest: signals.alertsRequest,
-            trendsRequest: signals.trendsRequest
-        )
-    }
-}
-
 struct MacSubscriptionLedgerView: View {
     @State private var segment = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            CohesiveSegmentedBar(items: [.init(0, "我的订阅"), .init(1, "月度账单")],
-                                 selection: $segment, expandsHorizontally: true, label: "账本")
-                .frame(maxWidth: 234)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 6)
+            GeometryReader { proxy in
+                CohesiveSegmentedBar(items: [.init(0, "我的订阅"), .init(1, "月度账单")],
+                                     selection: $segment, expandsHorizontally: true, label: "账本")
+                    .frame(maxWidth: WorkspaceMetrics.selectorWidth)
+                    .frame(width: WorkspaceMetrics.width(proxy.size.width), alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(height: WorkspaceMetrics.controlHeight).padding(.top, 8)
             WorkspaceDestination(segment) { section in
                 if section == 1 {
                     ReportView()

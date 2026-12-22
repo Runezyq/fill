@@ -84,18 +84,4 @@ final class Pro28EnginesTests: XCTestCase {
         XCTAssertTrue(status.isLive)
         XCTAssertEqual(status.matchedFilesCount, 1)
     }
-
-    func testOfflineProLicenseKeyGeneratorAndValidator() throws {
-        let lifetimeKey = try XCTUnwrap(ProLicenseKeyValidator.generate(tier: .proLifetime2x, payload: "A7K9"))
-        XCTAssertEqual(ProLicenseKeyValidator.validate(lifetimeKey), .success(.proLifetime2x))
-        XCTAssertTrue(ProLicenseKeyValidator.maskedHint(for: lifetimeKey).contains("TFPRO-L-****-"))
-
-        let yearlyKey = try XCTUnwrap(ProLicenseKeyValidator.generate(tier: .proYearly, payload: "2026"))
-        XCTAssertEqual(ProLicenseKeyValidator.validate(yearlyKey), .success(.proYearly))
-
-        // Corrupted checksum must fail cleanly
-        let tampered = String(lifetimeKey.dropLast()) + (lifetimeKey.last == "A" ? "B" : "A")
-        XCTAssertEqual(ProLicenseKeyValidator.validate(tampered), .failure(.checksumMismatch))
-        XCTAssertEqual(ProLicenseKeyValidator.validate("INVALID-KEY"), .failure(.invalidFormat))
-    }
 }

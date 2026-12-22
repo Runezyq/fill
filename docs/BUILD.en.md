@@ -2,7 +2,7 @@
 
 [简体中文](BUILD.md) · **English**
 
-> [Fill 1.0.1 Ripple (build 31)](https://github.com/Runezyq/fill/releases/tag/v1.0.1) for Mac is ad hoc signed and has not been notarized by Apple. Keep a separate copy of your existing installation and ledger. Read the [migration guide](MIGRATION.md#before-you-switch) before switching. Xcode 27.2 or later is recommended.
+> The public build of [Fill 1.0.2 Tide (build 34)](https://github.com/Runezyq/fill/releases/tag/v1.0.2) for Mac is ad hoc signed and has not been notarized by Apple. Keep a separate copy of your existing installation and ledger. Read the [migration guide](MIGRATION.md#before-you-switch) before switching. Xcode 27.2 or later is recommended.
 
 Fill is built natively with SwiftUI and local Swift Packages. Minimum deployment targets are **macOS 14** and **iOS 17**. Prebuilt Apple Silicon (`arm64`) macOS releases are distributed via GitHub Releases and Homebrew (`brew install --cask runezyq/tap/fill`); the iOS companion can be built directly from Xcode with your own signing team.
 
@@ -31,7 +31,7 @@ Or run individual Swift packages:
 ```sh
 swift test --package-path native-ios/Packages/FillCore
 swift test --package-path native-ios/Tests/MacMonitor
-swift test --package-path native-ios/Tests/MacBackupCenter
+swift test --package-path native-ios/Tests/MacLedgerStore
 swift test --package-path native-ios/Tests/MacQuotaAlerts
 GIT_ALLOW_PROTOCOL=file GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 swift test --package-path native-ios/Tests/MacGitHubCardPublisher
 swift test --package-path native-mac-installer

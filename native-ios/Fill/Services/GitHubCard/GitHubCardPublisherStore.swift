@@ -6,6 +6,8 @@ import FillCore
 
 enum GitHubCardPublishError: LocalizedError, Equatable {
     case localReview
+    case profileUnavailable
+    case profileInvalid
     case behindRemote(branch: String)
     case remoteChanged
     case receiptMismatch
@@ -36,6 +38,10 @@ enum GitHubCardPublishError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
+        case .profileUnavailable:
+            return "无法识别 GitHub 登录。请检查网络和 GitHub CLI 登录，或打开本机的主页仓库。"
+        case .profileInvalid:
+            return "没有找到可写的公开同名仓库。请在 GitHub 核对个人主页仓库和权限。"
         case .localReview:
             return "本次仅供本地预览。正常启动后可确认发布。"
         case .behindRemote(let branch):
@@ -169,6 +175,7 @@ private struct GitHubCardScheduleApproval: Codable, Equatable {
 @Observable
 final class GitHubCardPublisherStore {
     private static let configKey = "github-card.config.v1"
+    private static let disconnectKey = "github-card.disconnected.v1"
     private static let bookmarkKey = "github-card.repo-bookmark.v1"
     private static let pathKey = "github-card.repo-path.v1"
     private static let lastAutoCurrencyKey = "github-card.last-auto-currency-code.v1"
@@ -189,7 +196,7 @@ final class GitHubCardPublisherStore {
     private(set) var isPreparing = false
     private(set) var isSelectingFolder = false
     private(set) var progress: String?
-    var isBusy: Bool { isPreparing || isPublishing || isTestingConnection || isCompactingCache || isSelectingFolder }
+    var isBusy: Bool { isPreparing || isPublishing || isTestingConnection || isSelectingFolder }
     var isAutomatic: Bool { config.enabled && config.autoPublishDaily && scheduleApproval != nil }
     var scheduledBranch: String? { scheduleApproval?.branch }
     var nextCheckAt: Date? {
@@ -228,8 +235,6 @@ final class GitHubCardPublisherStore {
     private(set) var localRepoDisplayPath: String?
     private(set) var isPublishing = false
     private(set) var isTestingConnection = false
-    private(set) var isCompactingCache = false
-    private(set) var localGitCacheBytes: Int64?
     private(set) var lastStatusMessage: String?
     private(set) var lastStatusIsError = false
     private(set) var lastPublishedSummary: GitHubCardSummary?
@@ -283,10 +288,82 @@ final class GitHubCardPublisherStore {
 
     var scheduleNeedsReview: Bool { config.autoPublishDaily && scheduleApproval == nil }
 
+    /// Called only by the visible profile pane. Reopening a disconnected page
+    /// must not silently rebind it or reactivate a publishing schedule.
+    @discardableResult
+    func findProfile(
+        explicit: Bool = false,
+        root: URL = FillStorage.current.directory.appendingPathComponent("ProfileCards", isDirectory: true),
+        resolve: @Sendable () async throws -> GitHubProfile = { try await GitHubProfile.current() }
+    ) async -> Bool {
+        guard !localOnly, !isBusy, !Task.isCancelled else { return false }
+        if hasLocalRepository { return true }
+        guard explicit || !defaults.bool(forKey: Self.disconnectKey) else { return false }
+        let original = config.repository
+        isSelectingFolder = true
+        progress = "正在识别 GitHub 主页"
+        defer {
+            isSelectingFolder = false
+            progress = nil
+        }
+        do {
+            let profile = try await resolve()
+            try Task.checkCancellation()
+            guard !hasLocalRepository, original == config.repository else { return false }
+            if !original.isEmpty && config.sanitizedRepository?.lowercased() != profile.slug.lowercased() {
+                throw GitHubCardPublishError.profileInvalid
+            }
+            let fm = FileManager.default
+            let url = root.appendingPathComponent(profile.login.lowercased(), isDirectory: true)
+            try fm.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            guard try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
+                throw GitHubCardPublishError.unsafePaths
+            }
+            if !fm.fileExists(atPath: url.path) {
+                // Never touch an editor's checkout, even if a partial clone fails.
+                progress = "正在准备 \(profile.slug)"
+                let temp = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try fm.createDirectory(at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                defer { try? fm.removeItem(at: temp) }
+                _ = try await checkedGit(profile.cloneArguments, in: temp)
+                try Task.checkCancellation()
+                let copy = temp.appendingPathComponent("profile", isDirectory: true)
+                try await validateProfile(copy, profile: profile)
+                try Task.checkCancellation()
+                try fm.moveItem(at: copy, to: url)
+            } else {
+                try await validateProfile(url, profile: profile)
+            }
+            guard !Task.isCancelled, !hasLocalRepository, original == config.repository else { return false }
+            clearScheduleApproval()
+            clearReceipt()
+            defaults.removeObject(forKey: Self.disconnectKey)
+            defaults.set(url.path, forKey: Self.pathKey)
+            localRepoDisplayPath = url.path
+            config.repository = profile.slug
+            reportShareStatus("已识别 \(profile.slug) · \(profile.branch)。确认预览后才会发布。")
+            return true
+        } catch is CancellationError { return false }
+        catch {
+            guard !Task.isCancelled else { return false }
+            reportSelectionError((error as? GitHubCardPublishError ?? .profileUnavailable).localizedDescription)
+            return false
+        }
+    }
+
+    private func validateProfile(_ url: URL, profile: GitHubProfile) async throws {
+        try Self.checkRepositoryItem(url, expectedType: .typeDirectory)
+        try Self.checkRepositoryItem(url.appendingPathComponent(".git"), expectedType: .typeDirectory)
+        try await validateOriginRepository(expected: profile.slug, in: url)
+        _ = try await validateCurrentBranch(configuredBranch: profile.branch, in: url)
+        try await validateCleanWorkingTree(in: url)
+        _ = try await resolveCommit("HEAD", in: url)
+    }
+
     /// Only bind a valid checkout. Never replace an existing selection on cancellation
     /// or on a scope/URL failure. The destination will also be shown in the review.
     @discardableResult
-    func setRepositoryFolder(_ url: URL) async -> Bool {
+    func setRepositoryFolder(_ url: URL, requireProfile: Bool = false) async -> Bool {
         guard !isBusy else { return false }
         isSelectingFolder = true
         defer { isSelectingFolder = false }
@@ -294,6 +371,7 @@ final class GitHubCardPublisherStore {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
             let slug = try await discoverRepository(in: url)
+            if requireProfile && !GitHubProfile.isPersonal(slug) { throw GitHubCardPublishError.profileInvalid }
             if !config.repository.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 guard let expected = config.sanitizedRepository else { throw GitHubCardPublishError.invalidRepository }
                 guard expected.lowercased() == slug.lowercased() else {
@@ -311,6 +389,7 @@ final class GitHubCardPublisherStore {
                 config.lastPublishedDay = nil
                 config.lastPublishedAt = nil
             }
+            defaults.removeObject(forKey: Self.disconnectKey)
             defaults.set(bookmark, forKey: Self.bookmarkKey)
             defaults.set(url.path, forKey: Self.pathKey)
             localRepoDisplayPath = url.path
@@ -336,8 +415,8 @@ final class GitHubCardPublisherStore {
         config.repository = ""
         defaults.removeObject(forKey: Self.bookmarkKey)
         defaults.removeObject(forKey: Self.pathKey)
+        defaults.set(true, forKey: Self.disconnectKey)
         localRepoDisplayPath = nil
-        localGitCacheBytes = nil
         containsExistingDetails = false
         historyImportFailed = false
         clearScheduleApproval()
@@ -382,80 +461,6 @@ final class GitHubCardPublisherStore {
         } catch {
             _ = fail(.gitCommandFailed(step: "检查仓库", detail: "请检查文件夹授权和 Git 安装。"))
         }
-    }
-
-    /// Use Git's normal grace period. Never immediately prune recoverable objects.
-    func compactGitCache() async {
-        guard !isBusy, !localOnly else { return }
-        let isEN = AppLocalization.isEnglish()
-        let repoURL: URL
-        do {
-            repoURL = try resolveBookmarkedRepository()
-        } catch let err as GitHubCardPublishError {
-            _ = fail(err)
-            return
-        } catch {
-            _ = fail(.staleBookmark)
-            return
-        }
-
-        isCompactingCache = true
-        lastStatusIsError = false
-        lastStatusMessage = isEN ? "Compacting local .git cache…" : "正在清理并压缩本地 .git 历史缓存…"
-        defer { isCompactingCache = false }
-
-        let scoped = repoURL.startAccessingSecurityScopedResource()
-        defer { if scoped { repoURL.stopAccessingSecurityScopedResource() } }
-
-        let gitMarker = repoURL.appendingPathComponent(".git")
-        guard FileManager.default.fileExists(atPath: gitMarker.path) else {
-            _ = fail(.notAGitRepository)
-            return
-        }
-
-        let beforeBytes = await Task.detached(priority: .utility) {
-            Self.measureGitDirectoryBytes(in: repoURL)
-        }.value
-
-        do {
-            guard let repository = config.sanitizedRepository else { throw GitHubCardPublishError.invalidRepository }
-            try await validateOriginRepository(expected: repository, in: repoURL)
-            try await validateCleanWorkingTree(in: repoURL)
-            let gcOut = try await gitRunner.run(arguments: ["gc"], in: repoURL)
-            if gcOut.exitCode != 0 {
-                _ = fail(classifyGitError(step: "git gc", output: gcOut))
-                return
-            }
-
-            let afterBytes = await Task.detached(priority: .utility) {
-                Self.measureGitDirectoryBytes(in: repoURL)
-            }.value
-            localGitCacheBytes = afterBytes
-
-            let beforeText = beforeBytes.map(Self.formatByteCount) ?? "—"
-            let afterText = afterBytes.map(Self.formatByteCount) ?? "—"
-            let freed = max(0, (beforeBytes ?? 0) - (afterBytes ?? 0))
-
-            lastStatusIsError = false
-            if freed >= 1024 {
-                let freedText = Self.formatByteCount(freed)
-                lastStatusMessage = isEN
-                    ? "Git cache compacted: \(beforeText) → \(afterText) (freed \(freedText))."
-                    : "已清理并压缩 Git 缓存：\(beforeText) → \(afterText)（释放 \(freedText)）。"
-            } else {
-                lastStatusMessage = isEN
-                    ? "Git cache is already compact (\(afterText))."
-                    : "Git 缓存已是最紧凑状态（当前 \(afterText)）。"
-            }
-        } catch let error as GitHubCardPublishError {
-            fail(error)
-        } catch {
-            _ = fail(.gitCommandFailed(step: "git gc", detail: "无法运行 Git 命令。"))
-        }
-    }
-
-    static func formatByteCount(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: max(0, bytes), countStyle: .file)
     }
 
     private var historyKey: String {
@@ -520,15 +525,14 @@ final class GitHubCardPublisherStore {
         }
 
         do {
-            let (files, existingDetails, gitBytes) = try await Task.detached(priority: .utility) {
+            let (files, existingDetails) = try await Task.detached(priority: .utility) {
                 let files = try Self.loadExistingLedgers(in: url)
-                return (files, !files.isEmpty || Self.publicDetailsExist(in: url), Self.measureGitDirectoryBytes(in: url))
+                return (files, !files.isEmpty || Self.publicDetailsExist(in: url))
             }.value
             guard key == historyKey, url.path == localRepoDisplayPath else { return }
             importLegacyLedgers(files)
             containsExistingDetails = existingDetails
             historyImportFailed = false
-            localGitCacheBytes = gitBytes
         } catch {
             guard key == historyKey, url.path == localRepoDisplayPath else { return }
             historyImportFailed = true
@@ -956,32 +960,6 @@ final class GitHubCardPublisherStore {
             localRepoDisplayPath = url.path
         }
         return url
-    }
-
-    nonisolated private static func measureGitDirectoryBytes(in repoURL: URL) -> Int64? {
-        let gitDir = repoURL.appendingPathComponent(".git", isDirectory: true)
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: gitDir.path, isDirectory: &isDir), isDir.boolValue else {
-            return nil
-        }
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey]
-        guard let enumerator = FileManager.default.enumerator(
-            at: gitDir,
-            includingPropertiesForKeys: Array(keys),
-            options: [],
-            errorHandler: nil
-        ) else {
-            return nil
-        }
-        var total: Int64 = 0
-        for case let fileURL as URL in enumerator {
-            guard let values = try? fileURL.resourceValues(forKeys: keys),
-                  values.isRegularFile == true else { continue }
-            if let allocated = values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? values.fileSize {
-                total += Int64(allocated)
-            }
-        }
-        return total
     }
 
     nonisolated private static func checkRepositoryItem(_ url: URL, expectedType: FileAttributeType) throws {

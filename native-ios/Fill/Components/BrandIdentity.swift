@@ -6,27 +6,7 @@ import AppKit
 import UIKit
 #endif
 
-/// Curated calm macOS 27 accent color swatches for 1-click customization.
-struct AppAccentSwatch: Identifiable, Hashable {
-    let name: String
-    let hex: String
-    var id: String { hex }
-
-    static let curated: [AppAccentSwatch] = [
-        .init(name: "静谧蓝", hex: "#2468BA"),
-        .init(name: "海雾青", hex: "#1F8696"),
-        .init(name: "松针绿", hex: "#2B8A5B"),
-        .init(name: "鼠尾草靛", hex: "#4E5EC2"),
-        .init(name: "暖琥珀", hex: "#C4781A"),
-        .init(name: "玫瑰莓", hex: "#BA456A")
-    ]
-}
-
-/// User-selectable Apple HIG accent tone:
-/// - `calmBlue`: Restrained macOS 27 Slate-Sapphire (#2468BA / #5B9BF0) matched to the Liquid Glass icon
-/// - `system`: Follows macOS / iOS System Settings Accent Color natively
-/// - `graphite`: Restrained Apple System Graphite for zero-distraction telemetry focus
-/// - `custom`: User-picked custom color (curated swatches or full system ColorPicker)
+/// Honors the existing accent preference and the platform color picker.
 enum AppAccentTone: String, CaseIterable, Identifiable {
     static let storageKey = "appearance.accent-tone.v1"
     static let customHexStorageKey = "appearance.custom-accent-hex.v1"

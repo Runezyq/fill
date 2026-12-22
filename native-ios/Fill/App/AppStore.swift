@@ -2,11 +2,6 @@ import Foundation
 import Observation
 import FillCore
 
-struct PreparedAppRestore: Sendable {
-    let transaction: PreparedSyncWrite
-    let expectedRevision: Int
-}
-
 @MainActor @Observable
 final class AppStore {
     private(set) var backup: Backup
@@ -19,7 +14,6 @@ final class AppStore {
     private let deviceID: String
     private let fileURL: URL
     private var readFailed = false
-    private(set) var restorationReceipt: SyncRestorationReceipt?
 
     init(fileURL: URL) {
         self.fileURL = fileURL
@@ -44,11 +38,10 @@ final class AppStore {
         do {
             let state = try repository.loadState(deviceID: writer)
             document = state.document
-            restorationReceipt = state.restoration
             backup = try document.materialized()
         } catch {
             readFailed = true
-            errorMessage = "无法读取本地数据，原文件已保留。请先检查备份或导入有效备份。\n\(error.localizedDescription)"
+            errorMessage = "无法读取本地数据，原文件已保留。检查文件和读取权限后重新打开。\n\(error.localizedDescription)"
         }
     }
 
@@ -266,44 +259,6 @@ final class AppStore {
         transact { $0.statements.removeAll { $0.id == id } }
     }
 
-    @discardableResult func importData(_ data: Data) -> Bool {
-        do {
-            let imported = try Backup.decode(data)
-            try restoreBackup(imported, expectedRevision: revision)
-            return true
-        } catch {
-            errorMessage = "导入失败，现有数据未变更。\n\(error.localizedDescription)"
-            return false
-        }
-    }
-
-    /// The recovery center validates and protects the previous state before this
-    /// final synchronous transaction. No await may separate this check and commit.
-    func restoreBackup(_ imported: Backup, expectedRevision: Int) throws {
-        guard revision == expectedRevision else { throw BackupRestoreIssue.dataChanged }
-        var next = readFailed ? try SyncDocument(backup: Backup(), deviceID: deviceID) : document
-        try next.replace(with: imported)
-        let prepared = try repository.prepare(next, restoredFingerprint: BackupFingerprint.value(imported))
-        try commitPreparedRestore(PreparedAppRestore(transaction: prepared, expectedRevision: expectedRevision))
-    }
-    func prepareRestore(_ imported: Backup, expectedRevision: Int) async throws -> PreparedAppRestore {
-        guard revision == expectedRevision else { throw BackupRestoreIssue.dataChanged }
-        let source = document, unreadable = readFailed, writer = deviceID, repository = repository
-        return try await Task.detached(priority: .userInitiated) {
-            var next = unreadable ? try SyncDocument(backup: Backup(), deviceID: writer) : source
-            try next.replace(with: imported)
-            let transaction = try repository.prepare(next, restoredFingerprint: BackupFingerprint.value(imported))
-            return PreparedAppRestore(transaction: transaction, expectedRevision: expectedRevision)
-        }.value
-    }
-    func commitPreparedRestore(_ prepared: PreparedAppRestore) throws {
-        guard revision == prepared.expectedRevision else { throw BackupRestoreIssue.dataChanged }
-        try commitPrepared(prepared.transaction)
-        readFailed = false
-        errorMessage = nil
-    }
-    var dataFileURL: URL { fileURL }
-
     var cloudAccountID: String? { document.cloudAccountID }
     var syncDeviceID: String { deviceID }
     var syncJournalID: String { document.journalID }
@@ -371,7 +326,6 @@ final class AppStore {
         try repository.commitPrepared(prepared)
         document = prepared.document
         backup = prepared.backup
-        restorationReceipt = prepared.restoration
         revision += 1
     }
 
@@ -384,7 +338,7 @@ final class AppStore {
 
     private func transact(_ change: (inout Backup) -> Void) -> Bool {
         guard !readFailed else {
-            errorMessage = "本地数据读取失败，已暂停写入以保留原文件。请导入有效备份后继续。"
+            errorMessage = "本地数据读取失败，已暂停写入以保留原文件。检查文件和读取权限后重新打开。"
             return false
         }
         var next = backup
@@ -404,5 +358,5 @@ final class AppStore {
 
 private enum StoreIssue: LocalizedError {
     case unreadable
-    var errorDescription: String? { "本地数据未能读取，无法生成备份。原文件已保留，请先恢复有效备份。" }
+    var errorDescription: String? { "本地数据未能读取，无法生成备份。原文件已保留，请先检查原文件。" }
 }

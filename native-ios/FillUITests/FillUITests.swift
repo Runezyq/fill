@@ -94,17 +94,8 @@ final class FillUITests: XCTestCase {
         XCTAssertFalse(app.buttons["report.share"].isEnabled)
         app.buttons["设置"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let backup = app.descendants(matching: .any)["settings.backup-center"].firstMatch
-        for _ in 0..<6 {
-            if backup.exists && backup.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(backup.isHittable)
-        backup.tap()
-        let export = app.buttons["backup.export-current"]
-        XCTAssertTrue(export.waitForExistence(timeout: 5))
-        XCTAssertTrue(export.isHittable)
-        XCTAssertTrue(app.buttons["backup.import"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["settings.guide"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["settings.backup-center"].firstMatch.exists)
     }
 
     @MainActor

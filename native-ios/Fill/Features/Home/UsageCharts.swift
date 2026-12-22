@@ -125,19 +125,23 @@ struct UsageTimeline: View {
         }.max { $0.1 < $1.1 }
         let maximum = peak?.1 ?? 1
         let change = OverviewChange(measure: metric.measure, days: trend.days.count, agent: trend.selected?.id)
-        let current = trend.days.first { $0.id == hovered }
-        let marked = current?.id ?? focusedDay ?? peak?.0
+        let current = trend.days.first { $0.id == (hovered ?? focusedDay) }
+        let marked = current?.id ?? peak?.0
         ContinuumCard(padding: 18, cornerRadius: 18) {
             HStack {
                 Text(metric.isCost ? (trend.pricedDays == 0 ? "每日记录" : "每日 API 等值") : "每日用量").contentTransition(.opacity).font(ReadingType.section).foregroundStyle(BrandPalette.ink)
                 Spacer()
                 if let current {
-                    Text(verbatim: current.id + "  ·  " + metric.label(for: current)).contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.7)
+                    if let source = metric.isCost ? current.costLeader : current.leader {
+                        ToolMark(id: source, size: 16).accessibilityHidden(true)
+                    }
+                    Text(verbatim: current.id + "  ·  " + metric.label(for: current))
+                        .monospacedDigit().contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.7)
                 } else {
                     Text(metric.isCost && trend.pricedDays == 0 ? "空心圆表示有用量、未计价" : "按日查看明细")
                 }
                 Button("今天") { if let last = trend.days.last { show(last) } }
-                    .controlSize(.small).accessibilityIdentifier("overview.today")
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small)).accessibilityIdentifier("overview.today")
             }.font(.callout).foregroundStyle(.secondary)
             // Reserve the same date column for all 90 days at desktop widths. Smaller
             // panes can scroll, with the most recent day anchored to the trailing edge.
@@ -146,13 +150,13 @@ struct UsageTimeline: View {
                 ScrollView(.horizontal) {
                     HStack(alignment: .bottom,spacing: 0) {
                         ForEach(Array(trend.days.enumerated()), id: \.element.id) { index, day in
-                            let highlighted = hovered == day.id || focusedDay == day.id
+                            let highlighted = current?.id == day.id
                             let stride = max(1, Int(ceil((trend.days.count > 31 ? 60 : 38) / span)))
                             let label = index == trend.days.count - 1 || (index % stride == 0 && index < trend.days.count - stride)
                             let leader = metric.isCost ? day.costLeader : day.leader
                             Button { show(day) } label: {
                                 column(day, span: span, showDate: label, maximum: maximum, marked: marked == day.id,
-                                       highlighted: highlighted, leader: leader)
+                                       highlighted: highlighted)
                             }
                             .id(day.id).buttonStyle(WorkspacePressStyle())
                             .transition(.opacity)
@@ -187,7 +191,7 @@ struct UsageTimeline: View {
     }
 
     private func column(_ day: UsageTrend.Day, span: CGFloat, showDate: Bool, maximum: Double,
-                        marked: Bool, highlighted: Bool, leader: String?) -> some View {
+                        marked: Bool, highlighted: Bool) -> some View {
         let value = day.value(for: metric.measure)
         let ratio = min(1, max(0, (value ?? 0) / maximum))
         let partial = metric.isCost ? day.estimate.partial : day.partial
@@ -199,22 +203,12 @@ struct UsageTimeline: View {
         let bar = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
-            if marked, let leader {
-                Color.clear.frame(height: 23)
-                    .overlay {
-                        ToolMark(id: leader, size: compact ? 16 : 20)
-                            .offset(x: edgeOffset(for: day, width: compact ? 16 : 20, span: span))
-                    }
-                    .padding(.bottom, 4).accessibilityHidden(true)
-                    .transition(.opacity)
-            }
             if ratio > 0 {
-                bar.fill(LinearGradient(colors: [tint.opacity(strong ? 1 : 0.62), tint.opacity(strong ? 0.78 : 0.30)],
-                                        startPoint: .top, endPoint: .bottom))
+                bar.fill(tint.opacity(strong ? 1 : 0.5))
                     .overlay {
                         if partial { bar.strokeBorder(tint, style: StrokeStyle(lineWidth: 1, dash: [2, 2])) }
                     }
-                    .frame(width: min(28, span * (compact ? 0.64 : 0.58)), height: max(2, CGFloat(ratio) * 55))
+                    .frame(width: min(28, span * (compact ? 0.64 : 0.58)), height: max(2, CGFloat(ratio) * 68))
             } else if unpriced {
                 Circle().strokeBorder(tint, lineWidth: 1.4).frame(width: min(8, span - 2), height: min(8, span - 2)).padding(.bottom, 4)
             } else if value != nil {
@@ -234,7 +228,7 @@ struct UsageTimeline: View {
                     }
                 }
         }
-        .frame(width: span, height: 107)
+        .frame(width: span, height: 98)
         .background(tint.opacity(highlighted ? 0.075 : 0), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
     }

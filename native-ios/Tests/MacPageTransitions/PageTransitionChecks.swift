@@ -42,6 +42,7 @@ struct PageTransitionChecks {
             do {
                 try checkSourceMenu()
                 try await checkNativeControls()
+                try await checkResetBoundaries()
                 try await run()
                 try await NavigationChecks.run()
                 print("PASS · Mac 页面切换、后台暂停、单一点击目标与超时回收")
@@ -59,19 +60,35 @@ struct PageTransitionChecks {
         init(_ message: String) { description = message }
     }
 
+    static func checkResetBoundaries() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 32),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let first = Date().addingTimeInterval(0.35)
+        let last = first.addingTimeInterval(0.40)
+        var ticks: [Date] = []
+        window.contentView = NSHostingView(rootView:
+            PageTimeline(interval: 30, boundaries: [first, last.addingTimeInterval(0.20), first, .distantPast], until: last) { date in
+                Color.clear.onChange(of: date) { _, new in ticks.append(new) }
+            }
+        )
+        window.orderBack(nil)
+        try await Task.sleep(for: .milliseconds(1350))
+        guard ticks.count == 2, ticks[0] >= first, ticks[0] < last, ticks[1] >= last else {
+            throw Failure("额度重置边界刷新异常，收到 \(ticks.count) 次更新")
+        }
+        print("PASS · 30 秒刷新周期内按先后响应两次重置，同一时刻只更新一次")
+    }
+
     static func checkNativeControls() async throws {
         @MainActor final class Values {
-            var input = ""
-            var submits = 0
             var choice = 0
             var writes: [Int] = []
         }
         let state = Values()
         let original = NSImage(size: .init(width: 512, height: 512))
         let view = NSHostingView(rootView: VStack {
-            AgentSearchField(placeholder: "Search", query: Binding(get: { state.input }, set: { state.input = $0 })) {
-                state.submits += 1
-            }
             AgentSegments(items: [.init(value: 0, label: "Codex", image: original),
                                   .init(value: 1, label: "GPT", image: nil)],
                           selection: Binding(get: { state.choice }, set: { state.choice = $0; state.writes.append($0) }))
@@ -92,27 +109,13 @@ struct PageTransitionChecks {
             }
             return nil
         }
-        guard let field = find(NSSearchField.self, in: view),
-              let delegate = field.delegate as? AgentSearchField.Coordinator,
-              field.recentsAutosaveName == nil, field.maximumRecents == 0 else {
-            throw Failure("Expected a native search field without history")
-        }
-        field.stringValue = "代码"
-        delegate.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
-        guard state.input == "代码", state.submits == 0 else { throw Failure("Typing should only filter") }
-        let editor = NSTextView()
-        guard delegate.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))),
-              state.submits == 1 else { throw Failure("Return did not open exactly one result") }
-        field.stringValue = ""
-        _ = field.sendAction(field.action, to: field.target)
-        guard state.input.isEmpty, state.submits == 1 else { throw Failure("Clear submitted a search") }
         guard find(NSSegmentedControl.self, in: view) == nil, original.size.width == 512 else {
             throw Failure("Selection must use the glass rail and preserve the original image")
         }
         // Post only to our test window. Real events exercise SwiftUI hit testing,
         // including releases over a different segment and reselecting the same one.
         func pointer(_ kind: NSEvent.EventType, _ x: CGFloat) throws {
-            guard let event = NSEvent.mouseEvent(with: kind, location: CGPoint(x: x, y: 49),
+            guard let event = NSEvent.mouseEvent(with: kind, location: CGPoint(x: x, y: 65),
                 modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: kind == .leftMouseUp ? 0 : 1) else { throw Failure("Could not build event") }
@@ -150,7 +153,7 @@ struct PageTransitionChecks {
                 throw Failure("Drag must stay within the first and last segments")
             }
         }
-        print("PASS · 原生搜索、回车与清空。玻璃滑块点击和拖动各提交一次，保留图标尺寸，双向布局与边界通过")
+        print("PASS · 玻璃滑块点击和拖动各提交一次，保留图标尺寸，双向布局与边界通过")
     }
 
     static func checkSourceMenu() throws {

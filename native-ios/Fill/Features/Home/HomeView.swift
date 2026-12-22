@@ -116,7 +116,7 @@ struct HomeView: View {
         #if os(macOS)
         if onShowCodex != nil {
             GeometryReader { proxy in
-                let width = max(0, min(1120, proxy.size.width - 56))
+                let width = WorkspaceMetrics.width(proxy.size.width)
                 ScrollView {
                     pageContent(now: now, width: width, ledger: nil)
                         .frame(width: width, alignment: .topLeading)
@@ -182,28 +182,23 @@ struct HomeView: View {
                     AdaptiveColumns(wide: width >= 720 && !typeSize.isAccessibilitySize, width: width) {
                         VStack(spacing: 20) {
                             spendCard(spend)
-                                .continuumScrollBand()
                             #if os(iOS)
                             otherAccounts(ledger)
-                                .continuumScrollBand()
                             #endif
                         }
                     } trailing: {
                         VStack(spacing: 20) {
                             timeline(ledger, now: now)
-                                .continuumScrollBand()
                             completedExpiries(ledger.backup.expiries)
                         }
                     }
                 } else {
                     #if os(macOS)
                     MacEmptyLedger(onAdd: { sheet = .account(.blank(catalog: store.catalog)) })
-                        .continuumScrollBand()
                     #else
                     emptyCard
                     #endif
                     timeline(ledger, now: now)
-                        .continuumScrollBand()
                     completedExpiries(ledger.backup.expiries)
                 }
             }
@@ -338,10 +333,6 @@ struct HomeView: View {
         }
             .modifier(PrimaryActionStyle()).fixedSize(horizontal: !NativeLayoutMetrics.expandedActions && !typeSize.isAccessibilitySize, vertical: true)
             .accessibilityIdentifier("home.empty-add-account")
-        NavigationLink { BackupCenterView(openImportOnAppear: true) } label: { Text("导入已有备份").nativeExpandedActionLabel() }
-            .modifier(SecondaryActionStyle())
-            .accessibilityIdentifier("home.import-backup")
-            .fixedSize(horizontal: !NativeLayoutMetrics.expandedActions && !typeSize.isAccessibilitySize, vertical: true)
     }
 
     @ViewBuilder private func otherAccounts(_ ledger: LedgerReadout) -> some View {

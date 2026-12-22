@@ -2,33 +2,30 @@
 import SwiftUI
 import FillCore
 
-/// Dedicated sidebar workspace for managing multiple Codex & Antigravity accounts:
-/// - In-app browser login to add new accounts (isolated for Codex so active session is never disturbed)
-/// - Side-by-side live remaining quota & reset time cards for every account
-/// - One-click "立即切换" that swaps credentials and automatically restarts the app
-/// - All switching policies tucked cleanly into the top-right "切换设置" sheet
 struct MultiAccountWorkspaceView: View {
     @Environment(MultiAccountStore.self) private var multiAccount
     @Environment(CodexMonitorStore.self) private var monitor
 
     @AppStorage(CodexLogo.appKey) private var codexLogo = CodexLogo.classic
-    @State private var provider: ManagedAccountProvider = .codex
     @State private var showingPreferences = false
-    @State private var editingProfile: ManagedAccountProfile?
-    @State private var draftAlias = ""
-    @State private var draftTone: AccountAccentTone = .blue
-    @State private var draftPrimary = false
-    @State private var draftUsedElsewhere = false
+    @State private var removing: ManagedAccountProfile?
+
+    private var resetDates: [Date] {
+        multiAccount.profiles.filter { $0.provider == multiAccount.selectedProvider }
+            .flatMap { $0.pools }
+            .flatMap { [$0.fiveHour?.resetsAt, $0.weekly?.resetsAt].compactMap { $0 } }
+    }
 
     var body: some View {
-        WorkspacePane(maxWidth: 1180) {
+        @Bindable var store = multiAccount
+        WorkspacePane {
             HStack(spacing: 10) {
                 AgentSegments(
                     items: [.init(value: ManagedAccountProvider.codex, label: "Codex", image: NSImage(named: codexLogo.asset)),
                             .init(value: .antigravity, label: "Antigravity", image: NSImage(named: AgentIdentity.antigravity.asset))],
-                    selection: $provider)
+                    selection: $store.selectedProvider)
                     .accessibilityLabel("账号类型")
-                    .frame(maxWidth: 292)
+                    .frame(maxWidth: WorkspaceMetrics.selectorWidth)
                     .accessibilityIdentifier("accounts.provider")
                 Spacer(minLength: 0)
                 Button {
@@ -52,8 +49,18 @@ struct MultiAccountWorkspaceView: View {
                 .accessibilityIdentifier("multi-account.open-preferences")
             }
         } content: { width in
-            PageTimeline(interval: 30) { now in
+            PageTimeline(interval: 30, boundaries: resetDates) { tick in
+                let now = max(tick, Date())
                 VStack(alignment: .leading, spacing: 20) {
+                    if !multiAccount.preferences.helperEnabled {
+                        HStack {
+                            Label("连接本机账号助手后可读取邮箱、套餐和余量。", systemImage: "person.crop.circle")
+                                .font(.callout).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("连接") { multiAccount.setHelperEnabled(true) }
+                                .buttonStyle(ContinuumGlassButtonStyle())
+                        }
+                    }
                     if let feedback = multiAccount.lastFeedback {
                         feedbackStrip(feedback)
                     }
@@ -62,62 +69,69 @@ struct MultiAccountWorkspaceView: View {
                         warningStrip(drift)
                     }
 
-                    SharedUsageNotices()
-                    WorkspaceDestination(provider) { active in
+                    WorkspaceDestination(multiAccount.selectedProvider) { active in
                         providerSection(active, width: width, now: now)
                     }
                 }
             }
         }
         .onPageActivity(initial: true) { active in
-            if active {
-                multiAccount.ensureHelperReadyOnDemand()
-                multiAccount.requestProbe()
-            }
+            multiAccount.setAccountPageVisible(active)
         }
         .workspaceSheet(isPresented: $showingPreferences) {
             MultiAccountPreferencesSheet()
         }
-        .workspaceSheet(item: $editingProfile) { profile in
-            editAccountSheet(profile)
+        .confirmationDialog("从本机移除此账号？", isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }
+        ), presenting: removing) { profile in
+            Button("移除本机记录", role: .destructive) { multiAccount.removeAccount(id: profile.id) }
+            Button("取消", role: .cancel) {}
+        } message: { profile in
+            Text(verbatim: multiAccount.accountCaption(profile) + "\n" + AppLocalization.localize("仅删除盏中保存的登录记录和切换凭据。"))
         }
     }
 
-    // MARK: - Provider Section (Codex / Antigravity)
-
+    @ViewBuilder
     private func providerSection(_ provider: ManagedAccountProvider, width: CGFloat, now: Date) -> some View {
-        let isAPI = provider == .codex && monitor.billing.route != nil
+        let isAPI = provider == .codex && (monitor.billing.route != nil || multiAccount.activeCodexAPI != nil)
         let accounts = isAPI ? [] : multiAccount.resolvedAccounts(for: provider, now: now)
-        let rec = multiAccount.recommendation(for: provider, now: now)
-        let columns = width < 720
-            ? [GridItem(.flexible(), spacing: 14, alignment: .top)]
-            : [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)]
-
-        return VStack(alignment: .leading, spacing: 12) {
-            // Keep API setup and sign-in together, above the account list.
-            HStack(alignment: .center, spacing: 10) {
-                Text(isAPI ? "当前 API" : (accounts.isEmpty ? "尚未登录" : "已保存 \(accounts.count) 个账号"))
-                    .font(.title2.weight(.semibold)).foregroundStyle(BrandPalette.ink)
-                Spacer(minLength: 8)
-
-                Button {
-                    multiAccount.loginAndAddAccount(provider: provider)
-                } label: {
-                    Label(
-                        multiAccount.isAddingAccount
-                            ? "等待浏览器登录…"
-                            : (provider == .codex ? "登录 OpenAI" : "登录 Google"),
-                        systemImage: "person.badge.plus"
-                    )
+        let others = accounts.filter { !$0.isActive }
+        let recommendation = others.isEmpty ? nil : multiAccount.recommendation(for: provider, now: now)
+        VStack(alignment: .leading, spacing: 18) {
+            if let current = accounts.first(where: \.isActive) {
+                accountRow(current, width: width, now: now)
+                    .padding(WorkspaceMetrics.inset)
+                    .background { ReadingSurface(radius: WorkspaceMetrics.radius, emphasized: true) }
+            } else if !isAPI {
+                HStack(spacing: 18) {
+                    ToolMark(id: provider == .codex ? "codex" : "antigravity", size: 47)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(accounts.isEmpty ? "连接 \(provider.displayName)" : "当前登录尚未确认")
+                            .font(.title2.weight(.semibold))
+                        Text("登录后查看邮箱、套餐与两段额度。").foregroundStyle(.secondary)
+                    }
                 }
-                .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                .controlSize(.small)
-                .disabled(multiAccount.isAddingAccount || multiAccount.isSwitching || multiAccount.apiAction != nil)
-                .accessibilityIdentifier("multi-account.login-add.\(provider.rawValue)")
+                .padding(.vertical, 18)
             }
 
+            if !others.isEmpty {
+                HStack {
+                    Text("其他登录").font(.headline)
+                    Text(verbatim: String(others.count)).foregroundStyle(.secondary).monospacedDigit()
+                    Spacer()
+                }.padding(.top, 2)
+                VStack(spacing: 0) {
+                    ForEach(others) { account in
+                        Divider()
+                        accountRow(account, width: width, now: now, recommendation: recommendation)
+                            .padding(.vertical, 17)
+                            .padding(.horizontal, 4)
+                    }
+                    Divider()
+                }
+            }
             if provider == .codex {
-                CodexAPIRoutesView()
+                CodexAPIRoutesView(prominentLogin: accounts.isEmpty && !isAPI)
                 if multiAccount.handoff != nil {
                     HStack {
                         Label(multiAccount.handoffStatus ?? "正在等待接力", systemImage: "arrow.triangle.2.circlepath")
@@ -127,209 +141,156 @@ struct MultiAccountWorkspaceView: View {
                     }
                 }
             } else {
+                AccountLoginButton(provider: .antigravity, prominent: accounts.isEmpty)
                 GuidedAntigravityTransfer()
-            }
-            if !isAPI {
-                if let rec { recommendationBanner(rec, provider: provider) }
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                    ForEach(accounts) { account in
-                        accountCard(account, now: now)
-                    }
-                    if accounts.isEmpty { addSecondAccountCard(for: provider, existingCount: 0) }
-                }
             }
         }
     }
 
-    // MARK: - Account Card (Identical Visual Style for Codex & Antigravity)
-
-    private func accountCard(_ account: ResolvedManagedAccount, now: Date) -> some View {
-        let tone = account.tone.swiftUIColor
-        let canSwitch: Bool = {
-            if account.provider == .codex {
-                return multiAccount.preferences.allowCodexQuickSwitch && account.profile.hasVaultSnapshot
+    private func accountRow(_ account: ResolvedManagedAccount, width: CGFloat, now: Date,
+                            recommendation: AccountSwitchRecommendation? = nil) -> some View {
+        let main = account.isActive
+        let ready = account.provider == .codex
+            ? multiAccount.preferences.allowCodexQuickSwitch && account.profile.hasVaultSnapshot
+            : multiAccount.preferences.allowAntigravityGuidedSwitch
+        let layout = width >= 724
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 20))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 17))
+        return VStack(alignment: .leading, spacing: main ? 18 : 11) {
+            layout {
+                HStack(spacing: main ? 16 : 11) {
+                    ToolMark(id: account.provider == .codex ? "codex" : "antigravity", size: main ? 44 : 29)
+                    VStack(alignment: .leading, spacing: 5) {
+                        if main {
+                            Label("正在使用", systemImage: "checkmark.circle.fill")
+                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        }
+                        Text(verbatim: multiAccount.displayName(account.profile))
+                            .font(main ? .title2.weight(.semibold) : .body.weight(.semibold))
+                            .lineLimit(2).truncationMode(.middle)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(Text(verbatim: multiAccount.displayName(account.profile)))
+                            .privacySensitive()
+                        HStack(spacing: 6) {
+                            Text(verbatim: multiAccount.displayPlan(account.profile))
+                                .lineLimit(1).minimumScaleFactor(0.87)
+                            if account.profile.isPrimary && multiAccount.preferences.strategy == .primaryFirst {
+                                Image(systemName: "star.fill").help("优先使用")
+                            }
+                            if account.profile.usedElsewhere {
+                                Image(systemName: "laptopcomputer.and.iphone").help("也在其他设备使用")
+                            }
+                        }.font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 12) {
+                    if account.provider == .antigravity && !account.pools.isEmpty {
+                        ForEach(account.pools) { pool in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(verbatim: pool.title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                levels(pool.fiveHour, pool.weekly, snapshot: account.profile.pools.first { $0.id == pool.id },
+                                       prominent: main, now: now)
+                            }
+                        }
+                    } else {
+                        levels(account.fiveHour, account.weekly, snapshot: account.profile.pools.first,
+                               prominent: main, now: now)
+                    }
+                }
+                .frame(width: width >= 724 ? min(width * 0.48, 398) : nil, alignment: .leading)
             }
-            return multiAccount.preferences.allowAntigravityGuidedSwitch
-        }()
-
-        return ContinuumCard(padding: 20, cornerRadius: 19, emphasized: account.isActive) {
-            // Card top row
-            HStack(alignment: .center, spacing: 8) {
-                ToolMark(id: account.provider == .codex ? "codex" : "antigravity", size: 27)
-
-                Text(account.alias)
-                    .font(.headline)
-                    .foregroundStyle(BrandPalette.ink)
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(Text(verbatim: account.alias))
-
-                if account.isActive {
-                    Text("当前使用")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(BrandPalette.ink)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(tone.opacity(0.14), in: Capsule())
+            HStack(spacing: 12) {
+                Text(verbatim: AppLocalization.localize(syncFooterText(for: account, now: now)))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Spacer(minLength: 6)
+                if main && account.provider == .codex && !account.profile.hasVaultSnapshot {
+                    Button("保存此账号") { multiAccount.captureCurrentCodexAccount() }.workspaceAction()
+                } else if !main {
+                    if let recommendation, recommendation.targetAccountID == account.id,
+                       let advice = advice(recommendation, ready: ready, now: now) {
+                        Text(verbatim: advice)
+                            .font(.callout.weight(.medium)).multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button("切换") { multiAccount.requestSwitch(provider: account.provider, to: account.id) }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .regular))
+                        .disabled(!ready || multiAccount.isSwitching || multiAccount.isAddingAccount || multiAccount.apiAction != nil)
+                        .help(ready ? "切换至此登录" : "请先登录并在切换设置中允许操作")
+                        .accessibilityIdentifier("multi-account.card.switch.\(account.id)")
                 }
-
-                if account.profile.isPrimary {
-                    Image(systemName: "star.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .help("主力号")
-                }
-
-                if account.profile.usedElsewhere {
-                    Image(systemName: "laptopcomputer.and.iphone")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .help("这个号也在手机或网页上用")
-                }
-
-                Spacer(minLength: 4)
-
                 Menu {
-                    Button("改名与颜色…") {
-                        beginEditing(account.profile)
+                    if multiAccount.preferences.strategy == .primaryFirst {
+                        Button(account.profile.isPrimary ? "取消优先" : "优先使用") {
+                            multiAccount.updateAccount(id: account.id, isPrimary: !account.profile.isPrimary)
+                        }
                     }
-                    Button(account.profile.isPrimary ? "取消主力号" : "设为主力号") {
-                        multiAccount.updateAccount(id: account.id, isPrimary: !account.profile.isPrimary)
-                    }
-                    Toggle("这个号也在手机或网页上用", isOn: Binding(
+                    Toggle("也在其他设备使用", isOn: Binding(
                         get: { account.profile.usedElsewhere },
                         set: { multiAccount.updateAccount(id: account.id, usedElsewhere: $0) }
                     ))
-                    if !account.isActive {
-                        Button("仅标记为当前正在用") {
-                            multiAccount.markActiveManually(provider: account.provider, accountID: account.id)
-                        }
+                    if !main {
+                        Divider()
+                        Button("从本机移除…", role: .destructive) { removing = account.profile }
                     }
-                    Divider()
-                    Button("移除此账号", role: .destructive) {
-                        multiAccount.removeAccount(id: account.id)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityIdentifier("multi-account.card.menu.\(account.id)")
+                } label: { Image(systemName: "ellipsis.circle").font(.body) }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("账号选项")
+                    .accessibilityIdentifier("multi-account.card.menu.\(account.id)")
             }
-
-            // Live quota readout area (identical visual hierarchy for Codex & Antigravity)
-            if account.provider == .antigravity && account.pools.count > 1 {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(account.pools) { pool in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(pool.title)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            HStack(spacing: 14) {
-                                quotaMetricBlock(label: "5 小时剩余", window: pool.fiveHour, tone: tone, now: now)
-                                quotaMetricBlock(label: "7 天剩余", window: pool.weekly, tone: tone.opacity(0.8), now: now)
-                            }
-                        }
-                    }
-                }
-            } else {
-                HStack(spacing: 16) {
-                    quotaMetricBlock(label: "5 小时剩余", window: account.fiveHour, tone: tone, now: now)
-                    quotaMetricBlock(label: "7 天剩余", window: account.weekly, tone: tone.opacity(0.8), now: now)
-                }
-                .padding(.vertical, 2)
-            }
-
-            Divider().opacity(0.6)
-
-            // Reserve the same height for the active status and the switch action.
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(syncFooterText(for: account, now: now))
-                        .font(.callout)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 6)
-
-                if account.isActive {
-                    if account.provider == .codex && !account.profile.hasVaultSnapshot {
-                        Button("保存此账号") {
-                            multiAccount.captureCurrentCodexAccount()
-                        }
-                        .workspaceAction()
-                        .controlSize(.small)
-                    } else {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(tone)
-                            .accessibilityLabel("当前账号")
-                    }
-                } else if canSwitch {
-                    Button {
-                        multiAccount.requestSwitch(provider: account.provider, to: account.id)
-                    } label: {
-                        Label(
-                            multiAccount.isSwitching ? "切换重启中…" : "立即切换",
-                            systemImage: "arrow.left.arrow.right"
-                        )
-                    }
-                    .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                    .controlSize(.small)
-                    .tint(tone)
-                    .disabled(multiAccount.isSwitching || multiAccount.isAddingAccount)
-                    .accessibilityIdentifier("multi-account.card.switch.\(account.id)")
-                } else {
-                    Button("登录以启用切换") {
-                        multiAccount.loginAndAddAccount(provider: account.provider)
-                    }
-                    .workspaceAction()
-                    .controlSize(.small)
-                    .disabled(multiAccount.isAddingAccount)
-                }
-            }
-            .frame(minHeight: 34)
+            .controlSize(.small)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("multi-account.card.\(account.id)")
     }
 
+    private func levels(_ five: ResolvedAccountWindow?, _ week: ResolvedAccountWindow?,
+                        snapshot: AccountQuotaPoolSnapshot?, prominent: Bool, now: Date) -> some View {
+        HStack(spacing: 16) {
+            quotaMetricBlock(label: "5 小时剩余", window: five, reset: snapshot?.fiveHour?.resetsAt, prominent: prominent, now: now)
+            quotaMetricBlock(label: "7 天剩余", window: week, reset: snapshot?.weekly?.resetsAt, prominent: prominent, now: now)
+        }
+    }
+
     private func quotaMetricBlock(
         label: String,
         window: ResolvedAccountWindow?,
-        tone: Color,
+        reset: Date?,
+        prominent: Bool,
         now: Date
     ) -> some View {
-        let inferred = window?.source == .inferred
-        let remaining = (window?.remainingPercent).flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil }
-        let low = (remaining ?? 100) <= 15
-        let accent = low ? BrandPalette.warning : tone
-        let estimate = inferred || window?.lowConfidence == true
-        let valueText = remaining.map { (estimate ? "≈ " : "") + WorkspaceUsageLabel.percent($0) } ?? "—"
+        let resetDue = reset.map { $0 <= now } == true
+        let pending = resetDue || window?.source == .inferred
+        let remaining = pending ? nil : window?.remainingPercent
+        let estimate = window?.lowConfidence == true
+        let valueText = remaining.map { (estimate ? "≈ " : "") + WorkspaceUsageLabel.percent($0) }
+            ?? (pending ? AppLocalization.localize("待更新") : "—")
         let detailText: String = {
+            if resetDue { return "已到重置时间" }
             guard let window else { return "等待同步" }
             if let reset = window.resetsAt {
+                if AppLocalization.isEnglish() { return "Resets " + accountTime(reset, now: now) }
                 return "\(MultiAccountAdvisorEngine.shortClock(reset, now: now)) 重置"
             }
             if let fresh = window.freshnessLabel { return fresh }
-            return window.source == .inferred ? "预计已重置" : "重置时间待定"
+            return "重置时间待定"
         }()
 
         return HStack(spacing: 10) {
-            QuotaVessel(fraction: inferred ? nil : remaining.map { $0 / 100 }, tint: accent)
-                .frame(width: 32, height: 60)
+            FillMark(remaining: estimate ? nil : remaining)
+                .frame(width: prominent ? 43 : 27, height: prominent ? 43 : 27)
+                .foregroundStyle(.primary)
             VStack(alignment: .leading, spacing: 3) {
-                Text(label).font(.callout).foregroundStyle(BrandPalette.readingLabel)
+                Text(verbatim: AppLocalization.localize(label)).font(.callout).foregroundStyle(BrandPalette.readingLabel)
                     .lineLimit(1).minimumScaleFactor(0.85)
-                Text(valueText)
-                    .font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(low ? BrandPalette.warning : BrandPalette.ink)
+                Text(verbatim: valueText)
+                    .font(.system(pending ? .headline : (prominent ? .title : .title3), design: .rounded, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(BrandPalette.ink)
                     .lineLimit(1).minimumScaleFactor(0.70)
                     .modifier(NativeNumericFeedback())
-                Text(detailText)
+                Text(verbatim: AppLocalization.localize(detailText))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(BrandPalette.readingLabel)
                     .lineLimit(1).minimumScaleFactor(0.82).help(detailText)
@@ -339,87 +300,25 @@ struct MultiAccountWorkspaceView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func addSecondAccountCard(for provider: ManagedAccountProvider, existingCount: Int) -> some View {
-        let title = existingCount == 0
-            ? "添加第 1 个 \(provider.displayName) 账号"
-            : "添加第 2 个 \(provider.displayName) 账号"
-        let subtitle = provider == .codex
-            ? "点击直接打开 OpenAI 官方登录页，登录信息自动保存在本软件中，不会打断当前正在用的账号。"
-            : "点击打开 Google 账号选择页登录，自动记住该账号并同步实时剩余额度。"
-
-        return Button {
-            multiAccount.loginAndAddAccount(provider: provider)
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(BrandPalette.accent)
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
-
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Spacer(minLength: 4)
-
-                HStack {
-                    Text(provider == .codex ? "跳转 OpenAI 登录 →" : "跳转 Google 登录 →")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(BrandPalette.accent)
-                    Spacer()
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, minHeight: 164, alignment: .topLeading)
-            .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(BrandPalette.accent.opacity(0.32), style: StrokeStyle(lineWidth: 1.2, dash: [6, 4]))
-            )
+    private func advice(_ rec: AccountSwitchRecommendation, ready: Bool, now: Date) -> String? {
+        let english = AppLocalization.isEnglish()
+        let time = rec.recommendedAt.map { accountTime($0, now: now) }
+        if rec.kind == .waitForRecovery, let time {
+            return english ? "Expected back at \(time)" : "预计 \(time) 恢复"
         }
-        .buttonStyle(.plain)
-        .disabled(multiAccount.isAddingAccount || multiAccount.isSwitching || multiAccount.apiAction != nil)
-        .accessibilityIdentifier("multi-account.add-placeholder.\(provider.rawValue)")
-    }
-
-    private func recommendationBanner(_ rec: AccountSwitchRecommendation, provider: ManagedAccountProvider) -> some View {
-        let actionable = rec.kind == .preventExhaustion || rec.kind == .preventWaste || rec.kind == .returnToPrimary
-        let tint: Color = (rec.kind == .preventExhaustion || rec.kind == .preventWaste) ? BrandPalette.warning : BrandPalette.accent
-
-        return HStack(spacing: 10) {
-            Image(systemName: actionable ? "arrow.left.arrow.right.circle.fill" : "clock.arrow.2.circlepath")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(tint)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rec.headline)
-                    .font(.subheadline.weight(.semibold))
-                Text(rec.reason)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 8)
-
-            if actionable, let targetID = rec.targetAccountID {
-                Button(multiAccount.isSwitching ? "切换中…" : "立即切换") {
-                    multiAccount.requestSwitch(provider: provider, to: targetID)
-                }
-                .workspaceAction(prominent: true)
-                .controlSize(.small)
-                .tint(tint)
-                .disabled(multiAccount.isSwitching || multiAccount.isAddingAccount)
-            }
+        guard ready else { return nil }
+        switch rec.kind {
+        case .preventWaste:
+            return english ? "Use this weekly allowance first" : "周额度快重置了，可优先使用"
+        case .preventExhaustion:
+            return english ? "Current account running low" : "当前账号余量不足，建议切换"
+        case .returnToPrimary:
+            return english ? "Preferred account available" : "优先账号已可用"
+        case .stayCurrent:
+            return time.map { english ? "Suggested switch at \($0)" : "建议 \($0) 切换" }
+        case .waitForRecovery, .passiveReference:
+            return nil
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(tint.opacity(0.085), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func feedbackStrip(_ feedback: MultiAccountStore.FeedbackBanner) -> some View {
@@ -459,12 +358,15 @@ struct MultiAccountWorkspaceView: View {
         .background(BrandPalette.warning.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    private func accountTime(_ date: Date, now: Date) -> String {
+        if Calendar.current.isDate(date, inSameDayAs: now) { return date.formatted(.dateTime.hour().minute()) }
+        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
+
     private func syncFooterText(for account: ResolvedManagedAccount, now: Date) -> String {
         if let synced = account.profile.lastSyncedAt {
-            let age = now.timeIntervalSince(synced)
-            if age < 90 {
-                return account.provider == .codex ? "刚刚实时更新" : (account.isActive ? "刚刚实时更新" : "刚刚更新")
-            }
+            if now.timeIntervalSince(synced) < 90 { return "刚刚更新" }
+            if AppLocalization.isEnglish() { return "Updated " + accountTime(synced, now: now) }
             let clock = MultiAccountAdvisorEngine.shortClock(synced, now: now)
             if account.provider == .antigravity && !account.isActive {
                 return "上次记录 \(clock) · 切过去自动刷新"
@@ -474,81 +376,21 @@ struct MultiAccountWorkspaceView: View {
         return account.isActive ? "等待首次同步" : "暂未读取到额度"
     }
 
-    private func beginEditing(_ profile: ManagedAccountProfile) {
-        draftAlias = profile.alias
-        draftTone = profile.tone
-        draftPrimary = profile.isPrimary
-        draftUsedElsewhere = profile.usedElsewhere
-        editingProfile = profile
-    }
+}
 
-    private func editAccountSheet(_ profile: ManagedAccountProfile) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("编辑「\(profile.alias)」")
-                .font(.headline)
+struct AccountLoginButton: View {
+    @Environment(MultiAccountStore.self) private var accounts
+    let provider: ManagedAccountProvider
+    let prominent: Bool
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("账号名称（仅自己看，比如：主力号 / 备用号）")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextField("主力号", text: $draftAlias)
-                    .textFieldStyle(.roundedBorder)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("颜色标记")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    ForEach(AccountAccentTone.allCases) { tone in
-                        Button {
-                            draftTone = tone
-                        } label: {
-                            ZStack {
-                                Circle()
-                                    .fill(tone.swiftUIColor)
-                                    .frame(width: 22, height: 22)
-                                if draftTone == tone {
-                                    Circle()
-                                        .strokeBorder(Color.primary, lineWidth: 2)
-                                        .frame(width: 28, height: 28)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .help(tone.label)
-                    }
-                }
-            }
-
-            Toggle("设为主力号（「主力号优先」策略会优先用这个号）", isOn: $draftPrimary)
-                .font(.subheadline)
-
-            Toggle("这个号也在手机或网页上使用（剩余额度仅供参考）", isOn: $draftUsedElsewhere)
-                .font(.subheadline)
-
-            Divider()
-
-            HStack {
-                Spacer()
-                Button("取消") { editingProfile = nil }
-                    .keyboardShortcut(.cancelAction)
-                Button("保存") {
-                    multiAccount.updateAccount(
-                        id: profile.id,
-                        alias: draftAlias,
-                        tone: draftTone,
-                        isPrimary: draftPrimary,
-                        usedElsewhere: draftUsedElsewhere
-                    )
-                    editingProfile = nil
-                }
-                .workspaceAction(prominent: true)
-                .keyboardShortcut(.defaultAction)
-            }
+    var body: some View {
+        Button { accounts.loginAndAddAccount(provider: provider) } label: {
+            Label(accounts.isAddingAccount ? "等待浏览器登录…" :
+                  (provider == .codex ? "登录 OpenAI" : "登录 Google"), systemImage: "person.badge.plus")
         }
-        .padding(20)
-        .frame(width: 380)
+        .buttonStyle(ContinuumGlassButtonStyle(prominent: prominent, size: .regular))
+        .disabled(accounts.isAddingAccount || accounts.isSwitching || accounts.apiAction != nil)
+        .accessibilityIdentifier("multi-account.login-add.\(provider.rawValue)")
     }
 }
 

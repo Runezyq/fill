@@ -1,57 +1,30 @@
+#if os(macOS)
 import Foundation
 import FillCore
-#if os(macOS)
 import WidgetKit
-#endif
 
-/// Privacy-safe bridge writing a tiny JSON digest into a shared sandbox preference domain
-/// so macOS Desktop Widget reads live Codex 5h/7d quota & heatmap synchronously in < 1 ms.
+/// Serialize writes so a later account change always wins. A missing window clears its old value.
 enum WidgetSnapshotBridge {
-    static let suiteName = "app.fill.quota.widget-shared"
-    static let payloadKey = "widget-snapshot-v1"
+    private static let storage = DispatchQueue(label: "fill.widget.snapshot", qos: .utility)
+    private static let suiteName = "app.fill.quota.widget-shared"
+    private static let payloadKey = "widget-snapshot-v1"
 
-    private static var snapshotURL: URL {
-        FillStorage.current.directory
-            .appendingPathComponent("widget-snapshot.json")
-    }
-
-    static func write(
-        codex: SharedUsageSummary.Codex? = nil,
-        codexWeekly: SharedUsageSummary.Codex? = nil,
-        clearCodex: Bool = false,
-        budget: SharedUsageSummary.BudgetSummary? = nil,
-        heatmap: SharedUsageSummary.HeatmapSnapshot? = nil
-    ) {
-        #if os(macOS)
-        let existing: SharedUsageSummary? = {
-            guard let defaults = UserDefaults(suiteName: suiteName),
-                  let data = defaults.data(forKey: payloadKey) else { return nil }
-            return try? JSONDecoder().decode(SharedUsageSummary.self, from: data)
-        }()
-        let payload = SharedUsageSummary(
-            codex: clearCodex ? nil : (codex ?? existing?.codex),
-            codexWeekly: clearCodex ? nil : (codexWeekly ?? existing?.codexWeekly),
-            budget: budget ?? existing?.budget,
-            heatmap: heatmap ?? existing?.heatmap
-        )
-        guard let data = try? JSONEncoder().encode(payload) else { return }
-
-        if let defaults = UserDefaults(suiteName: suiteName) {
-            defaults.set(data, forKey: payloadKey)
-            defaults.synchronize()
-        }
-
-        let url = snapshotURL
-        Task.detached(priority: .utility) {
+    static func write(_ summary: SharedUsageSummary) {
+        let url = FillStorage.current.directory.appendingPathComponent("widget-snapshot.json")
+        storage.async {
+            guard let data = try? JSONEncoder().encode(summary) else { return }
+            let defaults = UserDefaults(suiteName: suiteName)
+            let previous = defaults?.data(forKey: payloadKey).flatMap { try? JSONDecoder().decode(SharedUsageSummary.self, from: $0) }
+            if previous == summary && FileManager.default.fileExists(atPath: url.path) { return }
+            defaults?.set(data, forKey: payloadKey)
             do {
-                let dir = url.deletingLastPathComponent()
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url, options: .atomic)
             } catch {
-                // Best-effort secondary cache write
+                // Shared preferences are the primary source. The file is a fallback.
             }
             WidgetCenter.shared.reloadAllTimelines()
         }
-        #endif
     }
 }
+#endif

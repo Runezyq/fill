@@ -40,14 +40,10 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
     private var claudeCodeConnected = false
     private var accountUsage = SharedUsageSummary()
     private var startup: Task<Void, Never>?
-    private var animation: Timer?
     private var quotaExpiry: Timer?
-    private var menuIsOpen = false
     private var lastSummary: CodexStatusSummary?
-    private var systemActivityIsActive = false
     private var liveCapsuleIsActive = false
     private var lastShowsTaskIndicator: Bool?
-    private var accessibilityObserver: NSObjectProtocol?
     private var terminationObserver: NSObjectProtocol?
 
     init(navigation: CodexNotificationNavigation) {
@@ -93,13 +89,6 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         refresh()
     }
 
-    /// Called only after the system reports an active activity, not when a request is submitted.
-    func setSystemActivityActive(_ active: Bool) {
-        guard systemActivityIsActive != active else { return }
-        systemActivityIsActive = active
-        refresh()
-    }
-
     func setLiveCapsuleActive(_ active: Bool) {
         guard liveCapsuleIsActive != active else { return }
         liveCapsuleIsActive = active
@@ -119,9 +108,6 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         item.menu = menu
         item.button?.setAccessibilityIdentifier("codex.statusitem")
         self.item = item
-        accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in Task { @MainActor in self?.refresh(force: true) } }
         logoObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -139,55 +125,32 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
     private func refresh(force: Bool = false) {
         guard let button = item?.button else { return }
         let summary = makeSummary(now: Date())
-        let showsTaskIndicator = monitorsActivity && !systemActivityIsActive
         let logo = logoProvider?()
-        // The fallback ring is useful when monitoring is off or there is no Codex source.
+        // The fallback vessel is useful when monitoring is off or there is no Codex source.
         let usesLogo = logo != nil && monitorsActivity && (connected || apiSpend != nil)
-        let animate = !usesLogo && showsTaskIndicator && summary.phase == .running &&
-            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !menuIsOpen
-        if animate && animation == nil {
-            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.refresh(force: true) }
-            }
-            timer.tolerance = 0.03
-            RunLoop.main.add(timer, forMode: .common)
-            animation = timer
-        } else if !animate {
-            animation?.invalidate()
-            animation = nil
-        }
         let summaryChanged = lastSummary != summary
         let action = (monitorsActivity && preferences.fields.contains(.task) ? codexAction : nil) ?? ""
-        let title = action + (notices.isEmpty ? "" : " · 用量提醒")
-        let metadataChanged = summaryChanged || lastShowsTaskIndicator != showsTaskIndicator || button.title != title
+        let title = [action, notices.isEmpty ? "" : "用量提醒"].filter { !$0.isEmpty }.joined(separator: " · ")
+        let metadataChanged = summaryChanged || lastShowsTaskIndicator != monitorsActivity || button.title != title
         guard force || metadataChanged || logo !== lastLogo || usesLogo != lastUsesLogo else { return }
         lastLogo = logo
         lastUsesLogo = usesLogo
         if metadataChanged {
             lastSummary = summary
-            lastShowsTaskIndicator = showsTaskIndicator
+            lastShowsTaskIndicator = monitorsActivity
             if summaryChanged { scheduleQuotaExpiry(summary) }
             button.title = title
             button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
             item?.length = title.isEmpty ? 22 : NSStatusItem.variableLength
 
-            let label = Self.statusItemLabel(summary: summary, showsTaskIndicator: showsTaskIndicator)
+            let label = Self.statusItemLabel(summary: summary, showsTaskIndicator: monitorsActivity)
             button.toolTip = label
             button.setAccessibilityLabel(label)
         }
-        if usesLogo {
-            button.image = logo
-        } else if summary.activeTaskState == nil && !summary.hasFiveHourWindow && summary.weekly == nil {
-            button.image = FillDrawing.template(nil)
-        } else {
-            button.image = Self.image(summary: summary, animate: animate,
-                highContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast,
-                showsTaskIndicator: showsTaskIndicator)
-        }
+        button.image = usesLogo ? logo : Self.image(summary: summary, usingAPI: apiSpend != nil)
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        menuIsOpen = true
         refresh(force: true)
         onRequestRefresh?(false)
     }
@@ -269,7 +232,7 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         if fields.contains(.actions) {
             menu.addItem(.separator())
             if onRequestRefresh != nil { addAction("刷新额度", selector: #selector(refreshQuota), to: menu) }
-            addAction("打开 Codex 看板", selector: #selector(openDashboard), to: menu)
+            addAction("打开活动", selector: #selector(openDashboard), to: menu)
             addAction("查看额度趋势", selector: #selector(openTrends), to: menu)
             addAction("额度提醒…", selector: #selector(openAlerts), to: menu)
             addDisplayMenu(to: menu)
@@ -278,7 +241,7 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    func menuDidClose(_ menu: NSMenu) { menuIsOpen = false; refresh(force: true) }
+    func menuDidClose(_ menu: NSMenu) { refresh() }
 
     private func makeSummary(now: Date) -> CodexStatusSummary {
         .make(snapshot: snapshot, connected: connected, accountUsage: accountUsage,
@@ -335,15 +298,18 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         row.isEnabled = false
 
         let width = Self.panelWidth - 2 * Self.inset
-        let height = 39 + (reading.isCurrent ? 9 : 0) + CGFloat(details.count * 16)
+        let height = 39 + CGFloat(details.count * 16)
         let view = NSView(frame: NSRect(x: 0, y: 0, width: Self.panelWidth, height: height))
         view.setAccessibilityRole(.staticText)
         view.setAccessibilityLabel(description)
         view.setAccessibilityElement(true)
 
+        let cup = NSImageView(image: FillDrawing.template(reading.isCurrent ? observation.remaining : nil))
+        cup.frame = NSRect(x: Self.inset, y: height - 27, width: 17, height: 17)
+        view.addSubview(cup)
         let titleLabel = NSTextField(labelWithString: label)
         titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        titleLabel.frame = NSRect(x: Self.inset, y: height - 28, width: width / 2, height: 18)
+        titleLabel.frame = NSRect(x: Self.inset + 23, y: height - 28, width: width / 2 - 15, height: 18)
         view.addSubview(titleLabel)
 
         let valueLabel = NSTextField(labelWithString: value)
@@ -354,12 +320,6 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         view.addSubview(valueLabel)
 
         var detailY = height - 32
-        if reading.isCurrent {
-            let progress = QuotaProgress(frame: NSRect(x: Self.inset, y: detailY - 4, width: width, height: 3),
-                                         remaining: observation.remaining)
-            view.addSubview(progress)
-            detailY -= 9
-        }
         for text in details {
             detailY -= 16
             let detail = NSTextField(labelWithString: text)
@@ -373,26 +333,6 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(row)
     }
 
-    private final class QuotaProgress: NSView {
-        let remaining: Double
-
-        init(frame: NSRect, remaining: Double) {
-            self.remaining = remaining
-            super.init(frame: frame)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override func draw(_ dirtyRect: NSRect) {
-            NSColor.separatorColor.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 1.5, yRadius: 1.5).fill()
-            let fill = NSRect(x: 0, y: 0, width: bounds.width * remaining / 100, height: bounds.height)
-            if fill.width > 0 {
-                (remaining <= 20 ? NSColor.systemOrange : .controlAccentColor).setFill()
-                NSBezierPath(roundedRect: fill, xRadius: 1.5, yRadius: 1.5).fill()
-            }
-        }
-    }
     private func addAction(_ title: String, selector: Selector, to menu: NSMenu) {
         let row = NSMenuItem(title: title, action: selector, keyEquivalent: "")
         row.target = self
@@ -421,7 +361,7 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         preferences.mode = mode
     }
     @objc private func openWorkspace() { onEnsureMainWindow?() }
-    @objc private func openDashboard() { onEnsureMainWindow?(); navigation.openQuota() }
+    @objc private func openDashboard() { onEnsureMainWindow?(); navigation.openActivity() }
     @objc private func openAlerts() { onEnsureMainWindow?(); navigation.openAlerts() }
     @objc private func openTrends() { onEnsureMainWindow?(); navigation.openTrends() }
     @objc private func openSettings() { onEnsureMainWindow?(); navigation.openSettings() }
@@ -451,88 +391,15 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         return (["Fill"] + parts).joined(separator: "，")
     }
 
-    static func image(summary: CodexStatusSummary, animate: Bool, highContrast: Bool, showsTaskIndicator: Bool = true) -> NSImage {
-        let context = CGContext(data: nil, width: 44, height: 44, bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.scaleBy(x: 2, y: 2)
-        context.translateBy(x: 11, y: 11)
-        if summary.hasFiveHourWindow {
-            drawRing(context, radius: 7.2, window: summary.fiveHour, highContrast: highContrast)
-            drawRing(context, radius: 4.8, window: summary.weekly, highContrast: highContrast)
-        } else {
-            drawRing(context, radius: 7.2, window: summary.weekly, highContrast: highContrast)
-        }
-        if showsTaskIndicator { drawTask(context, phase: summary.phase, animate: animate) }
-        let image = NSImage(cgImage: context.makeImage()!, size: NSSize(width: 22, height: 22))
-        image.isTemplate = true
-        return image
-    }
-
-    private static func drawRing(_ context: CGContext, radius: CGFloat, window: CodexStatusSummary.QuotaReading?, highContrast: Bool) {
-        context.saveGState()
-        context.setLineCap(.round)
-        context.setLineWidth(1.2)
-        context.setStrokeColor(CGColor(gray: 0, alpha: highContrast ? 0.65 : 0.3))
-        if window?.isCurrent != true { context.setLineDash(phase: 0, lengths: [1.2, 1.8]) }
-        context.strokeEllipse(in: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
-        context.setLineDash(phase: 0, lengths: [])
-        context.setStrokeColor(CGColor(gray: 0, alpha: 1))
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
-        if let window, window.isCurrent, window.observation.remaining > 0 {
-            let remaining = window.observation.remaining
-            context.addArc(center: .zero, radius: radius, startAngle: .pi / 2,
-                           endAngle: .pi / 2 - 2 * .pi * remaining / 100, clockwise: true)
-            context.strokePath()
-        }
-        context.restoreGState()
-    }
-
-    private static func drawTask(_ context: CGContext, phase: CodexTaskPhase, animate: Bool) {
-        context.saveGState()
-        context.setLineCap(.round)
-        context.setStrokeColor(CGColor(gray: 0, alpha: 1))
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
-        context.setLineWidth(1.25)
-        switch phase {
-        case .running:
-            if animate {
-                let angle = -ProcessInfo.processInfo.systemUptime * 4.5
-                context.addArc(center: .zero, radius: 2.4, startAngle: angle, endAngle: angle + .pi * 1.25, clockwise: false)
-                context.strokePath()
-            } else {
-                context.fillEllipse(in: CGRect(x: -1.5, y: -1.5, width: 3, height: 3))
-            }
-        case .waitingForApproval:
-            context.move(to: CGPoint(x: 0, y: 2.7)); context.addLine(to: CGPoint(x: 0, y: -0.5)); context.strokePath()
-            context.fillEllipse(in: CGRect(x: -0.7, y: -3, width: 1.4, height: 1.4))
-        case .waitingForInput:
-            context.addPath(CGPath(roundedRect: CGRect(x: -2.8, y: -1.7, width: 5.6, height: 4.2), cornerWidth: 0.9, cornerHeight: 0.9, transform: nil))
-            context.move(to: CGPoint(x: -1.3, y: -1.7)); context.addLine(to: CGPoint(x: -2, y: -3)); context.strokePath()
-        case .completed:
-            context.move(to: CGPoint(x: -2.6, y: 0)); context.addLine(to: CGPoint(x: -0.7, y: -2))
-            context.addLine(to: CGPoint(x: 2.8, y: 2)); context.strokePath()
-        case .stopped:
-            context.fill(CGRect(x: -1.8, y: -1.8, width: 3.6, height: 3.6))
-        case .quiet:
-            context.strokeEllipse(in: CGRect(x: -1.3, y: -1.3, width: 2.6, height: 2.6))
-        case .unknown:
-            context.addArc(center: CGPoint(x: 0, y: 1.3), radius: 1.6, startAngle: .pi, endAngle: -.pi / 2, clockwise: true)
-            context.addLine(to: CGPoint(x: 0, y: -0.8)); context.strokePath()
-            context.fillEllipse(in: CGRect(x: -0.6, y: -3, width: 1.2, height: 1.2))
-        }
-        context.restoreGState()
+    static func image(summary: CodexStatusSummary, usingAPI: Bool) -> NSImage {
+        FillDrawing.template(usingAPI ? nil : summary.remainingPercent)
     }
 
     private func stop() {
         startup?.cancel()
         startup = nil
-        animation?.invalidate(); animation = nil
         quotaExpiry?.invalidate(); quotaExpiry = nil
         if let item { NSStatusBar.system.removeStatusItem(item); self.item = nil }
-        if let accessibilityObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver)
-            self.accessibilityObserver = nil
-        }
         if let logoObserver {
             NotificationCenter.default.removeObserver(logoObserver)
             self.logoObserver = nil
@@ -543,8 +410,7 @@ final class CodexStatusBarController: NSObject, NSMenuDelegate {
         }
     }
     deinit {
-        startup?.cancel(); animation?.invalidate(); quotaExpiry?.invalidate()
-        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+        startup?.cancel(); quotaExpiry?.invalidate()
         if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver) }
         if let logoObserver { NotificationCenter.default.removeObserver(logoObserver) }
     }

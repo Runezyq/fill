@@ -278,6 +278,16 @@ public enum ShareCardTheme: String, Codable, CaseIterable, Identifiable, Sendabl
     public func palette(for variant: GitHubCardTheme, accent: GitHubCardAccentTheme = .ocean) -> ShareCardPalette {
         switch self {
         case .automatic:
+            // The original default is serialized as "ocean". A saved custom
+            // accent still renders as selected. New/default cards use ink.
+            if accent == .ocean {
+                if variant == .light {
+                    return .init("#FFFFFF", "#F8F8F8", "#F3F3F3", "#E0E0E0", "#161616", "#585858",
+                                 "#484848", "#888888", ["#EDEDED", "#C8C8C8", "#939393", "#575757", "#161616"])
+                }
+                return .init("#0E1015", "#1B1B1B", "#242424", "#3D3D3D", "#FAFAFA", "#C2C2C2",
+                             "#BDBDBD", "#858585", ["#262626", "#4D4D4D", "#808080", "#B9B9B9", "#FAFAFA"])
+            }
             if variant == .light {
                 return .init("#FFFFFF", "#F7FAFC", "#F1F5F9", "#DCE4ED", "#141D2E", "#47576A",
                              accent.accentHexLight, "#15675F", accent.heatmapPalette(for: .light))

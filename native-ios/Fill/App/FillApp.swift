@@ -84,17 +84,7 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
     private weak var connectedAntigravity: AntigravityMonitorStore?
     private weak var connectedClaudeCode: ClaudeCodeMonitorStore?
     private var liveCapsule: LiveIslandStatusItemController?
-    private let quickSwitcher = QuickSwitcherPanelController()
     private let backgroundMaintenance = BackgroundMaintenanceCoordinator()
-    #if FILL_MAC_LIVE_ACTIVITY
-    // The type itself is unavailable before 27.3; stored properties cannot be availability-gated.
-    private var liveActivityStorage: AnyObject?
-    @available(macOS 27.3, *)
-    private var liveActivity: CodexLiveActivityController? {
-        liveActivityStorage as? CodexLiveActivityController
-    }
-    private var finishingForTermination = false
-    #endif
 
     static var pendingBootstrap: ((FillApplicationDelegate) -> Void)?
 
@@ -229,57 +219,28 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
                 onQuitApp: {
                     NSApp.terminate(nil)
                 },
-                onSwitchAccount: { [weak multiAccount] provider, targetID in
-                    if ModuleLibrary.shared.accounts { multiAccount?.requestSwitch(provider: provider, to: targetID) }
+                onOpenAccounts: { [weak multiAccount] provider in
+                    guard ModuleLibrary.shared.accounts else { return }
+                    multiAccount?.selectedProvider = provider
+                    navigation.openAccounts()
                 },
-                publishStatus: { [weak islandPreferences] active, text in
-                    guard let islandPreferences,
-                          islandPreferences.mode == .menuBarCapsule || islandPreferences.mode == .menuBarOnTask else { return }
-                    if islandPreferences.isNativeActive != active { islandPreferences.isNativeActive = active }
-                    if !islandPreferences.areSystemActivitiesEnabled { islandPreferences.areSystemActivitiesEnabled = true }
+                publishStatus: { [weak islandPreferences] text in
+                    guard let islandPreferences, islandPreferences.isEnabled else { return }
                     if islandPreferences.statusText != text { islandPreferences.statusText = text }
                 }
             )
-            capsule.setMode(ModuleLibrary.shared.activity ? islandPreferences.mode : .disabled, autoHideWhenIdle: islandPreferences.autoHideWhenIdle)
+            capsule.setMode(ModuleLibrary.shared.activity ? islandPreferences.mode : .disabled,
+                            autoHideWhenIdle: islandPreferences.autoHideWhenIdle,
+                            display: CapsuleDisplay(activityOnly: islandPreferences.activityOnly))
             capsule.codexSpeed = { [weak monitor] session, date in
                 monitor?.speed(for: session, at: date)?.label
             }
             liveCapsule = capsule
         }
 
-        #if FILL_MAC_LIVE_ACTIVITY
-        if #available(macOS 27.3, *), liveActivity == nil {
-            let controller = CodexLiveActivityController(
-                publishActive: { [weak statusBar] active in
-                    statusBar?.setSystemActivityActive(active)
-                },
-                publishStatus: { [weak islandPreferences] active, enabled, text in
-                    guard let islandPreferences, islandPreferences.mode == .systemLiveActivity else { return }
-                    islandPreferences.isNativeActive = active
-                    islandPreferences.areSystemActivitiesEnabled = enabled
-                    islandPreferences.statusText = text
-                }
-            )
-            controller.setMode(ModuleLibrary.shared.activity ? islandPreferences.mode : .disabled)
-            liveActivityStorage = controller
-        }
-        #endif
-
         islandPreferences.onPreview = { [weak self, weak islandPreferences] in
-            guard ModuleLibrary.shared.activity, let self, let mode = islandPreferences?.mode else { return }
-            switch mode {
-            case .menuBarCapsule, .menuBarOnTask:
-                self.liveCapsule?.triggerPreview()
-            case .systemLiveActivity:
-                #if FILL_MAC_LIVE_ACTIVITY
-                if #available(macOS 27.3, *) {
-                    self.liveActivity?.triggerPreview()
-                }
-                #endif
-            case .disabled:
-                islandPreferences?.isNativeActive = false
-                islandPreferences?.statusText = "请先选择一个灵动胶囊或实时活动模式"
-            }
+            guard ModuleLibrary.shared.activity, islandPreferences?.isEnabled == true else { return }
+            self?.liveCapsule?.triggerPreview()
         }
 
         let syncAll: @MainActor () -> Void = { [weak self, weak statusBar, weak store, weak monitor, weak antigravity, weak claudeCode, weak geminiCLI, weak cursorMonitor, weak agentBridge, weak thirdPartyPricing, weak telemetryHub, weak wasteGuard, weak remoteSentinel, weak automationHooks, weak agentVisibility, weak folderSync, weak islandPreferences, weak multiAccount] in
@@ -410,28 +371,19 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
             }()
 
             let currentMode: DynamicIslandPreferences.Mode = ModuleLibrary.shared.activity ? (islandPreferences?.mode ?? .menuBarCapsule) : .disabled
-            statusBar?.setLiveCapsuleActive(currentMode == .menuBarCapsule || currentMode == .menuBarOnTask)
-            self?.liveCapsule?.setMode(currentMode, autoHideWhenIdle: islandPreferences?.autoHideWhenIdle ?? true)
+            statusBar?.setLiveCapsuleActive(currentMode == .menuBarCapsule)
+            let display = CapsuleDisplay(activityOnly: islandPreferences?.activityOnly == true)
+            self?.liveCapsule?.setMode(currentMode, autoHideWhenIdle: islandPreferences?.autoHideWhenIdle ?? true, display: display)
             let multiAccountGroups: [LiveIslandStatusItemController.MultiAccountGroup] = {
                 guard ModuleLibrary.shared.accounts, let multiAccount else { return [] }
                 return ManagedAccountProvider.allCases.compactMap { provider in
-                    let resolved = multiAccount.resolvedAccounts(for: provider, now: now)
-                    guard resolved.count >= 2 else { return nil }
-                    let canSwitch = multiAccount.preferences.helperEnabled && multiAccount.isHelperConnected && (
-                        provider == .codex
-                            ? multiAccount.preferences.allowCodexQuickSwitch
-                            : multiAccount.preferences.allowAntigravityGuidedSwitch
-                    )
-                    return .init(
-                        provider: provider,
-                        accounts: resolved,
-                        recommendation: multiAccount.recommendation(for: provider, now: now),
-                        canQuickSwitch: canSwitch,
-                        isSwitching: multiAccount.isSwitching
-                    )
+                    if provider == .codex && (multiAccount.showAPIUsage || multiAccount.activeCodexAPI != nil) { return nil }
+                    let count = multiAccount.profiles.lazy.filter { $0.provider == provider }.count
+                    return count >= 2 ? .init(provider: provider, count: count) : nil
                 }
             }()
-            let urgentSwitchHint = ModuleLibrary.shared.accounts ? multiAccount?.urgentMenuBarHint(now: now) : nil
+            let urgentSwitchHint = currentMode == .menuBarCapsule && !display.activityOnly && ModuleLibrary.shared.accounts
+                ? multiAccount?.urgentMenuBarHint(now: now) : nil
 
             self?.liveCapsule?.update(
                 level: level,
@@ -460,26 +412,6 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
                 }
             )
 
-            #if FILL_MAC_LIVE_ACTIVITY
-            if #available(macOS 27.3, *) {
-                self?.liveActivity?.setMode(currentMode)
-                self?.liveActivity?.update(progress: progress, connectedSources: connectedLabel)
-            } else if currentMode == .systemLiveActivity {
-                islandPreferences?.isNativeActive = false
-                islandPreferences?.statusText = "当前 macOS 版本不支持系统原生实时活动（需要 macOS 27.3+）"
-            }
-            #else
-            if currentMode == .systemLiveActivity {
-                islandPreferences?.isNativeActive = false
-                islandPreferences?.statusText = "当前构建未启用 macOS 27.3 系统实时活动"
-            }
-            #endif
-
-            if currentMode == .disabled {
-                islandPreferences?.isNativeActive = false
-                islandPreferences?.areSystemActivitiesEnabled = true
-                islandPreferences?.statusText = "已关闭菜单栏灵动胶囊与系统实时活动"
-            }
         }
 
         antigravity.onStatusChange = { quotaMonitorChanged(); syncAll() }
@@ -546,87 +478,13 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
             backgroundMaintenance.start()
         }
 
-        quickSwitcher.configure(
-            entriesProvider: { [weak monitor, weak antigravity, weak claudeCode, weak geminiCLI, weak cursorMonitor, weak agentVisibility] in
-                let now = Date()
-                var items: [QuickSwitcherEntry] = []
-                func isActive(_ phase: CodexTaskPhase) -> Bool {
-                    [.running, .waitingForApproval, .waitingForInput].contains(phase)
-                }
-                if agentVisibility?.isEnabled(.antigravity) ?? true {
-                    for s in antigravity?.snapshot?.sessions.prefix(6) ?? [] {
-                        let p = s.phase(at: now)
-                        items.append(.init(id: "agy-\(s.id)", source: .antigravity, title: s.title, phaseLabel: DashboardTaskLabels.phase(p), isActive: isActive(p), lastActivityAt: s.lastActivityAt))
-                    }
-                }
-                if agentVisibility?.isEnabled(.codex) ?? true {
-                    for s in monitor?.snapshot?.sessions.prefix(6) ?? [] {
-                        let p = s.phase(at: now)
-                        items.append(.init(id: "codex-\(s.id)", source: .codex, title: s.title, phaseLabel: DashboardTaskLabels.phase(p), isActive: isActive(p), lastActivityAt: s.lastActivityAt))
-                    }
-                }
-                if agentVisibility?.isEnabled(.claudeCode) ?? true {
-                    for s in claudeCode?.snapshot?.sessions.prefix(6) ?? [] {
-                        let p = s.phase(at: now)
-                        items.append(.init(id: "claude-\(s.id)", source: .claudeCode, title: s.title, phaseLabel: DashboardTaskLabels.phase(p), isActive: isActive(p), lastActivityAt: s.lastActivityAt))
-                    }
-                }
-                if agentVisibility?.isEnabled(.geminiCLI) ?? true {
-                    for s in geminiCLI?.snapshot?.sessions.prefix(4) ?? [] {
-                        let p = s.phase(at: now)
-                        items.append(.init(id: "gemini-\(s.id)", source: .geminiCLI, title: s.title, phaseLabel: DashboardTaskLabels.phase(p), isActive: isActive(p), lastActivityAt: s.lastActivityAt))
-                    }
-                }
-                if agentVisibility?.isEnabled(.cursor) ?? true {
-                    for s in cursorMonitor?.snapshot?.sessions.prefix(4) ?? [] {
-                        let p = s.phase(at: now)
-                        items.append(.init(id: "cursor-\(s.id)", source: .cursor, title: s.title, phaseLabel: DashboardTaskLabels.phase(p), isActive: isActive(p), lastActivityAt: s.lastActivityAt))
-                    }
-                }
-                items.sort { lhs, rhs in
-                    if lhs.isActive != rhs.isActive { return lhs.isActive }
-                    return (lhs.lastActivityAt ?? .distantPast) > (rhs.lastActivityAt ?? .distantPast)
-                }
-                return items
-            },
-            isActivityEnabled: { ModuleLibrary.shared.activity },
-            onOpenMainDashboard: {
-                NSApp.activate(ignoringOtherApps: true)
-                navigation.openQuota()
-            }
-        )
         syncAll()
     }
 
-    func toggleQuickSwitcher() {
-        quickSwitcher.toggle()
-    }
-
-    #if FILL_MAC_LIVE_ACTIVITY
-    func applicationDidBecomeActive(_ notification: Notification) {
-        if #available(macOS 27.3, *) { liveActivity?.didBecomeActive() }
-    }
-
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        backgroundMaintenance.stop()
-        quickSwitcher.teardown()
-        liveCapsule?.finish()
-        guard #available(macOS 27.3, *), let liveActivity else { return .terminateNow }
-        guard !finishingForTermination else { return .terminateLater }
-        finishingForTermination = true
-        Task {
-            await liveActivity.finish()
-            sender.reply(toApplicationShouldTerminate: true)
-        }
-        return .terminateLater
-    }
-    #else
     func applicationWillTerminate(_ notification: Notification) {
         backgroundMaintenance.stop()
-        quickSwitcher.teardown()
         liveCapsule?.finish()
     }
-    #endif
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         Bundle.main.bundleIdentifier == "app.fill.quota.localrun"
@@ -638,7 +496,6 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
 struct FillApp: App {
     @State private var store: AppStore
     @State private var notifications: NotificationService
-    @State private var backupCenter: BackupCenterStore
     @State private var cloud = CloudSyncService()
     @State private var folderSync = FolderSyncService()
     @State private var exchangeRates = ExchangeRateStore()
@@ -739,8 +596,6 @@ struct FillApp: App {
         let file = directory.appendingPathComponent(testing ? "ui-tests.json" : "data.json")
         if testing && arguments.contains("--reset-ui-data") { try? FileManager.default.removeItem(at: file) }
         _store = State(initialValue: AppStore(fileURL: file))
-        let archives = directory.appendingPathComponent(testing ? "ui-tests.Backups-v1" : "Backups-v1", isDirectory: true)
-        _backupCenter = State(initialValue: BackupCenterStore(repository: BackupArchiveRepository(directory: archives)))
         #if os(macOS)
         let gemini = _geminiCLIMonitor.wrappedValue
         let cursor = _cursorMonitor.wrappedValue
@@ -985,7 +840,6 @@ struct FillApp: App {
                 cloud: cloud,
                 folderSync: folderSync,
                 exchangeRates: exchangeRates,
-                backupCenter: backupCenter,
                 updateService: updateService,
                 codexMonitor: codexMonitor,
                 antigravityMonitor: antigravityMonitor,
@@ -1012,8 +866,7 @@ struct FillApp: App {
                 heatmapCache: heatmapCache,
                 dataAudit: dataAudit,
                 multiAccount: multiAccount
-            ),
-            onOpenQuickSwitcher: { applicationDelegate.toggleQuickSwitcher() }
+            )
         )
         #else
         RootView()
@@ -1027,7 +880,6 @@ struct FillApp: App {
                 .environment(cloud)
                 .environment(folderSync)
                 .environment(exchangeRates)
-                .environment(backupCenter)
                 .environment(agentVisibility)
                 .environment(updateService)
                 .environment(directAPIBalances)
@@ -1216,13 +1068,7 @@ struct FillApp: App {
 
         let teamDigest = ArchivedTeamSummary.read(defaults: defaults, settings: store.settings, now: now)
         folderSync.publishInsights(budget: budgetSummary, heatmap: heatmapSnapshot, team: teamDigest)
-        WidgetSnapshotBridge.write(
-            codex: codexFive,
-            codexWeekly: codexWeek,
-            clearCodex: codexMonitor.billing.route != nil,
-            budget: budgetSummary,
-            heatmap: heatmapSnapshot
-        )
+        WidgetSnapshotBridge.write(WidgetReadings.snapshot(codex: codexFive, weekly: codexWeek, budget: budgetSummary))
     }
 
     private static func animateWindowAppearanceCrossfade() {

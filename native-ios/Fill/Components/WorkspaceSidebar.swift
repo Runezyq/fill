@@ -7,10 +7,8 @@ struct WorkspaceSidebar: View {
     let page: Int
     let showLedger: Bool
     let navigate: (Int) -> Void
-    var search: () -> Void = {}
     @State private var hovered: Int?
     @State private var overTitle = false
-    @State private var overSearch = false
     @FocusState private var focus: Int?
     @Namespace private var activeLens
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,25 +46,6 @@ struct WorkspaceSidebar: View {
                 .accessibilityHint("返回概览")
                 .accessibilityIdentifier("sidebar.home")
                 Spacer(minLength: 1)
-                if ModuleLibrary.shared.activity {
-                    Button(action: search) {
-                        Image(systemName: "magnifyingglass").font(.body.weight(.medium))
-                            .scaleEffect(overSearch && !reduceMotion ? 1.16 : 1)
-                            .rotationEffect(.degrees(overSearch && !reduceMotion ? -9 : 0))
-                            .frame(width: 30, height: 30)
-                            .foregroundStyle(.primary)
-                            .background {
-                                Color.clear.continuumGlass(in: Circle(), interactive: !reduceMotion)
-                                    .allowsHitTesting(false)
-                            }
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(WorkspacePressStyle())
-                    .onHover { overSearch = $0 }
-                    .animation(FillMotion.interactive(reduceMotion: reduceMotion), value: overSearch)
-                    .help("快速切换 Agent ⇧⌘K")
-                    .accessibilityLabel("快速切换 Agent").accessibilityIdentifier("sidebar.search")
-                }
             }
             .frame(height: 34).padding(.horizontal, 6).padding(.top, 12).padding(.bottom, 19)
             VStack(spacing: 4) {
@@ -114,7 +93,7 @@ struct WorkspaceSidebar: View {
             row(3, "设置", "gearshape", "⌘,")
         }
         .padding(.horizontal, 10).padding(.bottom, 14)
-        .onDisappear { hovered = nil; overTitle = false; overSearch = false }
+        .onDisappear { hovered = nil; overTitle = false }
         .animation(reduceMotion ? nil : FillMotion.selectionSpring, value: page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

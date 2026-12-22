@@ -3,16 +3,6 @@ import XCTest
 @testable import FillCore
 
 final class Workspace29EnginesTests: XCTestCase {
-    func testWorkspaceModePresetsIncludeCoreMonitoring() {
-        for preset in WorkspaceModePreset.allCases {
-            XCTAssertTrue(preset.enabledModes.contains(.coreMonitoring))
-        }
-        XCTAssertEqual(WorkspaceModePreset.minimal.enabledModes, [.coreMonitoring])
-        XCTAssertEqual(WorkspaceModePreset.fullDeveloper.enabledModes.count, WorkspaceMode.allCases.filter { !$0.isTeamMode }.count)
-        XCTAssertEqual(WorkspaceModePreset.teamStudio.enabledModes.count, WorkspaceMode.allCases.count)
-        XCTAssertTrue(WorkspaceModePreset.billingFocus.enabledModes.contains(.apiBudget))
-    }
-
     func testAPIBudgetEngineCalculatesBurnRateProjectionAndCaution() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -66,30 +56,5 @@ final class Workspace29EnginesTests: XCTestCase {
         XCTAssertEqual(snapshot.status, .exceeded)
         XCTAssertEqual(snapshot.daysUntilLimit, 0)
         XCTAssertLessThan(snapshot.remainingBudgetCNY, 0)
-    }
-
-    func testAICollabFocusEngineDetectsOverdueApprovalAndEfficiency() {
-        let now = Date()
-        let sessions = [
-            WorkDigestSessionInput(source: .codex, title: "Fix tests", startedAt: now.addingTimeInterval(-3600), lastActivityAt: now.addingTimeInterval(-600), modules: ["Swift"], activityCount: 12),
-            WorkDigestSessionInput(source: .antigravity, title: "Design UI", startedAt: now.addingTimeInterval(-2400), lastActivityAt: now.addingTimeInterval(-300), modules: ["LiquidGlass"], activityCount: 10)
-        ]
-
-        let snapshot = AICollabFocusEngine.analyze(
-            sessions: sessions,
-            activeRunningCount: 2,
-            waitingApprovalStartDates: [now.addingTimeInterval(-240)],
-            approvalOverdueThresholdSeconds: 180,
-            now: now
-        )
-
-        XCTAssertEqual(snapshot.activeParallelAgents, 2)
-        XCTAssertEqual(snapshot.waitingApprovalCount, 1)
-        XCTAssertTrue(snapshot.approvalOverdue)
-        XCTAssertEqual(snapshot.todaySessions, 2)
-        XCTAssertEqual(snapshot.totalAIMinutesToday, 85)
-        XCTAssertGreaterThan(snapshot.parallelSavedMinutes, 20)
-        XCTAssertGreaterThan(snapshot.efficiencyMultiplier, 1.3)
-        XCTAssertEqual(snapshot.agentMetrics.count, 2)
     }
 }

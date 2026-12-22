@@ -94,26 +94,6 @@ struct AdaptiveColumns<Leading: View, Trailing: View>: View {
     }
 }
 
-struct PageIntro: View {
-    let eyebrow: String
-    let title: String
-    var detail: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(LocalizedStringKey(eyebrow)).font(.subheadline).foregroundStyle(.secondary)
-            Text(LocalizedStringKey(title)).font(.title.bold())
-                .fixedSize(horizontal: false, vertical: true)
-            if let detail {
-                Text(LocalizedStringKey(detail)).font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
-    }
-}
-
 struct SectionHeading: View {
     let title: String
     var subtitle: String?

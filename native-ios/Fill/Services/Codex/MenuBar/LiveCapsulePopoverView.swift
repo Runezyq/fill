@@ -12,7 +12,7 @@ struct LiveCapsulePopoverView: View {
     let onOpenDashboard: () -> Void
     let onRefresh: () -> Void
     let onOpenSettings: () -> Void
-    var onSwitchAccount: (ManagedAccountProvider, String?) -> Void = { _, _ in }
+    var onOpenAccounts: (ManagedAccountProvider) -> Void = { _ in }
     var onQuitApp: () -> Void = {}
 
     @AppStorage(AppLocalization.storageKey) private var appLanguage = "system"
@@ -354,73 +354,22 @@ struct LiveCapsulePopoverView: View {
     }
 
     private var multiAccountSection: some View {
-        let now = Date()
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 5) {
             ForEach(model.multiAccountGroups) { group in
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        ToolMark(id: group.provider.rawValue, size: 18)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(BrandPalette.accent)
-                        Text("\(group.provider.displayName) 多账号")
-                            .font(.caption.weight(.semibold))
+                Button { onOpenAccounts(group.provider) } label: {
+                    HStack(spacing: 8) {
+                        ToolMark(id: group.provider.rawValue, size: 18).accessibilityHidden(true)
+                        Text(verbatim: group.provider.displayName).fontWeight(.medium)
                         Spacer()
-                        if let rec = group.recommendation, rec.urgentWithinOneHour, let at = rec.recommendedAt {
-                            Text("⇄ \(MultiAccountAdvisorEngine.shortClock(at, now: now))")
-                                .font(.caption2.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(BrandPalette.warning)
-                        }
+                        Text("\(group.count) 个账号").monospacedDigit()
+                        Image(systemName: "chevron.right").font(.caption2)
                     }
-
-                    ForEach(group.accounts) { account in
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(account.tone.swiftUIColor)
-                                .frame(width: 6, height: 6)
-                            Text(account.alias)
-                                .font(.caption.weight(account.isActive ? .semibold : .regular))
-                                .lineLimit(1)
-                            if account.isActive {
-                                Text("当前")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(account.tone.swiftUIColor)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(account.tone.swiftUIColor.opacity(0.13), in: Capsule())
-                            }
-                            Spacer(minLength: 4)
-                            Text(account.fiveHour.map { "5h \(Int($0.remainingPercent.rounded()))%" } ?? "5h —")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                            if let reset = account.nextResetAt {
-                                Text(MultiAccountAdvisorEngine.shortClock(reset, now: now))
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                            }
-                            if !account.isActive && group.canQuickSwitch {
-                                Button("切换") {
-                                    onSwitchAccount(group.provider, account.id)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
-                                .disabled(group.isSwitching)
-                            }
-                        }
-                    }
-
-                    if let rec = group.recommendation {
-                        Text(rec.headline)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                    .font(.callout)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(
-                    Color.primary.opacity(scheme == .dark ? 0.08 : 0.045),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
+                .buttonStyle(.plain)
+                .accessibilityHint("打开账号管理")
             }
         }
     }

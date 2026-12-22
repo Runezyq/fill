@@ -84,111 +84,67 @@ enum FillMotion {
     }
 }
 
-// MARK: - Full macOS 26/27 Liquid Glass Surface System (System-Regulated)
+// MARK: - Mac workspace
 
-struct ContinuumGlassCluster<Content: View>: View {
-    var spacing: CGFloat = 8
-    @ViewBuilder var content: () -> Content
+#if os(macOS)
+enum WorkspaceMetrics {
+    static let controlHeight: CGFloat = 44
+    static let selectorWidth: CGFloat = 270
+    static let inset: CGFloat = 20
+    static let radius: CGFloat = 20
+    static let rowGap: CGFloat = 18
 
-    var body: some View {
-        if #available(macOS 26.0, iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                HStack(spacing: spacing) { content() }
-            }
-        } else {
-            HStack(spacing: spacing) { content() }
-        }
+    // Use one content edge at all window sizes, including in nested ledger pages.
+    static func width(_ available: CGFloat) -> CGFloat {
+        let margin = min(28, max(18, (available - 200) * 0.05))
+        return max(1, min(1044, available - 2 * margin))
     }
 }
 
-// MARK: - Unified Page Spine (One Continuous Track Across Every Screen)
-
 struct ContinuumPageShell<Trailing: View, Content: View>: View {
-    let eyebrow: String
     let title: String
     var subtitle: String? = nil
-    var maximumWidth: CGFloat = 1120
     @ViewBuilder var trailing: () -> Trailing
     @ViewBuilder var content: (CGFloat) -> Content
 
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    init(
-        eyebrow: String = "",
-        title: String,
-        subtitle: String? = nil,
-        maximumWidth: CGFloat = 1120,
-        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
-        @ViewBuilder content: @escaping (CGFloat) -> Content
-    ) {
-        self.eyebrow = eyebrow
-        self.title = title
-        self.subtitle = subtitle
-        self.maximumWidth = maximumWidth
-        self.trailing = trailing
-        self.content = content
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            #if os(macOS)
-            let margin: CGFloat = 28
-            #else
-            let margin: CGFloat = NativeLayoutMetrics.pageInset
-            #endif
-            let width = max(0, min(maximumWidth, geometry.size.width - margin * 2))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    header
-                    content(width)
+        WorkspacePane {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    heading
+                    Spacer(minLength: 0)
+                    actions.fixedSize(horizontal: true, vertical: false)
                 }
-                .frame(maxWidth: maximumWidth, alignment: .leading)
-                .padding(.horizontal, margin)
-                .padding(.top, 16)
-                .padding(.bottom, 36)
-                .frame(maxWidth: .infinity, alignment: .top)
+                VStack(alignment: .leading, spacing: 8) {
+                    heading
+                    actions
+                }
             }
-            .nativeScrollDismissesKeyboard()
-        }
-        .background {
-            #if os(macOS)
-            BrandPalette.paper
-            #else
-            ContinuumCanvasBackdrop()
-            #endif
-        }
-    }
-
-    private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 16) {
-                headerCopy
-                Spacer(minLength: 16)
-                HStack(spacing: 8) { trailing() }.fixedSize(horizontal: true, vertical: false)
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                headerCopy
-                HStack(spacing: 8) { trailing() }.fixedSize(horizontal: true, vertical: false)
+        } content: { width in
+            VStack(alignment: .leading, spacing: WorkspaceMetrics.rowGap) {
+                if let subtitle {
+                    Text(AppLocalization.localize(subtitle))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                content(width)
             }
         }
     }
 
-    private var headerCopy: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(LocalizedStringKey(title))
-                .font(.system(.title, design: .default, weight: .semibold))
-                .foregroundStyle(BrandPalette.ink)
-            if let subtitle {
-                Text(AppLocalization.localize(subtitle))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private var heading: some View {
+        Text(LocalizedStringKey(title))
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(BrandPalette.ink)
+            .fixedSize()
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) { trailing() }
     }
 }
+#endif
 
 // MARK: - Metrics and status
 
@@ -356,19 +312,6 @@ struct ContinuumCard<Content: View>: View {
     }
 }
 
-/// No-op lightweight scroll band (avoids per-pixel scrollTransition relayout on large Liquid Glass cards).
-struct ContinuumScrollBand: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-    }
-}
-
-extension View {
-    func continuumScrollBand() -> some View {
-        modifier(ContinuumScrollBand())
-    }
-}
-
 // MARK: - Native glass controls
 
 /// Keep the native picker on iPhone and as the compact menu fallback on Mac.
@@ -495,7 +438,7 @@ struct ContinuumGlassButtonStyle: PrimitiveButtonStyle {
             if prominent {
                 button.buttonStyle(.glassProminent).tint(BrandPalette.control)
             } else {
-                button.buttonStyle(.glass).tint(nil as Color?)
+                button.foregroundStyle(.primary).buttonStyle(.glass).tint(nil as Color?)
             }
         } else if prominent {
             button.buttonStyle(.borderedProminent).tint(BrandPalette.control)
@@ -551,17 +494,16 @@ struct WorkspaceDestination<Value: Hashable, Content: View>: View {
 /// A stable, non-scrolling control row so that content height, scroll bars
 /// and changing trailing actions cannot re-center the main selector.
 struct WorkspacePane<Header: View, Content: View>: View {
-    var maxWidth: CGFloat = 1100
     @ViewBuilder var header: () -> Header
     @ViewBuilder var content: (CGFloat) -> Content
 
     var body: some View {
         GeometryReader { proxy in
-            let margin: CGFloat = proxy.size.width < 650 ? 18 : 28
-            let width = max(1, min(proxy.size.width, maxWidth) - 2 * margin)
+            let width = WorkspaceMetrics.width(proxy.size.width)
             VStack(spacing: 0) {
                 header()
-                    .frame(width: width, height: 44, alignment: .leading)
+                    .frame(width: width, alignment: .leading)
+                    .frame(minHeight: WorkspaceMetrics.controlHeight, alignment: .leading)
                     .padding(.top, 8).padding(.bottom, 12)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .zIndex(1)
@@ -575,6 +517,7 @@ struct WorkspacePane<Header: View, Content: View>: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
+        .background(BrandPalette.paper)
     }
 }
 #endif
@@ -607,87 +550,6 @@ struct ContinuumRingGauge: View {
             }
         }
         .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Asymmetric dual-window ring inspired by the official Codex desktop gauge:
-/// shorter top arc (~104 deg, centered at 12 o'clock) for the 5h window,
-/// longer bottom arc (~196 deg, centered at 6 o'clock) for the 7d window — deliberately not 5:5.
-/// Both arcs fill left-to-right so remaining progress reads consistently across Codex and Antigravity.
-struct SplitQuotaArcRing: View {
-    let topProgress: Double?
-    let bottomProgress: Double?
-    let topTint: Color
-    let bottomTint: Color
-    var track: Color = Color.primary.opacity(0.11)
-    var size: CGFloat = 46
-    var lineWidth: CGFloat = 4.5
-    let centerBrand: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
-
-    // 104 deg top (5h) + 30 deg gap + 196 deg bottom (7d) + 30 deg gap = 360 deg.
-    private static let topSpan: Double = 104.0 / 360.0
-    private static let bottomSpan: Double = 196.0 / 360.0
-    private static let topStartDegrees: Double = -142.0
-    private static let bottomMirrorStartDegrees: Double = -8.0
-
-    private func clamped(_ value: Double?) -> Double? {
-        guard let value, value.isFinite else { return nil }
-        return min(max(value, 0), 1)
-    }
-
-    var body: some View {
-        let top = clamped(topProgress)
-        let bottom = clamped(bottomProgress)
-        let topDisplay = (appeared || reduceMotion) ? top : (top != nil ? 0 : nil)
-        let bottomDisplay = (appeared || reduceMotion) ? bottom : (bottom != nil ? 0 : nil)
-
-        return ZStack {
-            // Top 5h track (left-to-right across 12 o'clock)
-            Circle()
-                .trim(from: 0, to: Self.topSpan)
-                .stroke(track, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(Self.topStartDegrees))
-
-            if let topDisplay, topDisplay > 0 {
-                Circle()
-                    .trim(from: 0, to: Self.topSpan * max(topDisplay, 0.02))
-                    .stroke(topTint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(Self.topStartDegrees))
-                    .animation(FillMotion.meter(reduceMotion: reduceMotion), value: topDisplay)
-            }
-
-            // Bottom 7d track (left-to-right across 6 o'clock via horizontal mirror)
-            Circle()
-                .trim(from: 0, to: Self.bottomSpan)
-                .stroke(track, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(Self.bottomMirrorStartDegrees))
-                .scaleEffect(x: -1, y: 1)
-
-            if let bottomDisplay, bottomDisplay > 0 {
-                Circle()
-                    .trim(from: 0, to: Self.bottomSpan * max(bottomDisplay, 0.02))
-                    .stroke(bottomTint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(Self.bottomMirrorStartDegrees))
-                    .scaleEffect(x: -1, y: 1)
-                    .animation(FillMotion.meter(reduceMotion: reduceMotion), value: bottomDisplay)
-            }
-
-            ToolMark(id: centerBrand, size: size * 0.48)
-        }
-        .frame(width: size, height: size)
-        .onAppear {
-            guard !appeared else { return }
-            if reduceMotion {
-                appeared = true
-            } else {
-                withAnimation(FillMotion.meterSpring.delay(0.06)) {
-                    appeared = true
-                }
-            }
-        }
         .accessibilityHidden(true)
     }
 }

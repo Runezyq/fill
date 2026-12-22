@@ -302,6 +302,59 @@ export function extractCodexIdentity(authData) {
   return `${accountId}:${ownerId}`;
 }
 
+// UI only. Display claims must never authorize a switch or enter the heartbeat,
+// quota history, exported ledger, error messages or shareable cards.
+function mailbox(value) {
+  if (typeof value !== 'string' || value.length > 254) return null;
+  const text = value.trim();
+  return /^[\p{L}\p{N}_.+\-']{1,64}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u.test(text) ? text : null;
+}
+
+function planTitle(raw, google = false) {
+  if (typeof raw !== 'string' || raw.length > 48) return null;
+  const value = raw.toLowerCase().replace(/[_\s-]+/g, ' ').trim();
+  if (google) {
+    const tier = value.match(/^(?:google (?:one )?ai )?(pro|ultra|plus|free)$/)?.[1];
+    return tier ? (tier === 'free' ? 'Free' : 'Google AI ' + tier[0].toUpperCase() + tier.slice(1)) : null;
+  }
+  const name = value.replace(/^chatgpt /, '');
+  const pro = name.match(/^pro ?(100|200|500)$/);
+  return pro ? 'Pro ' + pro[1] : new Map([
+    ['business', 'Workspace Business'], ['workspace business', 'Workspace Business'],
+    ['team', 'Workspace Team'], ['plus', 'Plus'], ['pro', 'Pro'], ['free', 'Free'],
+    ['edu', 'Edu'], ['enterprise', 'Enterprise'], ['go', 'Go']
+  ]).get(name) ?? null;
+}
+
+function tokenDisplayClaims(token) {
+  if (typeof token !== 'string' || token.length > 65536) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3 || !/^[\w-]+$/.test(parts[1])) return null;
+  try { return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')); }
+  catch { return null; }
+}
+
+function reportedPlan(values) {
+  const known = values.map(v => planTitle(v)).filter(Boolean);
+  if (known[0] !== 'Pro') return known[0] ?? null;
+  const tiers = new Set(known.filter(v => v.startsWith('Pro ')));
+  return tiers.size === 1 ? [...tiers][0] : 'Pro';
+}
+
+export function subscriptionDisplay(auth) {
+  if (!extractCodexIdentity(auth)) return null;
+  const tokens = auth.tokens;
+  const info = [tokens.id_token, tokens.access_token].map(tokenDisplayClaims).filter(Boolean);
+  const claims = info.map(entry => entry['https://api.openai.com/auth']).filter(Boolean);
+  if (claims.some(c => c.chatgpt_account_id && tokens.account_id && c.chatgpt_account_id !== tokens.account_id)) return null;
+  const emails = info.flatMap(c => [mailbox(c?.email), mailbox(c?.['https://api.openai.com/profile']?.email)]).filter(Boolean);
+  if (new Set(emails.map(x => x.toLowerCase())).size > 1) return null;
+  const email = emails[0] ?? mailbox(tokens.email) ?? mailbox(auth.email);
+  const plan = reportedPlan([...claims.map(c => c.chatgpt_plan_type), ...info.map(c => c.chatgpt_plan_type),
+    tokens.plan_type, auth.plan_type]);
+  return email || plan ? { email, plan } : null;
+}
+
 export function parseRefreshEpoch(authData) {
   if (!authData || typeof authData !== 'object') return 0;
   const parsed = Date.parse(authData.last_refresh || '');
@@ -644,7 +697,9 @@ export function parseCodexRateLimitResponse(response, observedAtMs = Date.now())
   const fiveHour = extract(300);
   const weekly = extract(10080);
   if (!fiveHour && !weekly) return null;
+  const plan = planTitle(bucket.planType);
   return {
+    ...(plan ? { plan } : {}),
     fiveHour,
     weekly,
     updatedAt: new Date(observedAtMs).toISOString()
@@ -1051,6 +1106,35 @@ export function createAccountHelper(stateDir, options = {}) {
       }])
   );
 
+  // The app consumes the one-time file immediately. A timeout and the next
+  // helper start clean up replies left behind when either process exits.
+  const labelPrefix = 'account-display-';
+  for (const file of readdirSync(stateDir)) {
+    if (file.startsWith(labelPrefix) && file.endsWith('.json') && uuidPattern.test(file.slice(labelPrefix.length, -5))) {
+      try { unlinkSync(join(stateDir, file)); } catch {}
+    }
+  }
+  const googleLabels = new Map();
+  const lastPlan = new Map();
+  function writeDisplayReply(id) {
+    const accounts = {};
+    const active = latestProbe.codexActiveFingerprint;
+    const ids = new Set(latestProbe.codexVaultFingerprints);
+    if (active) ids.add(active);
+    for (const fp of ids) {
+      if (!fingerprintPattern.test(fp)) continue;
+      const record = readCodexAuthFile(active === fp ? codexPaths[1] : join(codexDir, fp + '.json'));
+      if (record?.fingerprint !== fp) continue;
+      const display = subscriptionDisplay(record.parsed);
+      const plan = reportedPlan([lastPlan.get(fp), display?.plan]);
+      if (display || plan) accounts[fp] = { provider: 'codex', email: display?.email ?? null, plan };
+    }
+    for (const [fp, display] of googleLabels) accounts[fp] = display;
+    const file = join(stateDir, labelPrefix + id + '.json');
+    atomicJSON(file, { request: id, accounts });
+    setTimeout(() => { try { unlinkSync(file); } catch {} }, 30_000).unref();
+  }
+
   let latestProbe = {
     codexActiveFingerprint: null,
     codexSubscriptionConfirmed: false,
@@ -1186,9 +1270,12 @@ export function createAccountHelper(stateDir, options = {}) {
         saveCodexSnapshotMonotonic(codexDir, fp, maybeUpdated.raw, maybeUpdated.parsed);
       }
       if (reading) {
+        const { plan, ...windows } = reading;
+        if (planTitle(plan)) lastPlan.set(fp, planTitle(plan));
+        else lastPlan.delete(fp);
         latestProbe.codexAccountQuotas = {
           ...latestProbe.codexAccountQuotas,
-          [fp]: reading
+          [fp]: windows
         };
       }
       return reading;
@@ -1275,6 +1362,9 @@ export function createAccountHelper(stateDir, options = {}) {
         const identity = extractAntigravityIdentity(statusRes.stdout || statusRes.stderr);
         if (identity) {
           agyFingerprint = saltedFingerprint(salt, 'antigravity', identity);
+          const email = mailbox(identity);
+          const label = (statusRes.stdout || statusRes.stderr).match(/Signed in as\s+[^\s(]+\s*\(([^)\n]+)\)/i)?.[1];
+          if (email) googleLabels.set(agyFingerprint, { provider: 'antigravity', email, plan: planTitle(label, true) });
         }
       }
     }
@@ -1791,6 +1881,9 @@ export function createAccountHelper(stateDir, options = {}) {
           result = { state: 'failed', message: '账号助手未能完成该操作。' };
         }
 
+        if (req.includeDisplay === true && result.state === 'succeeded' && allowsAccountWork(stateDir, req)) {
+          try { writeDisplayReply(id); } catch { /* Display is optional. Preserve the operation's real result. */ }
+        }
         receipts.set(id, {
           state: result.state,
           action: req.action,

@@ -74,14 +74,4 @@ final class DistributionAndUpdateTests: XCTestCase {
             .upToDate
         )
     }
-
-    func testProLicenseKeyRoundTripAcrossAllPaidTiers() {
-        for (tier, payload) in [(ProPlanTier.proMonthly, "A7K9"), (.proYearly, "B2M4"), (.proLifetime2x, "Z8P3")] {
-            let key = ProLicenseKeyValidator.generate(tier: tier, payload: payload)
-            XCTAssertNotNil(key)
-            if let key {
-                XCTAssertEqual(ProLicenseKeyValidator.validate(key), .success(tier))
-            }
-        }
-    }
 }

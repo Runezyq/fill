@@ -3,8 +3,19 @@ import AppKit
 import SwiftUI
 import FillCore
 
-/// Annual and monthly report editor.
-/// Mounted inside the existing Share / GitHub Card page via a top segmented switch (no new sidebar tab).
+/// Preview and export always refer to the same completed calculation.
+struct WarReportPreview {
+    let metrics: WarReportMetrics?
+    let options: WarReportOptions
+    let revision: Int
+    let sourceRevision: Int
+    let date: Date
+
+    func matches(_ revision: Int, source: Int) -> Bool {
+        self.revision == revision && sourceRevision == source && Calendar.current.isDateInToday(date)
+    }
+}
+
 struct WarReportStudioView: View {
     @Environment(AppStore.self) private var store
     @Environment(GitHubCardPublisherStore.self) private var publisher
@@ -23,8 +34,12 @@ struct WarReportStudioView: View {
     let visible: Bool
     let sourceRevision: Int
     @PageIsActive private var isPageActive: Bool
-    @State private var renderedRevision: Int?
-    @State private var renderedAt: Date?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var preview: WarReportPreview?
+    @Binding var revision: Int
+    let exportFeedback: String?
 
     private enum PeriodMode: String, Hashable {
         case year
@@ -48,18 +63,15 @@ struct WarReportStudioView: View {
     @State private var showScopeFootnote = true
     @State private var customTitle = ""
     @State private var signature = ""
-    @State private var hiddenTagIDs: Set<String> = []
-    @State private var accent: WarReportAccentPreset = .ocean
-    @State private var appearance: WarReportAppearance = .dark
+    // Keep the default print clear of facts already present in the chart and rows.
+    @State private var hiddenTagIDs = Set(WarReportFactTag.Kind.allCases.map(\.rawValue))
+    @State private var selectedAppearance: WarReportAppearance?
     @AppStorage("war-report.theme.v1") private var theme: ShareCardTheme = .automatic
 
     @State private var showingCustomCurrencySheet = false
-    @State private var revision = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var computedMetrics: WarReportMetrics?
-    @State private var computedOptions: WarReportOptions?
-    @State private var exportFeedback: String?
-    @State private var shareAnchorView: NSView?
+    private var appearance: WarReportAppearance {
+        selectedAppearance ?? (scheme == .dark ? .dark : .light)
+    }
 
     private var enabledBuiltInSources: [GitHubCardSource] {
         GitHubCardSource.allCases.filter { src in
@@ -97,6 +109,10 @@ struct WarReportStudioView: View {
         }
     }
 
+    private var reportLanguage: GitHubCardLanguage {
+        locale.language.languageCode?.identifier == "en" ? .en : .zhHans
+    }
+
     private var currentOptions: WarReportOptions {
         WarReportOptions(
             period: currentPeriod,
@@ -108,9 +124,9 @@ struct WarReportStudioView: View {
             customTitle: customTitle.isEmpty ? nil : customTitle,
             signature: signature.isEmpty ? nil : signature,
             hiddenTagIDs: hiddenTagIDs,
-            accent: accent,
             appearance: appearance,
-            theme: theme
+            theme: theme,
+            language: reportLanguage
         )
     }
 
@@ -131,7 +147,17 @@ struct WarReportStudioView: View {
                         .frame(width: min(405, width * 0.47), alignment: .leading)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: WorkspaceMetrics.rowGap) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            periodSelector.frame(width: 212)
+                            dateSelectors.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            periodSelector
+                            dateSelectors
+                        }
+                    }
                     previewColumn
                     controlsColumn
                 }
@@ -147,7 +173,7 @@ struct WarReportStudioView: View {
         .pageTask(id: visible ? revision : nil) {
             guard visible else { return }
             let requested = revision
-            if requested == renderedRevision, let renderedAt, Calendar.current.isDateInToday(renderedAt) { return }
+            if preview?.matches(requested, source: sourceRevision) == true, preview?.options == currentOptions { return }
             do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
             guard didSeedInitialState, requested == revision, !Task.isCancelled else { return }
             await updatePreview(for: requested)
@@ -178,40 +204,47 @@ struct WarReportStudioView: View {
 
     // MARK: - Report options
 
+    private var periodSelector: some View {
+        CohesiveSegmentedBar(items: [.init(PeriodMode.year, "年度战报"), .init(.month, "月度战报")],
+                             selection: $periodMode, expandsHorizontally: true, label: "统计周期")
+            .accessibilityIdentifier("share.report.period")
+    }
+
+    private var dateSelectors: some View {
+        HStack(spacing: 10) {
+            Picker("年份", selection: $selectedYear) {
+                ForEach((2025...max(2027, Calendar.current.component(.year, from: Date()))).reversed(), id: \.self) { yr in
+                    Text(verbatim: String(yr)).tag(yr)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Group {
+                Picker("月份", selection: $selectedMonth) {
+                    ForEach(1...12, id: \.self) { m in
+                        Text(verbatim: reportLanguage == .en ? String(m) : "\(m) 月").tag(m)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            .disabled(periodMode != .month)
+            .allowsHitTesting(periodMode == .month)
+            .opacity(periodMode == .month ? 1 : 0)
+            .accessibilityHidden(periodMode != .month)
+            .switchingPane(periodMode)
+        }
+    }
+
     private var controlsColumn: some View {
         VStack(alignment: .leading, spacing: 14) {
             // 1. Period & Privacy
             ContinuumCard(padding: 16, cornerRadius: 18) {
                 VStack(alignment: .leading, spacing: 14) {
-                    CohesiveSegmentedBar(items: [.init(PeriodMode.year, "年度战报"), .init(.month, "月度战报")],
-                                         selection: $periodMode, expandsHorizontally: true, label: "统计周期")
-                        .accessibilityIdentifier("share.report.period")
-
-                    HStack(spacing: 10) {
-                        Picker("年份", selection: $selectedYear) {
-                            ForEach((2025...max(2027, Calendar.current.component(.year, from: Date()))).reversed(), id: \.self) { yr in
-                                Text(verbatim: String(yr)).tag(yr)
-                            }
-                        }
-                        .pickerStyle(.menu)
-
-                        Group {
-                            Picker("月份", selection: $selectedMonth) {
-                                ForEach(1...12, id: \.self) { m in
-                                    Text("\(m) 月").tag(m)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                        }
-                        .disabled(periodMode != .month)
-                        .opacity(periodMode == .month ? 1 : 0)
-                        .accessibilityHidden(periodMode != .month)
-                        .switchingPane(periodMode)
-                        Spacer()
+                    if width >= 770 {
+                        periodSelector
+                        dateSelectors
+                        Divider()
                     }
-
-                    Divider()
-
                     Toggle("显示 API 等值估算", isOn: Binding(
                         get: { amountMode == .showAmount },
                         set: { amountMode = $0 ? .showAmount : .shareOnly }
@@ -252,7 +285,7 @@ struct WarReportStudioView: View {
                 }
             }
 
-            ContinuumCard(padding: 16, cornerRadius: 16) {
+            ContinuumCard(padding: 16, cornerRadius: 18) {
                 Text("卡片主题").font(.headline)
                 ShareCardThemePicker(selection: $theme)
 
@@ -260,33 +293,11 @@ struct WarReportStudioView: View {
                     HStack(spacing: 12) {
                         CohesiveSegmentedBar(
                             items: [
-                                .init(WarReportAppearance.dark, title: "深色", symbol: "moon"),
-                                .init(WarReportAppearance.light, title: "浅色", symbol: "sun.max")
+                                .init(WarReportAppearance.light, title: "浅色", symbol: "sun.max"),
+                                .init(WarReportAppearance.dark, title: "深色", symbol: "moon")
                             ],
-                            selection: $appearance
+                            selection: Binding(get: { appearance }, set: { selectedAppearance = $0 })
                         )
-
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 6) {
-                            ForEach(WarReportAccentPreset.allCases) { preset in
-                                let swatchHex = appearance == .dark ? preset.accentHexDark : preset.accentHexLight
-                                Button {
-                                    accent = preset
-                                } label: {
-                                    Circle()
-                                        .fill(swatchColor(hex: swatchHex))
-                                        .frame(width: 20, height: 20)
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(Color.primary.opacity(accent == preset ? 0.9 : 0.0), lineWidth: 2)
-                                                .padding(-2.5)
-                                        )
-                                }
-                                .buttonStyle(WorkspacePressStyle())
-                                .help(preset.displayName)
-                            }
-                        }
                     }
                 }
             }
@@ -339,7 +350,7 @@ struct WarReportStudioView: View {
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.tertiary)
                         }
-                        TextField(currentPeriod.defaultTitle, text: $customTitle)
+                        TextField(currentPeriod.title(in: reportLanguage), text: $customTitle)
                             .textFieldStyle(.roundedBorder)
                             .onChange(of: customTitle) { _, next in
                                 if next.count > WarReportOptions.maxTitleLength {
@@ -358,7 +369,7 @@ struct WarReportStudioView: View {
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.tertiary)
                         }
-                        TextField("例如：与工具并肩打磨作品的一年", text: $signature)
+                        TextField("例如：周末写的小工具", text: $signature)
                             .textFieldStyle(.roundedBorder)
                             .onChange(of: signature) { _, next in
                                 if next.count > WarReportOptions.maxSignatureLength {
@@ -367,37 +378,24 @@ struct WarReportStudioView: View {
                             }
                     }
 
-                    if let metrics = computedMetrics, !metrics.allFactTags.isEmpty {
+                    if let metrics = preview?.metrics, !metrics.allFactTags.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("客观事实标签（点按可隐藏或恢复）")
+                            Text("显示在底部的标签")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.secondary)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 6)], alignment: .leading, spacing: 6) {
                                 ForEach(metrics.allFactTags.prefix(4)) { tag in
-                                    let hidden = hiddenTagIDs.contains(tag.id)
-                                    Button {
-                                        if hidden {
-                                            hiddenTagIDs.remove(tag.id)
-                                        } else {
-                                            hiddenTagIDs.insert(tag.id)
+                                    Toggle(isOn: Binding(
+                                        get: { !hiddenTagIDs.contains(tag.id) },
+                                        set: { selected in
+                                            if selected { hiddenTagIDs.remove(tag.id) }
+                                            else { hiddenTagIDs.insert(tag.id) }
                                         }
-                                    } label: {
-                                        HStack(spacing: 4) {
-                                            Text(tag.text)
-                                                .strikethrough(hidden)
-                                            Image(systemName: hidden ? "plus.circle" : "xmark.circle.fill")
-                                                .font(.caption2)
-                                        }
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(hidden ? Color.secondary : BrandPalette.accent)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(
-                                            (hidden ? Color.secondary : BrandPalette.accent).opacity(0.10),
-                                            in: Capsule()
-                                        )
+                                    )) {
+                                        Text(verbatim: tag.text).lineLimit(1).help(tag.text)
                                     }
-                                    .buttonStyle(WorkspacePressStyle())
+                                    .toggleStyle(.checkbox)
+                                    .font(.callout)
                                 }
                             }
                         }
@@ -407,23 +405,24 @@ struct WarReportStudioView: View {
         }
     }
 
-    // MARK: - Live Preview & Export Column
+    // MARK: - Preview
 
     private var previewColumn: some View {
         ContinuumCard(padding: 18, cornerRadius: 20) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("战报预览")
-                            .font(.subheadline.weight(.semibold))
-                        Text("1080 × 1350 PNG")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                HStack(spacing: 12) {
+                    Text("战报预览").font(ReadingType.section)
+                    Spacer(minLength: 8)
+                    Text(verbatim: exportFeedback ?? "1080 × 1350 PNG")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
                 }
 
-                if let metrics = computedMetrics, let shownOptions = computedOptions {
+                if let preview, let metrics = preview.metrics {
+                    let shownOptions = preview.options
                     let previewWidth: CGFloat = min(408, max(260, width >= 770 ? width - min(405, width * 0.47) - 66 : width - 60))
                     let scale = previewWidth / WarReportCardView.logicalWidth
                     let previewHeight = WarReportCardView.logicalHeight * scale
@@ -433,8 +432,7 @@ struct WarReportStudioView: View {
                         ZStack(alignment: .topLeading) {
                             WarReportCardView(
                                 metrics: metrics,
-                                options: shownOptions,
-                                appIcon: NSApp.applicationIconImage
+                                options: shownOptions
                             )
                             .contentTransition(.opacity)
                             .id(shownOptions.period)
@@ -443,51 +441,15 @@ struct WarReportStudioView: View {
                         .scaleEffect(scale, anchor: .topLeading)
                         .frame(width: previewWidth, height: previewHeight, alignment: .topLeading)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: .black.opacity(theme.appearance(for: currentOptions.themeVariant) == .dark ? 0.28 : 0.12), radius: 18, y: 10)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(BrandPalette.ink.opacity(0.09), lineWidth: 0.75)
+                        }
+                        .shadow(color: .black.opacity(0.07), radius: 6, y: 3)
                         Spacer(minLength: 0)
                     }
 
-                    HStack(spacing: 10) {
-                        Button {
-                            if WarReportPNGExporter.copyToPasteboard(metrics: metrics, options: currentOptions) {
-                                showFeedback("已复制 1080×1350 高清 PNG 到剪贴板")
-                            }
-                        } label: {
-                            Label("复制高清 PNG", systemImage: "doc.on.doc")
-                        }
-                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                        .accessibilityIdentifier("war-report.copy-png")
-
-                        Button {
-                            if let url = WarReportPNGExporter.saveWithPanel(metrics: metrics, options: currentOptions) {
-                                showFeedback("已保存：\(url.lastPathComponent)")
-                            }
-                        } label: {
-                            Label("保存 PNG…", systemImage: "square.and.arrow.down")
-                        }
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                        .accessibilityIdentifier("war-report.save-png")
-
-                        Button {
-                            sharePNG(metrics: metrics)
-                        } label: {
-                            Label("分享", systemImage: "square.and.arrow.up")
-                        }
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                        .background(ShareAnchorRepresentable(view: $shareAnchorView))
-                        .accessibilityIdentifier("war-report.share-png")
-
-                        Spacer()
-                    }
-
-                    .disabled(shownOptions != currentOptions || renderedRevision != revision)
-
-                    if let exportFeedback {
-                        Text(exportFeedback)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(BrandPalette.signal)
-                    }
-                } else if computedOptions != currentOptions {
+                } else if preview?.matches(revision, source: sourceRevision) != true {
                     ProgressView("正在汇总用量")
                         .frame(maxWidth: .infinity, minHeight: 360)
                 } else {
@@ -569,57 +531,10 @@ struct WarReportStudioView: View {
             await worker.value
         } onCancel: { worker.cancel() }
         guard visible, isPageActive, !Task.isCancelled, requested == revision, currentOptions == options else { return }
-        renderedRevision = requested
-        renderedAt = now
         withAnimation(FillMotion.page(reduceMotion: reduceMotion)) {
-            computedMetrics = result
-            computedOptions = options
-        }
-    }
-
-    private func sharePNG(metrics: WarReportMetrics) {
-        guard let data = WarReportPNGExporter.renderPNGData(metrics: metrics, options: currentOptions),
-              let image = NSImage(data: data),
-              let view = shareAnchorView else { return }
-        let picker = NSSharingServicePicker(items: [image])
-        picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
-    }
-
-    private func showFeedback(_ message: String) {
-        exportFeedback = message
-        Task {
-            try? await Task.sleep(for: .seconds(3))
-            if exportFeedback == message {
-                exportFeedback = nil
-            }
-        }
-    }
-
-    private func swatchColor(hex: String) -> Color {
-        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int: UInt64 = 0
-        Scanner(string: cleaned).scanHexInt64(&int)
-        return Color(
-            red: Double((int >> 16) & 0xFF) / 255.0,
-            green: Double((int >> 8) & 0xFF) / 255.0,
-            blue: Double(int & 0xFF) / 255.0
-        )
-    }
-}
-
-private struct ShareAnchorRepresentable: NSViewRepresentable {
-    @Binding var view: NSView?
-
-    func makeNSView(context: Context) -> NSView {
-        let v = NSView(frame: .zero)
-        DispatchQueue.main.async { self.view = v }
-        return v
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        if self.view !== nsView {
-            DispatchQueue.main.async { self.view = nsView }
+            preview = .init(metrics: result, options: options, revision: requested, sourceRevision: sourceRevision, date: now)
         }
     }
 }
+
 #endif

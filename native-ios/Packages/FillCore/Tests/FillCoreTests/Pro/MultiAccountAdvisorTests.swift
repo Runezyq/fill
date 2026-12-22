@@ -4,6 +4,63 @@ import XCTest
 final class MultiAccountAdvisorTests: XCTestCase {
     private let baseNow = Date(timeIntervalSince1970: 1_800_000_000)
 
+    private func snapshot(_ value: Double, after seconds: TimeInterval) -> AccountWindowSnapshot {
+        .init(remainingPercent: value, resetsAt: baseNow.addingTimeInterval(seconds),
+              observedAt: baseNow.addingTimeInterval(-1800))
+    }
+
+    private func example(_ id: String, five: AccountWindowSnapshot?, week: AccountWindowSnapshot?) -> ManagedAccountProfile {
+        .init(id: id, provider: .codex, alias: id,
+              pools: [.init(id: "codex", fiveHour: five, weekly: week)])
+    }
+
+    private func suggestion(_ profiles: [ManagedAccountProfile], current: String?) -> AccountSwitchRecommendation? {
+        let accounts = MultiAccountAdvisorEngine.resolveAccounts(profiles: profiles, activeAccountID: current, now: baseNow)
+        return MultiAccountAdvisorEngine.recommend(provider: .codex, accounts: accounts,
+            recentSwitches: [], preferences: .init(strategy: .preventWaste), now: baseNow)
+    }
+
+    func testCurrentReadingExpiresAtItsBoundaryWithoutClearingTheWeek() {
+        let profile = example("active", five: snapshot(0, after: 0), week: snapshot(58.5, after: 3600))
+        let resolve: (TimeInterval) -> ResolvedManagedAccount = { offset in
+            MultiAccountAdvisorEngine.resolveAccounts(profiles: [profile], activeAccountID: "active",
+                                                       now: self.baseNow.addingTimeInterval(offset))[0]
+        }
+        XCTAssertEqual(resolve(-1).fiveHour?.remainingPercent, 0)
+        XCTAssertNil(resolve(0).fiveHour)
+        XCTAssertEqual(resolve(0).weekly?.remainingPercent, 58.5)
+        XCTAssertNil(resolve(3600).weekly)
+        XCTAssertNil(resolve(0).statusNote)
+    }
+
+    func testExpiredAntigravityWeekDoesNotContaminateAnotherPool() {
+        let profile = ManagedAccountProfile(id: "active", provider: .antigravity, alias: "Latest", pools: [
+            .init(id: "gemini", fiveHour: snapshot(22, after: 1800), weekly: snapshot(86, after: -60)),
+            .init(id: "3p", fiveHour: snapshot(55, after: 900), weekly: snapshot(72, after: 86400))
+        ])
+        let pools = MultiAccountAdvisorEngine.resolveAccounts(profiles: [profile], activeAccountID: "active", now: baseNow)[0].pools
+        XCTAssertEqual(pools[0].fiveHour?.remainingPercent, 22)
+        XCTAssertNil(pools[0].weekly)
+        XCTAssertEqual(pools[1].weekly?.remainingPercent, 72)
+    }
+
+    func testNoSwitchAdviceBasedOnMissingOrProjectedQuota() {
+        let active = example("active", five: snapshot(2, after: 600), week: snapshot(80, after: 90000))
+        let missing = example("unknown", five: nil, week: nil)
+        let projected = example("projection", five: snapshot(0, after: -30), week: snapshot(90, after: 1200))
+        let measured = example("measured", five: snapshot(36, after: 1200), week: snapshot(42, after: 86400))
+        XCTAssertNil(suggestion([active, missing], current: "active")?.targetAccountID)
+        XCTAssertNil(suggestion([active, projected], current: "active")?.targetAccountID)
+        XCTAssertNil(suggestion([projected, missing], current: nil)?.targetAccountID)
+        XCTAssertEqual(suggestion([active, projected, measured], current: "active")?.targetAccountID, "measured")
+    }
+
+    func testExpiredZeroNeverPromptsAnUnnecessarySwitch() {
+        let active = example("active", five: snapshot(0, after: -1), week: snapshot(61, after: 86400))
+        let other = example("other", five: snapshot(56, after: 3600), week: snapshot(48, after: 3 * 86400))
+        XCTAssertNil(suggestion([active, other], current: "active")?.targetAccountID)
+    }
+
     func testInactiveAccountInfersPostResetAvailability() {
         let passedReset = baseNow.addingTimeInterval(-600)
         let profile = ManagedAccountProfile(

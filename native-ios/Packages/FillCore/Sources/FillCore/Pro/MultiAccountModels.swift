@@ -41,7 +41,7 @@ public enum AccountSwitchStrategy: String, Codable, CaseIterable, Identifiable, 
     public var title: String {
         switch self {
         case .preventWaste: return "快过期先用"
-        case .primaryFirst: return "主力号优先"
+        case .primaryFirst: return "优先使用星标账号"
         case .passiveOnly: return "只看不催"
         }
     }
@@ -49,7 +49,7 @@ public enum AccountSwitchStrategy: String, Codable, CaseIterable, Identifiable, 
     public var subtitle: String {
         switch self {
         case .preventWaste: return "哪个账号的 7 天额度快到期且还有余量，就先提醒用它，避免额度白白过期"
-        case .primaryFirst: return "尽量把主力号用到快见底，再提醒切到备用号顶上"
+        case .primaryFirst: return "星标账号的可用额度不足时，提醒切换到其他账号"
         case .passiveOnly: return "只显示每个账号剩多少和几点重置，不主动催你换号"
         }
     }

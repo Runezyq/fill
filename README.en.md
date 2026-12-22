@@ -1,58 +1,71 @@
+[![Fill, AI quotas and costs in your Mac menu bar](site/assets/cover-en.png)](https://runezyq.github.io/fill/?lang=en)
+
+<p align="center">
+  <a href="https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg"><b>Download for Mac</b></a> ·
+  <a href="https://runezyq.github.io/fill/?lang=en#demo">Try the menu bar</a> ·
+  <a href="https://runezyq.github.io/fill/?lang=en#film">Watch 48 seconds</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="README.md">简体中文</a>
+</p>
+
 # Fill
 
-Track AI coding tasks, quotas and costs in your Mac menu bar.
+You give a test run ten minutes. When you switch back, you find it spent nine of them waiting for approval.
 
-[Download 1.0.1 Ripple](https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg)　[Watch the 48-second film](https://runezyq.github.io/fill/?lang=en#film)　[Try Fill](https://runezyq.github.io/fill/?lang=en#demo)　[Changelog](CHANGELOG.md)　[简体中文](README.md)
+Fill shows what your AI coding tools are doing in the Mac menu bar. See when a task needs you, then check how much quota you have left and when it resets before starting another run.
 
-[![Fill on Mac showing 30 days of sample usage by tool](site/assets/film/overview-en.webp)](https://runezyq.github.io/fill/?lang=en#preview)
+## Read the water level
 
-## Reading the water level
+**On a subscription**, lower water means less quota left. An empty bowl means you’ve run out. A dash means there isn’t a reliable reading. [Antigravity](docs/ANTIGRAVITY.md) shows separate five-hour and weekly windows for Gemini and Claude / GPT. If a refresh fails, you can still see the last reading, when it was taken and what went wrong. A family plan shows the shared pool.
 
-When a test suite is running in the background, a glance at the menu bar should tell you if it’s still running and how much quota you have left.
+**With an API key**, Fill tracks tokens and spending by endpoint. If a proxy rotates upstream accounts, your [Codex](docs/CODEX-API.md) usage stays together. Import an endpoint from CC Switch, enter what your provider billed you and set a spending alert.
 
-The Chinese name 盏 means a small cup. The water falls as you use your quota. An empty cup means you’ve reached the limit. A dash means Fill can’t show a reliable single reading. For API connections, Fill shows usage and costs.
+[![A 30-day sample with a usage trend and a breakdown by tool](site/assets/film/overview-en.webp)](https://runezyq.github.io/fill/?lang=en#preview)
 
-## In the menu bar
+## See what went into the estimate
 
-1. **Follow a task.** Connect one tool to start. See when Codex runs tests, Claude Code edits files or an agent needs your approval. Open Activity for details. Each tool reports different events.
-2. **Check the next reset.** [Antigravity](docs/ANTIGRAVITY.md) shows five-hour and weekly limits for Gemini and Claude / GPT separately. If a read fails, the last successful values stay visible with a timestamp and a reason. Shared quotas reflect the entire pool.
-3. **Check what you spent.** [Codex](docs/CODEX-API.md) keeps subscription limits separate from API costs. When a proxy rotates upstream accounts, Fill groups usage by endpoint. Import from CC Switch, enter a charge or set a spending alert.
-4. **Trace a number.** Compare tools by tokens or estimated API cost over 5 hours, 24 hours, 7 days, 30 days or 90 days. Open Sources in Overview to check local and synced totals, pricing coverage and quota windows. If a tool reports only the model, its speed multiplier stays unknown.
-5. **Preview a restore.** Check monthly fees by currency, renewal dates, account changes and local connections before you replace a ledger. [Migration and recovery](docs/MIGRATION.md#before-you-switch)
+Compare the last 5 hours, 24 hours, 7 days, 30 days or 90 days. Switch between tokens and estimated API cost. Click a bubble to see one tool’s trend.
 
-Of the **157,496,147 tokens** in the example above, 152,242,031 had a price. The remaining 5,254,116 still count toward usage. Fill estimates API costs for priced tokens only. Check your provider’s bill for actual charges.
+The sample above has **157,496,147 tokens**. Fill found rates for 152,242,031 of them. The other 5,254,116 still count toward usage. Open the reading details to check coverage. A model name alone won’t tell Fill the speed tier, so the tier stays unknown. Check your provider’s bill for actual charges.
 
-## On your GitHub profile
-
-In Share, pick the tools and date range, then preview the cards at phone width. One shows totals by tool. The other shows peak usage and active days. Save a PNG or copy Markdown for either card or both. These cards use a separate sample.
+## Share a snapshot on GitHub
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/sample-stats-en-dark.svg">
-    <img alt="Sample usage by tool" src="site/assets/sample-stats-en.svg" width="400">
+    <img alt="Sample total and usage by tool" src="site/assets/sample-stats-en.svg" width="400">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/sample-daily-en-dark.svg">
-    <img alt="Sample daily usage and active days" src="site/assets/sample-daily-en.svg" width="400">
+    <img alt="Sample daily usage, peak and active days" src="site/assets/sample-daily-en.svg" width="400">
   </picture>
 </p>
 
-Automatic publishing, costs and daily data files are off by default. Publishing updates all four light and dark SVGs, even when you embed just one. Fill checks the repository, branch and working tree. It stops if it finds unrelated edits or unpushed commits. [Publishing guide](GITHUB-CARDS.md)
+These cards were made in 1.0.2 with the same 30 days of sample data as the 1.0.1 overview above.
+
+Pick the tools and dates, preview at phone width or save a PNG. If you’re signed in to GitHub CLI, Fill looks for your public profile repository. Paste the image references into your README once. Review the repository, branch and all four files before turning on automatic updates.
+
+Automatic publishing, cost and daily data files are off by default. Publishing updates all four SVGs, light and dark versions of both cards, even if you embed only one. Unrelated changes or unpushed commits stop the update. [Publishing checks and visibility](GITHUB-CARDS.md)
 
 ## Install
 
-**1.0.1 Ripple · Build 31** requires Apple silicon and macOS 14 or later. Open the [disk image](https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg) and drag Fill to Applications, or use Homebrew.
+[1.0.2 Tide · Build 34](https://github.com/Runezyq/fill/releases/tag/v1.0.2) is free for Apple silicon Macs running macOS 14 or later. Drag Fill from the [disk image](https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg) into Applications, or use Homebrew.
 
 ```sh
 brew install --cask runezyq/tap/fill
 ```
 
-**Fill is free. This build is ad hoc signed and has not been notarized by Apple.** Verify the [SHA-256 checksum](https://github.com/Runezyq/fill/releases/download/v1.0.1/Fill-1.0.1-macOS-arm64.dmg.sha256). Before upgrading from 1.0.0, export your ledger and keep your old app. Check existing records after the update before importing anything. The iPhone app builds from source and requires iOS 17 or later.
+This build is ad hoc signed and **has not been notarized by Apple**. Check the [SHA-256 digest](https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg.sha256). Keep a copy of your previous app and ledger. If you need to restore a JSON backup, do it in the older version before upgrading. [Migration and rollback](docs/MIGRATION.md#before-you-switch)
 
-## Data and permissions
+<details>
+<summary>Menu bar, data and permissions</summary>
 
-Usage is calculated locally. Update checks, exchange rates, quota lookups, cloud sync and GitHub publishing contact their respective services. Account helpers can change the local login or API configuration at your request. Remove credentials, conversations, account details and local paths before filing an issue.
+In Settings → Menu Bar, enable the capsule and select “Show only agent activity”. Click it for details, including quotas and account information. Your system notifications stay as configured. The iPhone app builds from source and requires iOS 17 or later.
 
-Choose the modules you need in Settings. See [local agent integration](docs/AGENT-BRIDGE.md) and [custom overview cards](docs/MODULES.md).
+Fill counts usage locally. Update checks, quota requests, currency rates, cloud sync and GitHub operations contact their respective services. The account helper can change a local login or API configuration at your request. Remove email addresses, credentials, conversations and local paths from bug reports.
 
-[Website](https://runezyq.github.io/fill/?lang=en)　[Release notes](https://github.com/Runezyq/fill/releases/tag/v1.0.1)　[Build and test](docs/BUILD.en.md)　[Issues](https://github.com/Runezyq/fill/issues)　[Credits](CREDITS.md)
+[Connect tools](docs/AGENT-BRIDGE.md) · [Custom cards](docs/MODULES.md) · [Build and test](docs/BUILD.en.md)
+
+</details>
+
+[Website](https://runezyq.github.io/fill/?lang=en) · [Report an issue](https://github.com/Runezyq/fill/issues) · [Credits](CREDITS.md)

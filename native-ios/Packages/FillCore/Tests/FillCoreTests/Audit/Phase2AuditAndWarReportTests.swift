@@ -226,6 +226,74 @@ final class Phase2AuditAndWarReportTests: XCTestCase {
         XCTAssertEqual(monthly.longestStreak?.days, 2)
     }
 
+    func testReportIncludesSmallSharesInTopAgentCaption() throws {
+        let cal = shanghaiCalendar
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 15))!
+        let records = [GitHubCardDailyRecord(date: "2026-12-14", claudeCode: 1, codex: 999_999)]
+        let metrics = try XCTUnwrap(WarReportCalculator.compute(
+            records: records, options: .init(period: .year(2026)), calendar: cal, now: now))
+        let primary = try XCTUnwrap(metrics.allFactTags.first { $0.id == "primary-agent" })
+        XCTAssertTrue(primary.text.hasSuffix(">99%"), primary.text)
+    }
+
+    func testCompactReportNumbersFitThePrintedColumns() {
+        let compact = WarReportCalculator.formatCompactTokens
+        XCTAssertEqual(compact(.min), "0")
+        XCTAssertEqual(compact(999), "999")
+        XCTAssertEqual(compact(999_950), "1.0M")
+        XCTAssertEqual(compact(999_950_000), "1.00B")
+        XCTAssertEqual(compact(999_995_000_000), "1.00T")
+        XCTAssertEqual(compact(2_200_000_000_000), "2.20T")
+        XCTAssertEqual(compact(.max), "9.22e+18")
+        for power in 0...62 {
+            XCTAssertLessThanOrEqual(compact(1 << power).count, 8)
+        }
+    }
+
+    func testReportUsesTheSamePercentageForLabelsAndBars() {
+        func share(_ ratio: Double, count: Int = 2) -> String {
+            WarReportAgentShare(id: "a", displayName: "A", tokens: ratio > 0 ? 1 : 0, ratio: ratio)
+                .percentage(among: count)
+        }
+        XCTAssertEqual(share(1, count: 1), "100%")
+        XCTAssertEqual(share(1), ">99%")
+        XCTAssertEqual(share(0.99), "99%")
+        XCTAssertEqual(share(0.01), "1%")
+        XCTAssertEqual(share(0.00001), "<1%")
+        XCTAssertEqual(share(0), "0%")
+    }
+
+    func testEnglishReportKeepsTheSameScopeAndDoesNotRevealCost() throws {
+        let cal = shanghaiCalendar
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 15))!
+        let records = [
+            GitHubCardDailyRecord(date: "2026-12-14", claudeCode: 4, codex: 30),
+            GitHubCardDailyRecord(date: "2026-12-15", claudeCode: 2, codex: 70)
+        ]
+        var options = WarReportOptions(period: .month(year: 2026, month: 12),
+                                       amountMode: .shareOnly, includedBuiltInSources: [.codex])
+        func make() throws -> WarReportMetrics {
+            try XCTUnwrap(WarReportCalculator.compute(records: records, options: options, calendar: cal, now: now))
+        }
+        let original = try make()
+        options.language = .en
+        let english = try make()
+        XCTAssertEqual(english.totalTokens, 100)
+        XCTAssertEqual(english.totalTokens, original.totalTokens)
+        XCTAssertEqual(english.chartSeries, original.chartSeries)
+        XCTAssertEqual(english.visibleFactTags.map(\.id), original.visibleFactTags.map(\.id))
+        XCTAssertEqual(english.coverageLabel, "Through 12-15")
+        XCTAssertEqual(english.rhythm.peakWeekdayLabel, "Tue")
+        XCTAssertEqual(english.resolvedTitle, "2026-12 · AI usage")
+        XCTAssertNil(english.cost)
+        XCTAssertNil(english.formattedCost)
+        let copy = english.allFactTags.map(\.text) + [try XCTUnwrap(english.selectionFootnote)]
+        XCTAssertFalse(copy.joined().contains { !$0.isASCII })
+        options.customTitle = "山行"
+        options.period = .year(2026)
+        XCTAssertEqual(try make().resolvedTitle, "山行")
+    }
+
     func testWarReportSubsetAgentsNormalizeSharesAndShowHonestFootnote() throws {
         let cal = shanghaiCalendar
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12))!

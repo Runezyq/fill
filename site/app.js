@@ -6,6 +6,11 @@ const en = new URLSearchParams(location.search).get('lang') === 'en';
 const tr = (zh, english) => en ? english : zh;
 const put = (selector, value) => { $(selector).textContent = value; };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const root = document.documentElement;
+window.addEventListener('keydown', event => {
+  if (!event.metaKey && !event.ctrlKey && !event.altKey) root.setAttribute('data-keys', '');
+}, true);
+window.addEventListener('pointerdown', () => root.removeAttribute('data-keys'), true);
 const appearance = matchMedia('(prefers-color-scheme: dark)');
 
 if (en) {
@@ -23,10 +28,10 @@ $('#language').addEventListener('click', event => {
 });
 
 function animate(node) {
-  if (!document.documentElement.hasAttribute("data-motion") || !node.animate) return;
+  if (!root.hasAttribute('data-motion') || root.hasAttribute('data-keys') || !node.animate) return;
   node.getAnimations().filter(a => a.id === 'swap').forEach(a => a.cancel());
   node.animate([{opacity: .46, transform: 'translateY(3px)'}, {opacity: 1, transform: 'none'}],
-               {duration: 320, easing: 'cubic-bezier(.19,.88,.23,1)', id: 'swap'});
+               {duration: 180, easing: 'cubic-bezier(.19,.88,.23,1)', id: 'swap'});
 }
 
 function pressed(key, active) {
@@ -65,7 +70,7 @@ function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $('#theme use').setAttribute('href', dark ? '#sun' : '#moon');
   $('#theme').setAttribute('aria-pressed', String(dark));
-  $('meta[name="theme-color"]').content = dark ? '#171716' : '#faf9f7';
+  $('meta[name="theme-color"]').content = dark ? '#171716' : '#f9f8f5';
   $('.nav .brand img').src = dark ? 'assets/mark-dark.svg' : 'assets/mark.svg';
   $$('.mac-brand img, .meter img, footer .brand img, .app-release img, #download>img').forEach(img => {
     img.src = dark ? 'assets/app-icon-dark.png' : 'assets/app-icon.png';
@@ -179,6 +184,8 @@ function agent(code, update = true) {
   selected = code;
   const a = agents[code];
   const api = Boolean(a.price);
+  const sample = code === 'agy' ? [levels[0].value,levels[1].value] : [a.short, a.week];
+  const failed = code === 'agy' && !$('#quota-error').hidden;
   pop.classList.toggle('api', api);
   $('#mini-icon').src = $('#pop-logo').src = appIcon(a);
   $('#pop-logo').classList.toggle('claude', code === 'claude');
@@ -188,12 +195,12 @@ function agent(code, update = true) {
   put('#state', a.status);
   put('#label-5h', api ? tr('今日用量', 'Today') : tr('5 小时剩余', '5h left'));
   put('#label-7d', api ? tr('估算费用', 'Estimate') : tr('本周剩余', 'Week left'));
-  put('#quota-5h', api ? a.tokens : a.short + '%');
-  put('#quota-7d', api ? a.price : a.week + '%');
-  put('#reset', api ? tr('API 调用 · 模型单价估算', 'API · Estimated from prices') : tr('下次重置 · ', 'Next reset in ') + a.reset);
+  put('#quota-5h', api ? a.tokens : sample[0] + '%');
+  put('#quota-7d', api ? a.price : sample[1] + '%');
+  put('#reset', failed ? tr('上次成功 · 6 分钟前', 'Last good read · 6m ago') : api ? tr('API 调用 · 模型单价估算', 'API · Estimated from prices') : tr('下次重置 · ', 'Next reset in ') + a.reset);
   if (!api) {
-    $('#short-arc').style.strokeDasharray = a.short + ' 100';
-    $('#long-arc').style.strokeDasharray = a.week + ' 100';
+    $('#short-arc').style.strokeDasharray = sample[0] + ' 100';
+    $('#long-arc').style.strokeDasharray = sample[1] + ' 100';
   }
   panel(true);
   pressed('agent', code);
@@ -223,7 +230,7 @@ document.addEventListener('keydown', event => {
 });
 $('#tour').onclick = () => agent(codes[(codes.indexOf(selected) + 1) % codes.length]);
 $$('a[href="#demo"]').forEach(link => link.addEventListener('click', () => {
-  panel(true);
+  agent(selected, false);
   animate(pop);
 }));
 $$('[data-agent]').forEach(btn => {
@@ -245,29 +252,78 @@ const lab = $('.water-lab');
 const levels = $$('.quota-rows meter');
 const level = $('#level');
 let selectedWindow = 0;
+const showWater = createWaterGauge($('.gauge'), reduce);
+const windows = $('.readings');
+for (const button of $$('button', windows)) {
+  button.onclick = () => {
+    const index = selectedWindow - selectedWindow % 2 + Number(button.dataset.window);
+    if (index === selectedWindow) return;
+    selectedWindow = index;
+    renderLevel();
+  };
+}
 const windowTitle = index => levels[index].getAttribute('aria-label')
   .replace(' 5h', tr(' · 5 小时', ' · 5 hours'))
   .replace(' 7d', tr(' · 本周', ' · Week'));
+
+// One dot per percentage point. The meter is still the value source and the
+// no-script fallback. Two paths per chart keep dragging independent of dot count.
+const dotPositions = Array.from({length: 100}, (_, i) =>
+  'M' + (3 + i % 20 * 6) + ' ' + (27 - Math.floor(i / 20) * 6) + 'h.01');
+function quotaMatrix(meter) {
+  const svg = name => document.createElementNS('http://www.w3.org/2000/svg', name);
+  const chart = svg('svg');
+  const track = svg('path');
+  const fill = svg('path');
+  chart.setAttribute('viewBox', '0 0 120 30');
+  chart.setAttribute('class', 'matrix');
+  chart.setAttribute('aria-hidden', 'true');
+  track.setAttribute('d', dotPositions.join(''));
+  chart.append(track, fill);
+  meter.after(chart);
+  meter.hidden = true;
+  let previous;
+  return () => {
+    if (meter.value !== previous) {
+      fill.setAttribute('d', dotPositions.slice(0, meter.value).join(''));
+      previous = meter.value;
+    }
+  };
+}
+const matrices = levels.map(quotaMatrix);
 
 function renderLevel(stale = !$('#quota-error').hidden) {
   const meter = levels[selectedWindow];
   const n = meter.value;
   const name = windowTitle(selectedWindow);
+  const group = $('b', meter.closest('.quota-row')).textContent;
+  pressed('window', selectedWindow % 2);
+  positionSwitch(windows);
+  put('#gauge-name', name);
+  put('#volume', stale ? '—' : n + '%');
+  put('#remaining', stale ? tr('读取失败', 'Unavailable') : tr('剩余', 'left'));
+  put('#water-caption', stale ? tr('查看上次读数','Last reading') : group + tr(' · 示例',' · Sample'));
+  showWater(n, stale);
   level.value = n;
   level.disabled = stale;
   level.style.setProperty('--percent', n + '%');
-  level.setAttribute('aria-valuetext', n + tr('% 剩余', '% left'));
+  level.setAttribute('aria-valuetext', (stale ? tr('上次 ', 'Last ') : '') + n + tr('% 剩余', '% left'));
   put('#pool-name', name);
   put('#level-value', (stale ? tr('上次 ', 'Last ') : '') + n + '%');
   lab.classList.toggle('missing-data', stale);
   put('#level-help', stale ? tr('读取失败 · 水位暂不可用', 'Read failed · level unavailable')
-                          : tr('拖动试试 · 仅为示例', 'Drag to adjust the sample quota'));
+                          : tr('示例 · 每个点代表 1%', 'Sample · Each dot is 1%'));
   // The interior occupies y=30...64, with no ink at 0% and a flat rim at 100%.
   const wave = Math.min(4, .34 * n, .34 * (100 - n));
   const y = 64 - .34 * n;
   $('.surface', lab).setAttribute('d', 'M20 ' + y + 'C39 ' + (y - wave * 2) +
     ' 61 ' + (y + wave * 2) + ' 80 ' + y + 'V66H20Z');
+  agents.agy.short = levels[0].value;
+  agents.agy.week = levels[1].value;
+  if (selected === 'agy') agent('agy', false);
+  if (page === 'activity') drawRows('activity');
   levels.forEach((it, i) => {
+    matrices[i]();
     const target = $('.pick-window', it.parentNode);
     target.setAttribute('aria-pressed', String(i === selectedWindow));
     target.setAttribute('aria-label', windowTitle(i) + ' · ' + it.value + '%' + (stale ? tr('，上次读数', ', last known') : ''));
@@ -404,7 +460,7 @@ function drawRows(id) {
     const info = document.createElement('span');
     info.textContent = live ? item.status : format(day.tokens[i], 'tokens');
     const value = document.createElement('b');
-    value.textContent = live ? (item.short ? item.short + '%' : 'API') : format(day.cost[i], 'cost');
+    value.textContent = live ? (item.short != null ? item.short + '%' : 'API') : format(day.cost[i], 'cost');
     title.append(img, item.name);
     row.append(title, info, value);
     rows.append(row);
@@ -423,6 +479,7 @@ function setPage(id) {
   put('#wtitle', $('[data-page="' + id + '"] span').textContent);
   $('#period').hidden = id !== 'overview';
   $$('.pane').forEach(el => { el.hidden = el.id !== id; });
+  if (id === 'activity') drawRows(id);
   if (id === 'overview') $$('.small').forEach(positionSwitch);
   animate($('#' + id));
 }
@@ -534,6 +591,10 @@ for (const surface of $$('.nav, .keys, .popover')) {
 }
 
 // Move the original live view; do not fork application state or duplicate IDs.
+$('.coverage-link').addEventListener('click', event => {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  $('#coverage').open = true;
+});
 const studio = $('#studio');
 const expandDemo = $('#expand-demo');
 const demo = $('#demo');

@@ -6,7 +6,7 @@ import FillCore
 
 /// Coordinates multi-account quota tracking, switch timing recommendations, and optional
 /// local non-sandbox helper communication (Codex vault atomic switch & Antigravity guided switch).
-/// Never reads or stores raw credentials, access tokens, refresh tokens, or emails inside the App process.
+/// The helper owns credentials. Display-only mailboxes never enter the ledger or account store.
 @MainActor
 @Observable
 final class MultiAccountStore {
@@ -46,6 +46,7 @@ final class MultiAccountStore {
         var ccSwitchCandidateIDs: [String]?
         var expectedSource: String?
         var limitAt: Double?
+        var includeDisplay: Bool?
     }
 
     private struct HelperRequestEnvelope: Codable {
@@ -114,6 +115,79 @@ final class MultiAccountStore {
         let action: String
         let targetAccountID: String?
         let targetAlias: String
+    }
+
+    struct DisplayIdentity: Codable, Equatable {
+        var provider: ManagedAccountProvider
+        var email: String?
+        var plan: String?
+    }
+    private struct DisplayResponse: Decodable {
+        let request: String
+        let accounts: [String: DisplayIdentity]
+    }
+
+    // A display name is never an identifier for an operation. Only match a fresh
+    // response to a pending UUID, a known provider and an existing local profile.
+    var selectedProvider: ManagedAccountProvider = .codex
+    private(set) var displayIdentities: [String: DisplayIdentity] = [:]
+    @ObservationIgnored private var showingIdentities = false
+    @ObservationIgnored private var displayRequestID: String?
+
+    func setAccountPageVisible(_ visible: Bool) {
+        showingIdentities = visible
+        guard !isDemoMode else { return }
+        if visible && preferences.helperEnabled && !modulePaused {
+            if isHelperConnected { requestProbe() }
+            else { ensureHelperReadyOnDemand() }
+        } else {
+            displayRequestID = nil
+            displayIdentities.removeAll()
+        }
+    }
+
+    func displayName(_ account: ManagedAccountProfile) -> String {
+        if let label = displayIdentities[account.id], label.provider == account.provider,
+           let email = label.email { return email }
+        let index = profiles.filter { $0.provider == account.provider }.firstIndex { $0.id == account.id }
+        return index.map { "账号 \($0 + 1) · 邮箱未提供" } ?? "邮箱未提供"
+    }
+
+    func displayPlan(_ account: ManagedAccountProfile) -> String {
+        guard let label = displayIdentities[account.id], label.provider == account.provider,
+              let plan = label.plan else { return "套餐未提供" }
+        return plan
+    }
+
+    func accountCaption(_ account: ManagedAccountProfile) -> String {
+        displayName(account) + " · " + displayPlan(account)
+    }
+
+    private func consumeDisplayResponse(_ id: String, success: Bool) {
+        guard UUID(uuidString: id) != nil else { return }
+        let url = stateDirectory.appendingPathComponent("account-display-\(id).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        guard success, showingIdentities, displayRequestID == id, preferences.helperEnabled, !modulePaused,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let permissions = attributes[.posixPermissions] as? NSNumber, permissions.intValue & 0o077 == 0,
+              let size = attributes[.size] as? NSNumber, size.intValue <= 128 * 1024,
+              let data = try? Data(contentsOf: url), let result = try? JSONDecoder().decode(DisplayResponse.self, from: data),
+              result.request == id else { return }
+        let tiers: Set<String> = ["Free", "Go", "Pro", "Pro 100", "Pro 200", "Pro 500", "Plus",
+                                   "Workspace Business", "Workspace Team", "Enterprise", "Edu",
+                                   "Google AI Plus", "Google AI Pro", "Google AI Ultra"]
+        var next: [String: DisplayIdentity] = [:]
+        for profile in profiles {
+            guard var row = result.accounts[profile.id], row.provider == profile.provider else { continue }
+            if let email = row.email, email.utf8.count > 254 ||
+                email.range(of: #"^[\p{L}\p{N}_.+\-']{1,64}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\z"#, options: .regularExpression) == nil {
+                row.email = nil
+            }
+            if let plan = row.plan, !tiers.contains(plan) { row.plan = nil }
+            next[profile.id] = row
+        }
+        if displayIdentities != next { displayIdentities = next }
     }
 
     private(set) var profiles: [ManagedAccountProfile] = []
@@ -235,7 +309,7 @@ final class MultiAccountStore {
                   let account = activeAccount(for: .codex), !account.usedElsewhere,
                   !busy, CodexHandoffPlan.available(account, after: plan.armedAt, at: now),
                   queueHandoff?(plan, receipt, target) == true else {
-                stopHandoff("未能确认备用账号或原会话，未发送继续指令。")
+                stopHandoff("未能确认其他账号或原会话，未发送继续指令。")
                 return
             }
             stopHandoff("已提交原会话，正在等待续跑助手确认。")
@@ -250,7 +324,7 @@ final class MultiAccountStore {
         case .busy:
             handoffStatus = isRefreshingQuotas ? "正在核对两段额度…" : "正在等待其他任务空闲…"
         case .stop: stopHandoff("任务已结束或额度无法确认，未切换账号。")
-        case .noCapacity: stopHandoff("没有确认可用的备用账号，未切换。")
+        case .noCapacity: stopHandoff("没有确认可用的其他账号，未切换。")
         case .refreshQuota:
             refreshedHandoff = true
             handoffStatus = "正在核对两段额度…"
@@ -348,6 +422,8 @@ final class MultiAccountStore {
 
     func stop() {
         modulePaused = true
+        displayIdentities.removeAll()
+        displayRequestID = nil
         stopHandoff()
         _ = guidedCallback?(nil, nil)
         guidedCallback = nil
@@ -507,7 +583,12 @@ final class MultiAccountStore {
         guard preferences.helperEnabled != enabled else { return }
         preferences.helperEnabled = enabled
         onHelperAccessChanged?(enabled)
-        if !enabled { stopHandoff(); clearHelperRoute() }
+        if !enabled {
+            displayRequestID = nil
+            displayIdentities.removeAll()
+            stopHandoff()
+            clearHelperRoute()
+        }
         persistAndNotify()
         if enabled {
             launchEmbeddedHelperIfNeeded()
@@ -545,8 +626,6 @@ final class MultiAccountStore {
             if let trimmed = alias?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
                 return trimmed
             }
-            if nextIndex == 0 { return "主力号" }
-            if nextIndex == 1 { return "备用号" }
             return "账号 \(nextIndex + 1)"
         }()
         let profile = ManagedAccountProfile(
@@ -569,18 +648,11 @@ final class MultiAccountStore {
 
     func updateAccount(
         id: String,
-        alias: String? = nil,
-        tone: AccountAccentTone? = nil,
         isPrimary: Bool? = nil,
         usedElsewhere: Bool? = nil
     ) {
         guard let idx = profiles.firstIndex(where: { $0.id == id }) else { return }
         let provider = profiles[idx].provider
-        if let alias {
-            let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { profiles[idx].alias = String(trimmed.prefix(24)) }
-        }
-        if let tone { profiles[idx].tone = tone }
         if let usedElsewhere { profiles[idx].usedElsewhere = usedElsewhere }
         if let isPrimary {
             if isPrimary {
@@ -597,6 +669,7 @@ final class MultiAccountStore {
     func removeAccount(id: String) {
         guard let idx = profiles.firstIndex(where: { $0.id == id }) else { return }
         let removed = profiles.remove(at: idx)
+        displayIdentities[id] = nil
         if activeAccountIDs[removed.provider] == id {
             activeAccountIDs[removed.provider] = profiles(for: removed.provider).first?.id
         }
@@ -885,7 +958,7 @@ final class MultiAccountStore {
 
     func requestSwitch(provider: ManagedAccountProvider, to targetAccountID: String?, forceInterrupt: Bool = false) {
         let targetProfile = targetAccountID.flatMap { id in profiles.first { $0.id == id && $0.provider == provider } }
-        let targetAlias = targetProfile?.alias ?? (provider == .antigravity ? "另一个 Antigravity 账号" : "目标账号")
+        let targetAlias = targetProfile.map(displayName) ?? (provider == .antigravity ? "另一个 Antigravity 账号" : "目标账号")
 
         if isDemoMode {
             if let targetID = targetProfile?.id {
@@ -916,7 +989,7 @@ final class MultiAccountStore {
                 return
             }
             guard let targetProfile, !targetProfile.isManualSlot, targetProfile.hasVaultSnapshot else {
-                setFeedback("还没有记住「\(targetAlias)」的登录信息。请先在 Codex 登录这个号，再点一次「记住当前账号」。", isError: true)
+                setFeedback("请先在 Codex 登录「\(targetAlias)」，再点「保存此账号」。", isError: true)
                 return
             }
             isSwitching = true
@@ -1163,6 +1236,14 @@ final class MultiAccountStore {
                 }
 
                 guard let meta else { continue }
+                // A successful login can introduce a profile that is not in the
+                // heartbeat's vault list yet. Match display claims after reconciliation.
+                defer {
+                    if requestHistory.contains(where: { $0.id == id && $0.includeDisplay == true }) {
+                        consumeDisplayResponse(id, success: alive && receipt.state == "succeeded"
+                            && receipt.action == meta.action && (0...45).contains(epoch - receipt.updatedAt))
+                    }
+                }
                 if meta.action == "switchAntigravityGuided", let callback = guidedCallback {
                     guidedCallback = nil
                     let confirmed = alive && receipt.state == "succeeded" && receipt.action == meta.action &&
@@ -1332,6 +1413,9 @@ final class MultiAccountStore {
         let now = handoffNow().timeIntervalSince1970
         let id = UUID().uuidString.lowercased()
         requestHistory.removeAll { $0.expiresAt <= now }
+        let display = showingIdentities && ["probe", "loginAddCodex", "loginAddAntigravity", "refreshQuotas",
+             "switchCodex", "switchAntigravityGuided", "restoreCodexSubscription", "deleteCodexSnapshot"].contains(action)
+        if display { displayRequestID = id }
         let req = HelperRequest(
             id: id,
             action: action,
@@ -1341,7 +1425,8 @@ final class MultiAccountStore {
             createdAt: now,
             expiresAt: now + (expectedSource == nil ? 240 : 35),
             apiName: apiName, apiBaseURL: apiBaseURL, apiModel: apiModel, ccSwitchCandidateIDs: ccSwitchCandidateIDs,
-            expectedSource: expectedSource, limitAt: limitAt
+            expectedSource: expectedSource, limitAt: limitAt,
+            includeDisplay: display ? true : nil
         )
         requestHistory.append(req)
         pendingRequests[id] = PendingRequestMeta(
@@ -1382,7 +1467,7 @@ final class MultiAccountStore {
         let created = ManagedAccountProfile(
             id: "slot-\(UUID().uuidString.prefix(8).lowercased())",
             provider: provider,
-            alias: "主力号",
+            alias: "账号 1",
             tone: .blue,
             isPrimary: true,
             addedAt: now,
@@ -1395,11 +1480,7 @@ final class MultiAccountStore {
     }
 
     private func defaultAlias(index: Int) -> String {
-        switch index {
-        case 0: return "主力号"
-        case 1: return "备用号"
-        default: return "账号 \(index + 1)"
-        }
+        "账号 \(index + 1)"
     }
 
     private func recordSwitchEvent(
@@ -1449,6 +1530,9 @@ final class MultiAccountStore {
         decoder.dateDecodingStrategy = .iso8601
         guard let state = try? decoder.decode(PersistedState.self, from: data) else { return }
         profiles = state.profiles
+        for i in profiles.indices where ["主力号", "备用号"].contains(profiles[i].alias) {
+            profiles[i].alias = defaultAlias(index: i)
+        }
         activeAccountIDs = state.activeAccountIDs.reduce(into: [:]) { result, entry in
             if let provider = ManagedAccountProvider(rawValue: entry.key) {
                 result[provider] = entry.value
@@ -1493,13 +1577,19 @@ final class MultiAccountStore {
         )
         isHelperConnected = true
         helperHeartbeatAt = now
+        displayIdentities = [
+            "demo01a1": .init(provider: .codex, email: "studio@example.com", plan: "Workspace Business"),
+            "demo02b2": .init(provider: .codex, email: "work@example.com", plan: "Pro 200"),
+            "demo03c3": .init(provider: .antigravity, email: "studio@example.com", plan: "Google AI Pro"),
+            "demo04d4": .init(provider: .antigravity, email: "work@example.com", plan: "Google AI Plus")
+        ]
         codexVaultFingerprints = ["demo01a1", "demo02b2"]
 
         profiles = [
             ManagedAccountProfile(
                 id: "demo01a1",
                 provider: .codex,
-                alias: "主力号",
+                alias: "账号 1",
                 tone: .blue,
                 isPrimary: true,
                 usedElsewhere: false,
@@ -1519,7 +1609,7 @@ final class MultiAccountStore {
             ManagedAccountProfile(
                 id: "demo02b2",
                 provider: .codex,
-                alias: "备用号",
+                alias: "账号 2",
                 tone: .teal,
                 isPrimary: false,
                 usedElsewhere: false,
@@ -1538,7 +1628,7 @@ final class MultiAccountStore {
             ManagedAccountProfile(
                 id: "demo03c3",
                 provider: .antigravity,
-                alias: "主力号",
+                alias: "账号 1",
                 tone: .purple,
                 isPrimary: true,
                 usedElsewhere: false,
@@ -1563,7 +1653,7 @@ final class MultiAccountStore {
             ManagedAccountProfile(
                 id: "demo04d4",
                 provider: .antigravity,
-                alias: "备用号",
+                alias: "账号 2",
                 tone: .amber,
                 isPrimary: false,
                 usedElsewhere: false,

@@ -1,5 +1,41 @@
 # 更新日志 · Changelog
 
+## 盏 · Fill 1.0.2（Build 34） · 2026-12-22
+
+### V1.0.2 Tide
+
+<img src="https://raw.githubusercontent.com/Runezyq/fill/main/site/assets/app-icon.png" width="72" height="72" alt="盏 · Fill">
+
+#### Changelog
+
+1. **Accounts** See the email and plan reported by the local helper. When the plan is missing, Fill leaves it unknown.
+2. **Quota readings** Overview, Accounts and Mac widgets use the same water level. After a reset, Fill marks the reading as pending and waits for fresh data before recommending a switch.
+3. **Menu bar** Turn on “Show only agent activity” to hide switch times, quotas and usage alerts. Click to see details. System notifications stay as configured.
+4. **Activity** The current task comes first. Each column shows 30 seconds of activity over the last half hour. Hover to see the event count.
+5. **Profile cards** Fill looks for the signed-in GitHub CLI user’s writable public profile repository. Review all four files before approving automatic updates.
+6. **Sharing** Profile cards and reports share a fixed export toolbar. Preview phone layouts and compare tools on one scale. Monthly and yearly reports pair totals with trends and follow the Mac’s appearance by default.
+7. **Layout** The main views align at every window width. Hover over a day to read its agent and usage above the chart. Usage and alerts moved to General. The title bar search, shortcut and in-app backup center are gone. Existing ledgers and backups are retained.
+8. **Other fixes and performance improvements** Removed duplicate menu bar symbols and corrected rounded report percentages. Opening Accounts leaves a disabled helper off. Card refreshes skip the Git object directory.
+
+#### 更新日志
+
+1. **账号** 显示本机助手读到的邮箱和套餐，没有套餐信息时保留未知状态。
+2. **额度** 概览、账号和 Mac 小组件统一用水位表示余量。重置后，账号页标明「待更新」，拿到新读数前暂停相关切换建议。
+3. **菜单栏** 打开「只显示 Agent 活动」后，隐藏切换时间、额度和用量提醒。点按仍能查看详情，系统通知设置不变。
+4. **活动** 当前任务放在最前。点阵图按 30 秒一列展示最近 30 分钟的活动，悬停可查看记录数。
+5. **主页卡片** 自动查找 GitHub CLI 当前账号可写的同名公开仓库。首次开启自动更新前，先预览并确认四份文件。
+6. **分享** 主页卡片与战报共用固定的导出栏。可预览手机布局、按同一刻度比较各工具用量。月报与年报把总量和趋势放在一起，默认跟随 Mac 深浅外观。
+7. **布局** 各主页面的边距随窗口宽度一起变化。悬停在某一天，图表上方显示工具和用量。「用量与提醒」并入通用设置。移除标题栏搜索、快捷键和应用内备份中心，保留已有账本与备份。
+8. **其他修复与性能优化** 去掉菜单栏重复的箭头和加号，修正战报占比舍入。打开账号页不再重启已关闭的助手。刷新卡片时跳过 Git 对象目录。
+
+---
+
+**Fill is free. 盏可免费使用。**
+
+```sh
+brew install --cask runezyq/tap/fill
+```
+
 ## 盏 · Fill 1.0.1（Build 31） · 2026-12-21
 
 ### V1.0.1 Ripple

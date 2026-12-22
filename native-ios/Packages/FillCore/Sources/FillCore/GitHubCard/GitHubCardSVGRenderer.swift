@@ -153,7 +153,6 @@ public enum GitHubCardSVGRenderer {
     struct Row {
         let name: String
         let tokens: Int64
-        let color: String
     }
 
     /// One page geometry for both files, including the optional rows below the fifth tool.
@@ -169,23 +168,13 @@ public enum GitHubCardSVGRenderer {
             let design = options.selectedTheme
             let palette = adaptive ? design.profilePalette(for: theme, accent: options.accentTheme)
                 : design.palette(for: theme, accent: options.accentTheme)
-            let dark = (adaptive ? theme : design.appearance(for: theme)) == .dark
-            // Codex and Antigravity are frequently adjacent. Keep their marks distinct
-            // even when the card is reduced to the width of a GitHub profile column.
-            let builtIn = data.perSourceTotals.map { entry -> Row in
-                let swatch = switch entry.source {
-                case .codex: dark ? "#86B4FF" : "#3166BE"
-                case .geminiCLI: dark ? "#F1C75D" : "#B37B21"
-                case .antigravity: dark ? "#5DCEB5" : "#108571"
-                default: dark ? entry.source.accentHexDark : entry.source.accentHexLight
-                }
-                return Row(name: entry.source.displayName, tokens: entry.tokens, color: swatch)
+            let builtIn = data.perSourceTotals.map { entry in
+                Row(name: entry.source.displayName, tokens: entry.tokens)
             }
             let thirdParty = data.customSourceTotals.enumerated().map { index, entry in
                 let name = publicToolName(for: entry.id, index: data.selectedThirdPartyIDs.firstIndex(of: entry.id) ?? index,
                                           language: options.language)
-                let color = validatedHex(dark ? entry.accentHexDark : entry.accentHexLight) ?? palette.accent
-                return Row(name: name, tokens: entry.tokens, color: color)
+                return Row(name: name, tokens: entry.tokens)
             }
             self.festive = design == .christmas
             self.english = options.language == .en
@@ -252,7 +241,7 @@ public enum GitHubCardSVGRenderer {
         func lead(_ number: String, title: String, value: String, annotation: String? = nil) -> String {
             let p = palette
             let maxWidth = annotation == nil ? 285.0 : 240.0
-            let size = fittedSize(number, size: 36, width: maxWidth, weight: 700)
+            let size = fittedSize(number, size: 38, width: maxWidth, weight: 700)
             var result = label(number, x: 23, y: 84, color: p.ink, size: size, weight: 700)
             if let annotation {
                 let x = 24 + Int(ceil(measuredWidth(number, size: size, weight: 700))) + 10
@@ -269,27 +258,25 @@ public enum GitHubCardSVGRenderer {
             let total = max(1, rows.reduce(0.0) { $0 + Double($1.tokens) })
             let active = rows.filter { $0.tokens > 0 }
             if rows.count == 1, let row = rows.first { return singleSource(row) }
-            var cursor = 24.0
-            var result = ""
-            for (i, row) in active.enumerated() {
-                let slot = min(max(0, 476 - cursor), Double(row.tokens) / total * 452)
-                let inset = min(1, slot * 0.07)
-                let start = cursor + (i == 0 ? 0 : inset)
-                let span = cursor + slot - start - (i == active.count - 1 ? 0 : inset)
-                result += "<rect x=\"\(decimal(start))\" y=\"105\" width=\"\(decimal(max(0, span)))\" height=\"12\" rx=\"\(decimal(min(3, max(0, span) / 2)))\" fill=\"\(row.color)\"/>"
-                cursor += slot
-            }
-            let pitch = min(40.0, Double(rule - 130) / Double(max(1, rows.count)))
-            let origin = (Double(rule + 117) - pitch * Double(rows.count - 1)) / 2
+            var result = "<path d=\"M24 105.5h452\" stroke=\"\(p.border)\"/>"
+            let pitch = min(45.0, Double(rule - 112) / Double(max(1, rows.count)))
+            let origin = (Double(rule + 105) - pitch * Double(rows.count - 1)) / 2
+            // A shared baseline makes proportions legible without a second
+            // legend. A missing reading never acquires an artificial bar.
             for (index, row) in rows.enumerated() {
                 let y = Int((origin + pitch * Double(index)).rounded())
-                let ratio = active.count > 1 && row.tokens > 0 && Double(row.tokens) >= total
-                    ? ">99%" : percent(Double(row.tokens) / total)
-                result += "<circle cx=\"29\" cy=\"\(y)\" r=\"4.5\" fill=\"\(row.color)\"/>"
-                result += label(row.name, x: 44, y: y+5, color: p.ink, size: 14, maxWidth: 185, weight: 600)
-                result += label(formatInteger(row.tokens), x: 409, y: y+5, color: p.ink, size: 14,
-                                maxWidth: 168, weight: 600, anchor: "end")
-                result += label(ratio, x: 476, y: y+5, color: p.muted, size: 13.5, maxWidth: 59, anchor: "end")
+                let ratio = Double(row.tokens) / total
+                let share = active.count > 1 && row.tokens > 0 && ratio >= 1 ? ">99%" : percent(ratio)
+                let color = row.tokens == 0 ? p.muted : p.ink
+                let length = max(0, min(118, ratio * 118))
+                result += label(row.name, x: 24, y: y+5, color: color, size: 14, maxWidth: 116, weight: 600)
+                result += "<rect x=\"150\" y=\"\(y-3)\" width=\"118\" height=\"6\" rx=\"3\" fill=\"\(p.border)\"/>"
+                if length > 0 {
+                    result += "<rect x=\"150\" y=\"\(y-3)\" width=\"\(decimal(length))\" height=\"6\" rx=\"3\" fill=\"\(p.accent)\"/>"
+                }
+                result += label(formatInteger(row.tokens), x: 410, y: y+5, color: color, size: 14,
+                                maxWidth: 130, weight: 600, anchor: "end")
+                result += label(share, x: 476, y: y+5, color: p.muted, size: 13.5, maxWidth: 57, anchor: "end")
             }
             return result
         }
@@ -341,10 +328,6 @@ public enum GitHubCardSVGRenderer {
         guard !text.isEmpty else { return "" }
         let fontSize = maxWidth.map { fittedSize(text, size: size, width: $0, weight: weight) } ?? size
         return "<text x=\"\(x)\" y=\"\(y)\" text-anchor=\"\(anchor)\" fill=\"\(color)\" font-size=\"\(decimal(fontSize))\" font-weight=\"\(weight)\">\(escapeXML(text))</text>"
-    }
-
-    private static func validatedHex(_ value: String) -> String? {
-        value.range(of: #"^#[0-9A-Fa-f]{6}$"#, options: .regularExpression) == nil ? nil : value
     }
 
     static func decimal(_ value: Double) -> String {

@@ -2,7 +2,7 @@
 
 **简体中文** · [English](BUILD.en.md)
 
-> 当前 Mac 版本为 [1.0.1 Ripple（Build 31）](https://github.com/Runezyq/fill/releases/tag/v1.0.1)，采用本机临时签名，未经 Apple 公证。首次切换前请阅读[迁移与回退](MIGRATION.md)，为原安装和账本保留独立副本。建议使用 Xcode 27.2 或更新版本。
+> 当前公开的 Mac 版本为 [1.0.2 Tide（Build 34）](https://github.com/Runezyq/fill/releases/tag/v1.0.2)，采用本机临时签名，未经 Apple 公证。首次切换前请阅读[迁移与回退](MIGRATION.md)，为原安装和账本保留独立副本。建议使用 Xcode 27.2 或更新版本。
 
 原生项目使用 SwiftUI 和本地 Swift Package，最低运行环境为 **macOS 14**、**iOS 17**。GitHub Releases 与 Homebrew Tap（`brew install --cask runezyq/tap/fill`）目前提供 Apple Silicon（`arm64`）Mac 安装包；iPhone 版可在 Xcode 中使用自己的签名编译安装。
 
@@ -37,7 +37,7 @@ zsh scripts/verify-fill-page-switches.zsh
 ```sh
 swift test --package-path native-ios/Packages/FillCore
 swift test --package-path native-ios/Tests/MacMonitor
-swift test --package-path native-ios/Tests/MacBackupCenter
+swift test --package-path native-ios/Tests/MacLedgerStore
 swift test --package-path native-ios/Tests/MacQuotaAlerts
 GIT_ALLOW_PROTOCOL=file GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 swift test --package-path native-ios/Tests/MacGitHubCardPublisher
 swift test --package-path native-mac-installer
@@ -53,7 +53,7 @@ iOS 单元测试位于 `native-ios/FillTests`，UI 测试位于 `native-ios/Fill
 open -W --stdout "$PWD/fill-review.log" "/Applications/盏 · Fill.app" --args --local-review --verify-antigravity --verify-github-cards
 ```
 
-`-W` 会等待应用退出。可在另一个终端查看日志。核验进程暂停外发和同步。检查读数状态、观测时间、重置时间和是否分别生成四张深浅图。日志中的时间为 UTC，请保留在本机。退出后正常启动可恢复普通模式。旧计划需在「分享 → 用量卡片」重新确认。参见[主页卡片说明](../GITHUB-CARDS.md)。
+`-W` 会等待应用退出。可在另一个终端查看日志。核验进程暂停外发和同步。检查读数状态、观测时间、重置时间和是否分别生成四张深浅图。日志中的时间为 UTC，请保留在本机。退出后正常启动可恢复普通模式。旧计划需在「分享 → 主页卡片」重新确认。参见[主页卡片说明](../GITHUB-CARDS.md)。
 
 ## 官网与辅助工具
 

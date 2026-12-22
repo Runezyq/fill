@@ -6,7 +6,6 @@ enum MacDetailRoute: Hashable {
     case automationPlugins
     case codexApprovalReminders
     case aiServicesUsage
-    case backupCenter(openImport: Bool = false)
     case pricingCatalog
     case pricingSources
     case gettingStartedGuide

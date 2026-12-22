@@ -7,9 +7,6 @@ private struct NavigateDestinationKey: FocusedValueKey {
 private struct NewAccountActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
-private struct OpenQuickSwitcherActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
 private struct RefreshAllAgentsActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
@@ -32,10 +29,6 @@ extension FocusedValues {
         get { self[NewAccountActionKey.self] }
         set { self[NewAccountActionKey.self] = newValue }
     }
-    var openQuickSwitcherAction: (() -> Void)? {
-        get { self[OpenQuickSwitcherActionKey.self] }
-        set { self[OpenQuickSwitcherActionKey.self] = newValue }
-    }
     var refreshAllAgentsAction: (() -> Void)? {
         get { self[RefreshAllAgentsActionKey.self] }
         set { self[RefreshAllAgentsActionKey.self] = newValue }
@@ -57,7 +50,6 @@ extension FocusedValues {
 struct DesktopCommands: Commands {
     @FocusedValue(\.navigateDestination) private var navigate
     @FocusedValue(\.newAccountAction) private var addAccount
-    @FocusedValue(\.openQuickSwitcherAction) private var openQuickSwitcher
     @FocusedValue(\.refreshAllAgentsAction) private var refreshAllAgents
     @FocusedValue(\.openAboutAction) private var openAbout
     @FocusedValue(\.openGuideAction) private var openGuide
@@ -83,10 +75,6 @@ struct DesktopCommands: Commands {
             Button("立即刷新全部 Agent") { refreshAllAgents?() }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(refreshAllAgents == nil)
-            Divider()
-            Button("快速切换 Agent") { openQuickSwitcher?() }
-                .keyboardShortcut("k", modifiers: [.command, .shift])
-                .disabled(openQuickSwitcher == nil)
         }
         CommandMenu("前往") {
             Button("概览") { navigate?(0) }.keyboardShortcut("1", modifiers: .command)

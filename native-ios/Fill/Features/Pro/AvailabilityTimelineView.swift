@@ -22,12 +22,7 @@ struct AvailabilityTimelineView: View {
     }
 
     var body: some View {
-        ContinuumPageShell(
-            eyebrow: "CAPACITY · CALENDAR",
-            title: "算力日历",
-            subtitle: nil,
-            maximumWidth: 1180
-        ) {
+        ContinuumPageShell(title: "算力日历") {
             Button { jumpToTab?(4) } label: { Label("返回任务", systemImage: "chevron.left") }
                 .buttonStyle(ContinuumGlassButtonStyle())
         } content: { width in
@@ -138,15 +133,7 @@ struct AvailabilityTimelineView: View {
 
         return ContinuumCard(padding: 18, cornerRadius: 18, emphasized: isRecommended) {
             HStack(spacing: 17) {
-                SplitQuotaArcRing(
-                    topProgress: tool.fiveHourProgress,
-                    bottomProgress: tool.weeklyProgress,
-                    topTint: tool.level == .exhausted ? Color.secondary.opacity(0.4) : tint,
-                    bottomTint: tint,
-                    size: 58,
-                    lineWidth: 4.5,
-                    centerBrand: markID(tool.id)
-                )
+                ToolMark(id: markID(tool.id), size: 38)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -172,6 +159,7 @@ struct AvailabilityTimelineView: View {
                     }
 
                     HStack(spacing: 6) {
+                        FillMark(remaining: tool.fiveHourProgress.map { $0 * 100 }).frame(width: 16, height: 16)
                         Text("5 小时").font(.callout).foregroundStyle(.secondary).frame(minWidth: 42, alignment: .leading)
                         Text(verbatim: AppLocalization.localize(tool.fiveHourLabel)).font(.callout.weight(.semibold)).monospacedDigit()
                         if let r = tool.fiveHourResetAt {
@@ -180,6 +168,7 @@ struct AvailabilityTimelineView: View {
                     }
 
                     HStack(spacing: 6) {
+                        FillMark(remaining: tool.weeklyProgress.map { $0 * 100 }).frame(width: 16, height: 16)
                         Text("7 天").font(.callout).foregroundStyle(.secondary).frame(minWidth: 42, alignment: .leading)
                         Text(verbatim: AppLocalization.localize(tool.weeklyLabel)).font(.callout.weight(.semibold)).monospacedDigit()
                         if let r = tool.weeklyResetAt {

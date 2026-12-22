@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import Observation
-import OSLog
 import SwiftUI
 import FillCore
 
@@ -44,21 +43,11 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
 
     struct MultiAccountGroup: Identifiable, Equatable {
         let provider: ManagedAccountProvider
-        let accounts: [ResolvedManagedAccount]
-        let recommendation: AccountSwitchRecommendation?
-        let canQuickSwitch: Bool
-        let isSwitching: Bool
-
+        let count: Int
         var id: String { provider.rawValue }
     }
 
-    struct PillSegment: Equatable {
-        let symbolName: String
-        let label: String
-        var brand: AgentIdentity? = nil
-        var showsVessel = false
-        var remaining: Double?
-    }
+    typealias PillSegment = CapsuleDisplay.Segment
 
     struct PillVisualKey: Equatable {
         let phase: Phase
@@ -113,11 +102,12 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     private let onOpenSettings: () -> Void
     private let onRequestRefresh: () -> Void
     private let onQuitApp: @MainActor () -> Void
-    private let onSwitchAccount: (ManagedAccountProvider, String?) -> Void
-    private let publishStatus: (Bool, String) -> Void
+    private let onOpenAccounts: (ManagedAccountProvider) -> Void
+    private let publishStatus: (String) -> Void
 
     private var mode: DynamicIslandPreferences.Mode = .menuBarCapsule
     private var autoHideWhenIdle = true
+    private var display = CapsuleDisplay(activityOnly: false)
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private let model = PopoverModel()
@@ -126,7 +116,6 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     var codexSpeed: ((CodexSessionSnapshot, Date) -> String?)?
     private var latestCodex: CodexMonitorSnapshot?
     private var latestCodexConnected = false
-    private var lastTooltipQuota: AntigravityQuotaReport?
     private var latestAntigravity: AntigravityMonitorSnapshot?
     private var latestAntigravityConnected = false
     private var latestClaudeCode: ClaudeCodeMonitorSnapshot?
@@ -157,21 +146,20 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     private var screenObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
     private var spaceObserver: NSObjectProtocol?
-    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Fill", category: "LiveCapsule")
 
     init(
         onOpenDashboard: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onRequestRefresh: @escaping () -> Void,
         onQuitApp: @escaping @MainActor () -> Void = { NSApp.terminate(nil) },
-        onSwitchAccount: @escaping (ManagedAccountProvider, String?) -> Void = { _, _ in },
-        publishStatus: @escaping (Bool, String) -> Void
+        onOpenAccounts: @escaping (ManagedAccountProvider) -> Void = { _ in },
+        publishStatus: @escaping (String) -> Void
     ) {
         self.onOpenDashboard = onOpenDashboard
         self.onOpenSettings = onOpenSettings
         self.onRequestRefresh = onRequestRefresh
         self.onQuitApp = onQuitApp
-        self.onSwitchAccount = onSwitchAccount
+        self.onOpenAccounts = onOpenAccounts
         self.publishStatus = publishStatus
         super.init()
         appearanceObserver = DistributedNotificationCenter.default().addObserver(
@@ -233,12 +221,15 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         }
     }
 
-    func setMode(_ nextMode: DynamicIslandPreferences.Mode, autoHideWhenIdle: Bool) {
-        guard mode != nextMode || self.autoHideWhenIdle != autoHideWhenIdle else { return }
+    func setMode(_ nextMode: DynamicIslandPreferences.Mode, autoHideWhenIdle: Bool, display: CapsuleDisplay) {
+        let timingChanged = mode != nextMode || self.autoHideWhenIdle != autoHideWhenIdle
+        guard timingChanged || self.display != display else { return }
         mode = nextMode
         self.autoHideWhenIdle = autoHideWhenIdle
-        resetIdleHideTimer()
+        self.display = display
+        if timingChanged { resetIdleHideTimer() }
         reconcileVisibilityAndContent()
+        if isPreviewing || inCompletionFlash { renderPill() }
     }
 
     func update(
@@ -415,7 +406,7 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     // MARK: - Lifecycle & Visibility
 
     private var isEnabledMode: Bool {
-        mode == .menuBarCapsule || mode == .menuBarOnTask
+        mode == .menuBarCapsule
     }
 
     private func startCompletionFlash(sourceLabel: String) {
@@ -486,10 +477,10 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             return
         }
 
-        let shouldHide = model.notices.isEmpty && (mode == .menuBarOnTask || (autoHideWhenIdle && idleHideDelayElapsed))
+        let shouldHide = autoHideWhenIdle && idleHideDelayElapsed && !display.keepsNoticeVisible(hasNotice: !model.notices.isEmpty)
         if shouldHide, popover?.isShown != true {
             if statusItem?.isVisible == true { statusItem?.isVisible = false }
-            publishStatus(false, "菜单栏灵动胶囊已因空闲自动隐藏")
+            publishStatus("空闲中，胶囊已隐藏")
             return
         }
 
@@ -553,9 +544,9 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         let active = statusItem?.isVisible == true
         if active {
             let suffix = model.taskCount > 0 ? "（\(model.taskCount) 个活动）" : ""
-            publishStatus(true, "菜单栏灵动胶囊已显示 · \(model.sourceLabel) · \(model.stepLabel)\(suffix)")
+            publishStatus("\(model.sourceLabel) · \(model.stepLabel)\(suffix)")
         } else {
-            publishStatus(false, "菜单栏灵动胶囊待命中")
+            publishStatus("等待新任务")
         }
     }
 
@@ -617,9 +608,9 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
                 self?.closePopover()
                 self?.onOpenSettings()
             },
-            onSwitchAccount: { [weak self] provider, targetID in
+            onOpenAccounts: { [weak self] provider in
                 self?.closePopover()
-                self?.onSwitchAccount(provider, targetID)
+                self?.onOpenAccounts(provider)
             },
             onQuitApp: { [weak self] in
                 self?.closePopover()
@@ -863,18 +854,6 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             }
         }
 
-        // Show every concurrent active task independently (up to 4 segments; +N overflow if >4).
-        let allActiveSegments = collected.compactMap(\.segment)
-        let displayedSegments: [PillSegment]
-        if allActiveSegments.count <= 4 {
-            displayedSegments = allActiveSegments
-        } else {
-            let overflow = allActiveSegments.count - 3
-            displayedSegments = Array(allActiveSegments.prefix(3)) + [
-                PillSegment(symbolName: "plus.circle.fill", label: "+\(overflow)")
-            ]
-        }
-
         if !isPreviewing {
             let primary = collected.first
             model.activeSessionTitle = primary?.item.title
@@ -882,7 +861,7 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             model.activeSessionStartedAt = primary?.item.startedAt
             model.activeSessionLastActivityAt = primary?.item.updatedAt
             model.activeSource = primary?.item.source
-            model.activePillSegments = displayedSegments
+            model.activePillSegments = collected.compactMap(\.segment)
             if let primary {
                 model.activeModule = primary.item.module
                 model.activeDetail = primary.item.detail
@@ -922,25 +901,6 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
 
     private func shortSourceTag(_ source: DevTaskSource) -> String {
         shortTagResolver(source)
-    }
-
-    private static func compactActionLabel(phase: CodexTaskPhase, latestKind: CodexActivity.Kind?, isElevation: Bool) -> String {
-        if isElevation { return "提权" }
-        switch phase {
-        case .waitingForApproval: return "审批"
-        case .waitingForInput: return "回复"
-        default: break
-        }
-        switch latestKind {
-        case .command: return "命令"
-        case .fileChange: return "改码"
-        case .tool: return "工具"
-        case .thinking: return "思考"
-        case .message: return "回复"
-        case .compaction: return "整理"
-        case .started: return "启动"
-        default: return "运行"
-        }
     }
 
     private static func activityKindLabel(_ kind: CodexActivity.Kind?, workspace: String?, fallback: String) -> String {
@@ -983,44 +943,26 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             }
         }
         let agent = shortSourceTag(source)
-        let action = Self.compactActionLabel(phase: phase, latestKind: latestKind, isElevation: isElevation)
+        let action = display.actionLabel(phase: phase, latestKind: latestKind, isElevation: isElevation)
         let brand = isElevation || phase == .waitingForApproval || phase == .waitingForInput
             ? nil : AgentIdentity(source: source.rawValue)
-        return PillSegment(symbolName: symbol, label: "\(agent)·\(action)", brand: brand)
+        return PillSegment(symbolName: symbol, label: "\(agent)·\(AppLocalization.localize(action))", brand: brand)
     }
 
     // MARK: - Crisp Retina Capsule Rendering (Zero Layout Loop / ~0% CPU)
 
     private func renderPill(force: Bool = false) {
         guard let item = statusItem, item.isVisible, let button = item.button else { return }
-        var rawSegments: [PillSegment]
-        if (model.phase == .running || model.phase == .waitingForApproval || model.phase == .waitingForInput),
-           !model.activePillSegments.isEmpty {
-            // Show every concurrent active task independently (up to 4 segments with vertical dividers)
-            var base = Array(model.activePillSegments.prefix(4))
-            if let hint = model.urgentSwitchHint, !hint.isEmpty, base.count < 4 {
-                base.append(PillSegment(symbolName: "arrow.left.arrow.right", label: hint))
-            }
-            rawSegments = base
-        } else {
-            let symbolName = pillSymbol(phase: model.phase)
-            var base = [PillSegment(symbolName: symbolName, label: model.stepLabel,
-                brand: model.phase == .running ? AgentIdentity(source: model.sourceLabel) : nil)]
-            if let hint = model.urgentSwitchHint, !hint.isEmpty {
-                base.append(PillSegment(symbolName: "arrow.left.arrow.right", label: hint))
-            }
-            rawSegments = base
-        }
-        if !model.notices.isEmpty && rawSegments.count < 4 {
-            rawSegments.append(PillSegment(symbolName: "bell.badge.fill", label: "用量提醒"))
-        }
-        let visibleLevel = level?.current(at: Date())
-        var segments = rawSegments.map { PillSegment(symbolName: $0.symbolName, label: AppLocalization.localize($0.label), brand: $0.brand) }
-        if model.phase == .standby, !segments.isEmpty {
-            let text = visibleLevel.map { Int($0.remaining.rounded()).description + "%" }
-            segments[0] = PillSegment(symbolName: "drop", label: text ?? segments[0].label,
-                                      showsVessel: true, remaining: visibleLevel?.remaining)
-        }
+        let active = model.phase == .running || model.phase == .waitingForApproval || model.phase == .waitingForInput
+        let now = Date()
+        let visibleLevel = display.activityOnly ? nil : level?.current(at: now)
+        let fallback = PillSegment(symbolName: pillSymbol(phase: model.phase), label: model.stepLabel,
+                                   brand: model.phase == .running ? AgentIdentity(source: model.sourceLabel) : nil)
+        var segments = display.segments(
+            tasks: active ? model.activePillSegments : [], fallback: fallback, standby: model.phase == .standby,
+            remaining: visibleLevel?.remaining, switchHint: model.urgentSwitchHint, hasNotice: !model.notices.isEmpty
+        )
+        for i in segments.indices { segments[i].label = AppLocalization.localize(segments[i].label) }
 
         let key = PillVisualKey(
             phase: model.phase,
@@ -1028,23 +970,22 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             highlighted: popover?.isShown == true,
             codexLogo: CodexLogo.menu()
         )
-        let nextQuota = model.antigravityReport?.at(Date())
-        guard force || key != lastVisualKey || nextQuota != lastTooltipQuota else { return }
-        lastTooltipQuota = nextQuota
-        lastVisualKey = key
-
-        let image = Self.renderCapsuleImage(key: key)
-        button.image = image
-        button.imagePosition = .imageOnly
-        button.title = ""
-        item.length = NSStatusItem.variableLength
         let summaryLabel = segments.map(\.label).joined(separator: " | ")
-        var tooltipParts = ["\(model.sourceLabel) · \(summaryLabel)"]
+        if force || key != lastVisualKey {
+            lastVisualKey = key
+            button.image = Self.renderCapsuleImage(key: key)
+            button.imagePosition = .imageOnly
+            button.title = ""
+            item.length = NSStatusItem.variableLength
+        }
+        // A task can keep the same icon and label while the hover information changes.
+        let tasksNameTheirAgents = active && model.activePillSegments.first?.label.contains("·") == true
+        var tooltipParts = [tasksNameTheirAgents ? summaryLabel : "\(model.sourceLabel) · \(summaryLabel)"]
         if let visibleLevel { tooltipParts.insert(visibleLevel.fillLabel, at: 0) }
-        if let spend = model.apiSpend {
+        if !display.activityOnly, let spend = model.apiSpend {
             tooltipParts.append("Codex · \(spend.route.name) · \(spend.tokenLabel) Token · \(spend.amountLabel)")
         }
-        if let quota = model.antigravityReport?.at(Date()) {
+        if !display.activityOnly, let quota = model.antigravityReport?.at(now) {
             for pool in quota.pools {
                 func label(_ cell: AntigravityQuotaReport.Cell) -> String {
                     guard let sample = cell.sample else { return "未上报" }
@@ -1055,10 +996,10 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             tooltipParts += quota.problems.map(\.message)
         }
         let tooltip = AppLocalization.localize(tooltipParts.joined(separator: " · "))
-        button.toolTip = tooltip
-        button.setAccessibilityLabel(tooltip)
-        let frameDesc = button.window.map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "no-window"
-        logger.notice("Rendered capsule label=\(summaryLabel, privacy: .public) size=\(Int(image.size.width))x\(Int(image.size.height)) visible=\(item.isVisible) frame=\(frameDesc, privacy: .public)")
+        if button.toolTip != tooltip {
+            button.toolTip = tooltip
+            button.setAccessibilityLabel(tooltip)
+        }
     }
 
     private func pillSymbol(phase: Phase) -> String {
@@ -1154,11 +1095,10 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             if let brand = seg.brand, let mark = menuBarMark(brand, logo: key.codexLogo) {
                 return MeasuredSegment(symbol: mark, symbolSize: mark.size, label: attr, labelSize: attr.size())
             }
-            let sym = NSImage(systemSymbolName: seg.symbolName, accessibilityDescription: nil)?
+            let sym = seg.symbolName.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }?
                 .withSymbolConfiguration(symbolConfig)
             sym?.isTemplate = true
-            let symSize = sym?.size ?? NSSize(width: 12, height: 12)
-            return MeasuredSegment(symbol: sym, symbolSize: symSize, label: attr, labelSize: attr.size())
+            return MeasuredSegment(symbol: sym, symbolSize: sym?.size ?? .zero, label: attr, labelSize: attr.size())
         }
 
         let leftPad: CGFloat = 4.5
@@ -1167,13 +1107,8 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         let dividerPadding: CGFloat = 6.5
         let dividerWidth: CGFloat = 1.0
 
-        var contentWidth = leftPad + rightPad
-        for (idx, seg) in measured.enumerated() {
-            if idx > 0 {
-                contentWidth += dividerPadding + dividerWidth + dividerPadding
-            }
-            contentWidth += seg.symbolSize.width + iconGap + ceil(seg.labelSize.width)
-        }
+        let fixedWidth = leftPad + rightPad + CGFloat(max(0, measured.count - 1)) * (dividerPadding * 2 + dividerWidth)
+            + measured.reduce(CGFloat.zero) { $0 + ($1.symbol == nil ? 0 : $1.symbolSize.width + iconGap) }
         let maxCapsuleWidth: CGFloat
         switch measured.count {
         case 0, 1: maxCapsuleWidth = 172
@@ -1181,7 +1116,9 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         case 3: maxCapsuleWidth = 368
         default: maxCapsuleWidth = 440
         }
-        let width = max(58, min(maxCapsuleWidth, ceil(contentWidth)))
+        let labelWidths = CapsuleDisplay.labelWidths(measured.map { ceil($0.labelSize.width) },
+                                                    within: maxCapsuleWidth - fixedWidth)
+        let width = max(58, ceil(fixedWidth + labelWidths.reduce(0, +)))
         let height: CGFloat = 21
 
         let scale: CGFloat = 2.0
@@ -1241,12 +1178,21 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
                         operation: .sourceOver,
                         fraction: 1.0
                     )
+                    cursorX += seg.symbolSize.width + iconGap
                 }
-                cursorX += seg.symbolSize.width + iconGap
 
                 let labelY = (rect.height - seg.labelSize.height) / 2 + 0.5
-                seg.label.draw(at: NSPoint(x: cursorX, y: labelY))
-                cursorX += ceil(seg.labelSize.width)
+                let labelWidth = labelWidths[idx]
+                if labelWidth < seg.labelSize.width {
+                    let style = NSMutableParagraphStyle()
+                    style.lineBreakMode = .byTruncatingMiddle
+                    let text = NSMutableAttributedString(attributedString: seg.label)
+                    text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
+                    text.draw(in: NSRect(x: cursorX, y: labelY, width: labelWidth, height: seg.labelSize.height))
+                } else {
+                    seg.label.draw(at: NSPoint(x: cursorX, y: labelY))
+                }
+                cursorX += labelWidth
             }
         }
         NSGraphicsContext.restoreGraphicsState()

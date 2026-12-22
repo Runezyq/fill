@@ -3,6 +3,7 @@ import SwiftUI
 import FillCore
 
 struct CodexAPIRoutesView: View {
+    let prominentLogin: Bool
     @Environment(MultiAccountStore.self) private var accounts
     @Environment(CodexMonitorStore.self) private var monitor
     @State private var sheet: Sheet?
@@ -61,6 +62,7 @@ struct CodexAPIRoutesView: View {
     }
 
     @ViewBuilder private var controls: some View {
+        AccountLoginButton(provider: .codex, prominent: prominentLogin)
         Button { sheet = .add } label: { Label("添加 API 密钥", systemImage: "key") }
             .buttonStyle(ContinuumGlassButtonStyle(size: .regular))
             .accessibilityIdentifier("codex.api.add").disabled(!canManage)
@@ -88,7 +90,7 @@ struct CodexAPIRoutesView: View {
                     if !subscriptions.isEmpty {
                         Section("OpenAI 订阅") {
                             ForEach(subscriptions) { profile in
-                                Button(profile.alias) { accounts.requestSwitch(provider: .codex, to: profile.id) }
+                                Button(accounts.accountCaption(profile)) { accounts.requestSwitch(provider: .codex, to: profile.id) }
                             }
                         }
                     }

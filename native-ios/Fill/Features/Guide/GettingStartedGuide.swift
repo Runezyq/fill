@@ -203,13 +203,13 @@ struct GettingStartedGuide: View {
                         "在「通用 → 功能模块」里开关工具。想自己做概览卡片，可以在「扩展」里复制给 Agent 的提示词。")
                 if modules.activity {
                     guide("waveform.path.ecg", 4, english ? "Activity" : "查看任务进度",
-                          english ? "See the current step for each connected tool. Press Esc to close search." :
-                            "在「活动」里看正在运行和等待确认的任务。搜索 Agent 时按 Esc 可回到原来的页面。")
+                          english ? "See the current step for each connected tool." :
+                            "在「活动」里看正在运行和等待确认的任务。")
                 }
                 if modules.spending {
                     guide("gauge.with.dots.needle.50percent", 3, english ? "Spending alerts" : "设置用量提醒",
-                          english ? "Set a daily API amount or a weekly shared limit under Usage & Alerts. Send a test to check delivery." :
-                            "在「用量与提醒」里设置 Codex API 每日金额、Antigravity 共享周用量，点「发送测试」核对系统通知。")
+                          english ? "Set a daily API amount or a weekly shared limit in Settings → General. Send a test to check delivery." :
+                            "在「设置 → 通用」里设置 Codex API 每日金额、Antigravity 共享周用量，点「发送测试」核对系统通知。")
                 }
                 if modules.accounts {
                     guide("person.2", 11, english ? "Manage accounts" : "添加账号和入口",
@@ -241,9 +241,6 @@ struct GettingStartedGuide: View {
                             "在概览里添加服务，查看本月花费和下次续费日期。")
                     #endif
                 }
-                guide("externaldrive", 3, english ? "Back up your ledger" : "备份与恢复",
-                      english ? "Open Backup & Restore in Settings. Export your current ledger before importing a backup." :
-                        "在设置的「备份与恢复」中导出当前账本。导入旧备份前，先核对内容和日期。")
                 if let onDone {
                     Button(english ? "Done" : "知道了", action: onDone)
                         .modifier(PrimaryActionStyle())

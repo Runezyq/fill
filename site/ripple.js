@@ -8,20 +8,22 @@
   const shot = $('#shot');
   const tabs = $('.scenes');
   const labels = {
-    month: tr('近 30 天，Antigravity 用掉的 Token 最多。','In the last 30 days, Antigravity used the most tokens.'),
-    price: tr('换算成 API 等值，Claude Code 的估算费用最高。','By estimated API cost, Claude Code comes first.'),
+    month: tr('这 30 天的示例中，Antigravity 用掉的 Token 最多。','Antigravity used the most tokens in this 30-day sample.'),
+    price: tr('换算成 API 等值，估算费用最高的是 Claude Code。','Claude Code had the highest estimated API cost in the same period.'),
     share: tr('把总量和每日用量排在一起，发布前先预览。','Preview totals and daily usage side by side before publishing.'),
-    dark: tr('深色外观下，仍然能看清每个工具的走势。','The same 30 days of activity in dark mode.')
+    dark: tr('深色外观下的 30 天用量。','The same 30 days of activity in dark mode.')
   };
 
-  // Commit a new screenshot only after decoding it. A slow response cannot win a later click.
+  // Set the initial language synchronously. Later changes keep the previous
+  // picture on screen until the requested screenshot has decoded.
   let revision = 0;
   async function choose(key) {
     const id = ++revision;
     pressed('scene',key);
     positionSwitch(tabs);
-    const next = new Image();
-    next.src = 'assets/film/' + key + (en ? '-en' : '-zh') + '.webp';
+    const next = id === 1 ? shot : new Image();
+    const src = 'assets/film/' + key + (en ? '-en' : '-zh') + '.webp';
+    if (next.getAttribute('src') !== src) next.src = src;
     try {
       await next.decode();
     } catch {
@@ -32,8 +34,10 @@
       return;
     }
     if (id !== revision) return;
-    if (id > 1 && shot.src !== next.src && !reduce.matches) animate(shot);
-    shot.src = next.src;
+    if (shot.src !== next.src) {
+      if (!reduce.matches) animate(shot);
+      shot.src = next.src;
+    }
     shot.dataset.sceneName = key;
     shot.alt = labels[key];
     put('#shot-caption',labels[key]);
@@ -85,6 +89,21 @@
   addEventListener('hashchange',deepLink);
   deepLink();
 
+  // Only the activated icon moves.
+  for (const target of $$('#links a, .scenes button, .readings button, .sidepages button, .keys button')) {
+    target.addEventListener('click', () => {
+      if (reduce.matches || root.hasAttribute('data-keys') || document.hidden) return;
+      const item = $('.i', target) || $('img', target);
+      if (!item?.animate) return;
+      item.getAnimations().filter(a => a.id === 'tap').forEach(a => a.cancel());
+      item.animate([
+        {transform:'scale(.83)', offset:0},
+        {transform:'scale(1.13)', offset:.37},
+        {transform:'scale(1)', offset:1}
+      ], {duration:185, easing:'ease-out', id:'tap'});
+    });
+  }
+
   // The 36 poses share a single sheet, fetched only on interaction.
   const drop = $('.drop');
   const canvas = $('canvas',drop);
@@ -101,7 +120,7 @@
     pending = false;
   }
   async function ripple() {
-    if (pending || !ctx || reduce.matches) return;
+    if (pending || !ctx || reduce.matches || root.hasAttribute('data-keys')) return;
     pending = true;
     if (!sheet) {
       sheet = new Image();

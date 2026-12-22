@@ -84,16 +84,29 @@ extension View {
 /// An active page owns one cancellable clock. Reusing its date preserves the
 /// visible content on fast returns. Never replay missed ticks after a sleep.
 struct PageTimeline<Content: View>: View {
+    private struct Schedule: Equatable {
+        let interval: TimeInterval
+        let boundaries: [Date]
+        let until: Date?
+    }
+
     @State private var date = Date()
     let interval: TimeInterval
+    var boundaries: [Date] = []
+    var until: Date? = nil
     @ViewBuilder var content: (Date) -> Content
 
     var body: some View {
         content(date)
-            .pageTask(id: interval) {
+            .pageTask(id: Schedule(interval: interval, boundaries: boundaries, until: until)) {
                 let period = max(interval, 1)
                 while !Task.isCancelled {
-                    let remaining = period - Date().timeIntervalSince(date)
+                    if let until, date >= until { return }
+                    // Fire at a known reset even when the next refresh would be much later.
+                    let next = boundaries.reduce(date.addingTimeInterval(period)) { candidate, reset in
+                        reset > date && reset < candidate ? reset : candidate
+                    }
+                    let remaining = min(next, until ?? next).timeIntervalSinceNow
                     if remaining > 0, remaining <= period {
                         do { try await Task.sleep(for: .seconds(remaining)) }
                         catch { return }

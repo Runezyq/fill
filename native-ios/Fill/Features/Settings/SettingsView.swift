@@ -63,7 +63,6 @@ struct SettingsView: View {
     @AppStorage("features.pro-workspace.enabled.v1") private var proWorkspaceEnabled = true
     @State private var statusText: String?
     @Binding var editing: SettingsEditSession
-    var onOpenModeWizard: () -> Void = {}
     private var draft: AppSettings { editing.draft }
     private var settingsChanged: Bool { editing.hasChanges }
     private enum Field: Hashable { case reminder, handle }
@@ -98,21 +97,31 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - macOS Balanced Two-Column Studio Settings
+    // MARK: - macOS
 
     #if os(macOS)
-    @State private var preferencePane = 0
-    @State private var generalSectionCount = 0
+    private enum PreferencePane: Int { case general, agents, menu }
+    private enum GroupID { case appearance, system }
+    @State private var preferencePane = PreferencePane.general
+    @State private var expanded: GroupID?
     @State private var showAdvancedNotifications = false
 
+    private var panes: [CohesiveSegmentedBar<PreferencePane>.Item] {
+        var result: [CohesiveSegmentedBar<PreferencePane>.Item] = [.init(.general, "通用")]
+        if ModuleLibrary.shared.needsQuotas { result.append(.init(.agents, "Agent")) }
+        if ModuleLibrary.shared.activity { result.append(.init(.menu, "菜单栏")) }
+        return result
+    }
+
     private var macStudioBody: some View {
-        WorkspacePane(maxWidth: 856) {
+        WorkspacePane {
             HStack(spacing: 12) {
-                CohesiveSegmentedBar(items: [.init(0, "通用"), .init(1, "Agent"), .init(2, "用量与提醒"),
-                                             .init(3, "菜单栏"), .init(4, "数据")],
-                                     selection: $preferencePane, expandsHorizontally: true, label: "设置分类")
-                    .frame(maxWidth: 516)
-                    .accessibilityIdentifier("settings.pane")
+                if panes.count > 1 {
+                    CohesiveSegmentedBar(items: panes, selection: $preferencePane,
+                                         expandsHorizontally: true, label: "设置分类")
+                        .frame(width: 104 * CGFloat(panes.count))
+                        .accessibilityIdentifier("settings.pane")
+                }
                 Spacer(minLength: 0)
                 Button("保存更改") { saveSettings() }
                     .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
@@ -126,33 +135,25 @@ struct SettingsView: View {
             WorkspaceDestination(preferencePane) { pane in
                 VStack(alignment: .leading, spacing: 18) {
                     switch pane {
-                    case 1:
-                        if ModuleLibrary.shared.needsQuotas { macAgentVisibilityCard }
-                        else { ModuleLibraryButton(introduction: true) }
-                    case 2:
-                        macUsageAndAlertsCard
-                        if billingPlanningEnabled { macCatalogAndReportCard }
-                    case 3:
-                        if ModuleLibrary.shared.activity { macIslandAndMenuBarCard }
-                        else { ModuleLibraryButton(introduction: true) }
-                    case 4: macSyncAndBackupCard
-                    default:
+                    case .agents: macAgentVisibilityCard
+                    case .menu: macIslandAndMenuBarCard
+                    case .general:
                         if FillLaunch.localReview {
                             Label("本次仅在本机核验，自动发布、远程推送与同步已暂停。正常重启后恢复原设置。", systemImage: "desktopcomputer")
                                 .font(.callout).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        GeneralPreferenceSections(phase: $generalSectionCount) {
-                            macAppearanceCard
-                        } preferences: {
-                            macLanguageAndCurrencyCard
-                        } system: {
-                            macStartupCard
-                            macCompactAboutBar
+                        if ModuleLibrary.shared.activity || ModuleLibrary.shared.spending || billingPlanningEnabled {
+                            macUsageAndAlertsCard
                         }
+                        generalPreferences
+                        macCompactAboutBar
                     }
                 }
             }
+        }
+        .onChange(of: panes.map(\.value)) { _, updated in
+            if !updated.contains(preferencePane) { preferencePane = .general }
         }
         .fileImporter(isPresented: $selectingSyncFolder, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             do {
@@ -206,42 +207,73 @@ struct SettingsView: View {
         }
     }
 
-    /// A miniature of the current window, following the same system appearance and accent.
-    private struct AppearanceSample: View {
-        @Environment(\.colorSchemeContrast) private var contrast
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-            HStack(spacing: 0) {
-                VStack(spacing: 4) {
-                    ForEach(0..<3, id: \.self) { i in
-                        Capsule().fill(i == 0 ? BrandPalette.control : BrandPalette.ink.opacity(0.21))
-                            .frame(width: 10, height: 3)
+    private var generalPreferences: some View {
+        ContinuumCard(padding: 20, cornerRadius: 20) {
+            preferenceGroup(.appearance, name: "外观、语言与货币", symbol: "circle.lefthalf.filled") {
+                macAppearance
+                macLanguageAndCurrency
+                if billingPlanningEnabled {
+                    Divider()
+                    LabeledContent("默认月报署名") {
+                        TextField("选填", text: $editing.draft.handle)
+                            .focused($editingSettings, equals: .handle)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 200)
                     }
                 }
-                .frame(width: 18, height: 42)
-                .background(BrandPalette.mist.opacity(0.45))
-                VStack(alignment: .leading, spacing: 5) {
-                    Capsule().fill(BrandPalette.ink).frame(width: 16, height: 3)
-                    HStack(alignment: .bottom, spacing: 2) {
-                        ForEach([5, 9, 7, 14, 11], id: \.self) { height in
-                            Capsule().fill(BrandPalette.tide).frame(width: 4, height: CGFloat(height))
-                        }
-                    }
-                }.padding(.horizontal, 9)
             }
-            .background(BrandPalette.sheet)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(BrandPalette.ink.opacity(contrast == .increased ? 0.50 : 0.16), lineWidth: 1))
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
+            Divider()
+            preferenceGroup(.system, name: "启动与同步", symbol: "macwindow") {
+                macStartup
+                Divider()
+                macLedgerSync
+            }
+            Divider()
+            NavigationLink(value: MacDetailRoute.pricingCatalog) {
+                preferenceLabel(name: "价格目录", symbol: "tag", open: false)
+            }
+            .buttonStyle(WorkspacePressStyle())
+            .accessibilityIdentifier("settings.pricing")
+            Divider()
+            ModuleLibraryButton(introduction: ModuleLibrary.shared.enabled.isEmpty)
         }
     }
 
-    private var macAppearanceCard: some View {
-        ContinuumCard(padding: 18, cornerRadius: 18, emphasized: true) {
+    private func preferenceLabel(name: LocalizedStringKey, symbol: String, open: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 24)
+            Text(name).font(.body.weight(.medium))
+            Spacer()
+            Image(systemName: "chevron.right").font(.callout.weight(.medium))
+                .foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
+        }
+        .frame(minHeight: 24).contentShape(Rectangle())
+    }
+
+    private func preferenceGroup<Content: View>(
+        _ id: GroupID, name: LocalizedStringKey, symbol: String, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Button {
+                withAnimation(FillMotion.page(reduceMotion: reduceMotion)) {
+                    expanded = expanded == id ? nil : id
+                }
+            } label: {
+                preferenceLabel(name: name, symbol: symbol, open: expanded == id)
+            }
+            .buttonStyle(WorkspacePressStyle())
+            .accessibilityValue(expanded == id ? Text("已展开") : Text("已折叠"))
+            if expanded == id {
+                VStack(alignment: .leading, spacing: 14) { content() }
+                    .padding(.leading, 36).padding(.bottom, 6)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    private var macAppearance: some View {
+        Group {
             HStack(spacing: 12) {
-                AppearanceSample()
                 Text("外观").font(.headline).foregroundStyle(BrandPalette.ink)
                 Spacer(minLength: 12)
                 CohesiveSegmentedBar(items: [.init("system", "跟随系统", symbol: "circle.lefthalf.filled"),
@@ -253,14 +285,14 @@ struct SettingsView: View {
             }
             Divider()
             CodexLogoPicker()
-            CodexLogoPicker(menu: true)
         }
     }
 
-    private var macLanguageAndCurrencyCard: some View {
-        ContinuumCard(padding: 18, cornerRadius: 18) {
+
+    private var macLanguageAndCurrency: some View {
+        Group {
             HStack {
-                Label { Text("主题强调色") } icon: { Image(systemName: "paintpalette").frame(width: 20).foregroundStyle(BrandPalette.tide) }
+                Label { Text("主题强调色") } icon: { Image(systemName: "paintpalette").frame(width: 20).foregroundStyle(.primary) }
                 Spacer()
                 Picker("主题强调色", selection: Binding(
                     get: { BrandThemeStore.shared.tone },
@@ -274,35 +306,6 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     Text(BrandThemeStore.shared.customHex).font(.callout.monospaced()).foregroundStyle(.secondary)
                     Spacer(minLength: 4)
-                    ForEach(AppAccentSwatch.curated) { swatch in
-                        let isPicked = BrandThemeStore.shared.tone == .custom
-                            && BrandThemeStore.shared.customHex.caseInsensitiveCompare(swatch.hex) == .orderedSame
-                        Button {
-                            withAnimation(FillMotion.selection(reduceMotion: reduceMotion)) {
-                                BrandThemeStore.shared.customHex = swatch.hex
-                                BrandThemeStore.shared.tone = .custom
-                            }
-                        } label: {
-                            Circle()
-                                .fill(AppAccentTone.color(fromHex: swatch.hex))
-                                .frame(width: 18, height: 18)
-                                .overlay {
-                                    Circle()
-                                        .strokeBorder(Color.white.opacity(0.65), lineWidth: isPicked ? 2 : 0.6)
-                                }
-                                .overlay {
-                                    if isPicked {
-                                        Circle()
-                                            .strokeBorder(AppAccentTone.color(fromHex: swatch.hex), lineWidth: 1.5)
-                                            .padding(-2.5)
-                                    }
-                                }
-                        }
-                        .buttonStyle(WorkspacePressStyle())
-                        .help("\(swatch.name) (\(swatch.hex))")
-                        .accessibilityLabel("自定义颜色：\(swatch.name)")
-                    }
-                    Divider().frame(height: 16)
                     ColorPicker(
                         "自选颜色",
                         selection: Binding(
@@ -314,15 +317,12 @@ struct SettingsView: View {
                     .labelsHidden()
                     .help("打开系统取色器，自由选择任意强调色")
                     .accessibilityIdentifier("settings.accent-custom-picker")
-                    Text("自选")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
                 }
                 .padding(.top, 2)
             }
             Divider()
             HStack {
-                Label { Text("应用语言") } icon: { Image(systemName: "globe").frame(width: 20).foregroundStyle(BrandPalette.tide) }
+                Label { Text("应用语言") } icon: { Image(systemName: "globe").frame(width: 20).foregroundStyle(.primary) }
                 Spacer()
                 Picker("应用语言", selection: $appLanguage) {
                     Text("跟随系统").tag("system")
@@ -341,7 +341,7 @@ struct SettingsView: View {
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label { Text("默认显示币种") } icon: { Image(systemName: "banknote").frame(width: 20).foregroundStyle(BrandPalette.tide) }
+                    Label { Text("默认显示币种") } icon: { Image(systemName: "banknote").frame(width: 20).foregroundStyle(.primary) }
                     Text(exchangeRateCaption).font(.callout.monospacedDigit())
                         .padding(.leading, 28)
                         .foregroundStyle(store.settings.useCustomDisplayCurrency
@@ -383,12 +383,8 @@ struct SettingsView: View {
         }
     }
 
-    private var macStartupCard: some View {
-        ContinuumCard(padding: 18, cornerRadius: 16) {
-            ModuleLibraryButton()
-
-            Divider()
-
+    private var macStartup: some View {
+        Group {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("隐藏程序坞图标").font(.subheadline.weight(.medium))
@@ -445,10 +441,18 @@ struct SettingsView: View {
     private var macAgentVisibilityCard: some View {
         let discovered = agentBridge.discoveredAgents
         return ContinuumCard(padding: 18, cornerRadius: 18) {
-            SettingsCardHeader(title: "显示的 Agent", symbol: "slider.horizontal.3")
+            let enabledCount = agentVisibility.enabledSources.count +
+                discovered.filter { agentVisibility.isEnabled($0.source) }.count
+            HStack(spacing: 8) {
+                Text("已开启").foregroundStyle(.secondary)
+                Text(verbatim: String(enabledCount)).font(.system(size: 32, weight: .semibold, design: .rounded))
+                    .contentTransition(.numericText()).monospacedDigit()
+                    .animation(FillMotion.selection(reduceMotion: reduceMotion), value: enabledCount)
+                Text("个 Agent").foregroundStyle(.secondary)
+            }.font(.headline).accessibilityElement(children: .combine)
             Text(agentVisibility.usesExplicitMonitoring
-                 ? "开启后会读取该工具的本机记录。关闭时暂停读取，保留已授权的目录。"
-                 : "单独开关要在实时进度、菜单栏胶囊、算力日历与 GitHub 卡片中显示的 AI 工具。")
+                 ? "关闭后暂停读取，保留已授权的目录。"
+                 : "选择在概览、活动、菜单栏和卡片中显示的工具。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -814,78 +818,55 @@ struct SettingsView: View {
         }
     }
 
+    private func menuBarOption(_ title: LocalizedStringKey, detail: LocalizedStringKey,
+                               isOn: Binding<Bool>, id: String) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.medium))
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .accessibilityIdentifier("settings.dynamic-island.\(id)")
+    }
+
     private var macIslandAndMenuBarCard: some View {
         @Bindable var islandBind = island
         @Bindable var menuBind = menuBarPreferences
         return ContinuumCard(padding: 18, cornerRadius: 18) {
-            SettingsCardHeader(title: "菜单栏灵动胶囊", symbol: "sparkles.rectangle.stack")
-            CodexLogoPicker(menu: true)
-            Divider()
-
-            HStack(spacing: 8) {
-                ContinuumPulseDot(
-                    color: island.isNativeActive ? BrandPalette.accent : Color.secondary.opacity(0.5),
-                    active: island.isNativeActive,
-                    dotSize: 6
-                )
-                Text(AppLocalization.localize(island.statusText))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(island.isNativeActive ? .primary : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                if !island.areSystemActivitiesEnabled {
-                    Button("系统设置") { PlatformSettings.openNotifications(using: openURL) }
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("启用菜单栏胶囊")
-                        .font(.subheadline.weight(.medium))
-                    Text("使用原生加宽菜单栏胶囊，支持最多 4 项并发任务分格展示，点击展开实时进度与额度面板。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 16) {
+                Image(systemName: "menubar.rectangle")
+                    .font(.system(size: 30, weight: .light))
+                    .frame(width: 56, height: 56)
+                    .background(.primary.opacity(0.05), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(island.isEnabled ? "菜单栏胶囊" : "菜单栏图标").font(.title2.weight(.semibold))
+                    Text(AppLocalization.localize(island.isEnabled ? island.statusText : "菜单栏只显示图标，点按可查看用量。"))
+                        .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 10)
-                Toggle("启用菜单栏胶囊", isOn: $islandBind.isEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .accessibilityIdentifier("settings.dynamic-island.mode")
+                Spacer(minLength: 4)
+                if island.isEnabled {
+                    Button("预览胶囊") { island.previewIsland() }
+                        .buttonStyle(ContinuumGlassButtonStyle())
+                        .help("查看实际大小")
+                }
             }
-
             Divider()
-
+            menuBarOption("启用菜单栏胶囊", detail: "同时显示最多 4 个任务，点按可查看进度与额度。",
+                          isOn: $islandBind.isEnabled, id: "mode")
             if island.isEnabled {
-                Toggle(isOn: $islandBind.autoHideWhenIdle) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("空闲时自动隐藏")
-                            .font(.subheadline.weight(.medium))
-                        Text("已监测的 Agent 全部空闲 \(DynamicIslandPreferences.idleHideDelaySeconds) 秒后隐藏。有新任务、待审批或待回复时自动显示。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .toggleStyle(.switch)
-                .accessibilityIdentifier("settings.dynamic-island.auto-hide")
-
-                HStack {
-                    Text("灵动胶囊实时预览").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("预览灵动胶囊") {
-                        island.previewIsland()
-                    }
-                    .buttonStyle(ContinuumGlassButtonStyle())
-                }
+                menuBarOption("只显示 Agent 活动", detail: "隐藏切号时间、额度和用量提醒。点按仍可查看详情，系统通知不受影响。",
+                              isOn: $islandBind.activityOnly, id: "activity-only")
+                menuBarOption("空闲时自动隐藏",
+                              detail: "已监测的 Agent 全部空闲 \(DynamicIslandPreferences.idleHideDelaySeconds) 秒后隐藏。有新任务、待审批或待回复时自动显示。",
+                              isOn: $islandBind.autoHideWhenIdle, id: "auto-hide")
             } else {
                 HStack {
-                    Text("经典状态栏下拉布局").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Text("下拉面板布局").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     Spacer()
                     CohesiveSegmentedBar(
                         items: CodexMenuBarPreferences.Mode.allCases.map { .init($0, title: $0.title) },
@@ -909,65 +890,24 @@ struct SettingsView: View {
                     }
                 }
             }
+            Divider()
+            CodexLogoPicker(menu: true)
         }
+        .animation(FillMotion.selection(reduceMotion: reduceMotion), value: island.isEnabled)
     }
 
     private var macUsageAndAlertsCard: some View {
         ContinuumCard(padding: 18, cornerRadius: 18) {
-            SettingsCardHeader(title: "额度提醒与通知", symbol: "bell")
-            VStack(spacing: 2) {
-                if !ModuleLibrary.shared.activity && !ModuleLibrary.shared.spending {
-                    ModuleLibraryButton(introduction: true)
-                }
-                UsageBudgetButton()
-                if ModuleLibrary.shared.activity {
-                    Button {
-                        showingQuotaAlerts = true
-                    } label: {
-                        SettingsLinkRow(
-                            title: "额度低位、重置提醒与自动续跑",
-                            subtitle: "配置 5h / 7d 剩余 20% / 10% 低位预警、双窗可用重置提醒与自动续跑",
-                            symbol: "gauge.with.dots.needle.33percent"
-                        )
-                    }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.quota-alerts")
-
-                    NavigationLink(value: MacDetailRoute.codexApprovalReminders) {
-                        SettingsLinkRow(title: "Codex 审批提醒", subtitle: "需要人工批准时发出 Mac 通知", symbol: "hand.raised")
-                    }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.codex-approval-reminders")
-
-                    DisclosureGroup("高级扩展（手机推送与自动化）",
-                                    isExpanded: $showAdvancedNotifications.animation(FillMotion.page(reduceMotion: reduceMotion))) {
-                        VStack(spacing: 2) {
-                            NavigationLink(value: MacDetailRoute.remoteSentinel) {
-                                SettingsLinkRow(
-                                    title: "手机推送哨兵",
-                                    subtitle: "卡在审批、长任务完成或额度恢复时推 Bark / 飞书 / 钉钉 / 企微",
-                                    symbol: "antenna.radiowaves.left.and.right"
-                                )
-                            }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.pro-remote-sentinel")
-
-                            NavigationLink(value: MacDetailRoute.automationPlugins) {
-                                SettingsLinkRow(
-                                    title: "自动化与快捷指令",
-                                    subtitle: "Apple 快捷指令与提示音钩子",
-                                    symbol: "bolt.badge.automatic"
-                                )
-                            }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.pro-automation-plugins")
-                        }
-                        .padding(.top, 4)
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 6)
-                }
-            }
-
-            Divider()
-
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
+                Image(systemName: notifications.isEnabled ? "bell.badge" : "bell.slash")
+                    .font(.system(size: 30, weight: .light))
+                    .frame(width: 56, height: 56)
+                    .background(.primary.opacity(0.05), in: Circle())
+                    .contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("系统通知", systemImage: "bell.badge").font(.subheadline.weight(.medium))
-                    Text(notifications.macAlertSummary).font(.callout).foregroundStyle(.secondary)
+                    Text("用量与提醒").font(.title2.weight(.semibold))
+                    Text(verbatim: AppLocalization.localize(notifications.macAlertSummary)).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 if notifications.authorization == .notDetermined {
@@ -993,10 +933,54 @@ struct SettingsView: View {
             if let issue = notifications.usageDeliveryIssue {
                 Text(issue).font(.caption).foregroundStyle(.orange)
             }
+            if let error = notifications.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
+            Divider()
+            VStack(spacing: 4) {
+                UsageBudgetButton()
+                if ModuleLibrary.shared.activity {
+                    Button {
+                        showingQuotaAlerts = true
+                    } label: {
+                        SettingsLinkRow(
+                            title: "额度与自动续跑",
+                            subtitle: "余量不足或恢复时提醒",
+                            symbol: "gauge.with.dots.needle.33percent"
+                        )
+                    }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.quota-alerts")
 
+                    NavigationLink(value: MacDetailRoute.codexApprovalReminders) {
+                        SettingsLinkRow(title: "Codex 审批提醒", subtitle: "需要人工批准时发出 Mac 通知", symbol: "hand.raised")
+                    }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.codex-approval-reminders")
+
+                    DisclosureGroup("手机推送与自动化",
+                                    isExpanded: $showAdvancedNotifications.animation(FillMotion.page(reduceMotion: reduceMotion))) {
+                        VStack(spacing: 2) {
+                            NavigationLink(value: MacDetailRoute.remoteSentinel) {
+                                SettingsLinkRow(
+                                    title: "手机推送",
+                                    subtitle: "审批、任务完成与额度恢复",
+                                    symbol: "antenna.radiowaves.left.and.right"
+                                )
+                            }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.pro-remote-sentinel")
+
+                            NavigationLink(value: MacDetailRoute.automationPlugins) {
+                                SettingsLinkRow(
+                                    title: "自动化与快捷指令",
+                                    subtitle: "Apple 快捷指令与提示音钩子",
+                                    symbol: "bolt.badge.automatic"
+                                )
+                            }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.pro-automation-plugins")
+                        }
+                        .padding(.top, 4)
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 6)
+                }
+            }
             if billingPlanningEnabled {
                 HStack {
-                    Text("到期提前提醒（小时）").font(.subheadline)
+                    Text("订阅到期提前提醒（小时）").font(.subheadline)
                     Spacer()
                     TextField("24", value: $editing.draft.remindHours, format: .number)
                         .focused($editingSettings, equals: .reminder)
@@ -1006,13 +990,11 @@ struct SettingsView: View {
                         .accessibilityLabel("提前提醒小时数")
                 }
             }
-            if let error = notifications.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
         }
     }
 
-    private var macSyncAndBackupCard: some View {
-        ContinuumCard(padding: 18, cornerRadius: 18) {
-            SettingsCardHeader(title: "同步与备份", symbol: "externaldrive")
+    private var macLedgerSync: some View {
+        Group {
             if let folder = folderSync.folderName {
                 LabeledContent("同步文件夹", value: folder).font(.subheadline)
             }
@@ -1035,43 +1017,6 @@ struct SettingsView: View {
                         .buttonStyle(ContinuumGlassButtonStyle())
                         .disabled(folderSync.isSyncing)
                 }
-            }
-
-            Divider()
-
-            NavigationLink(value: MacDetailRoute.backupCenter(openImport: false)) {
-                SettingsLinkRow(title: "备份与恢复中心", subtitle: "自动快照、恢复预览与 JSON 迁移", symbol: "externaldrive.badge.timemachine")
-            }
-            .buttonStyle(WorkspacePressStyle())
-            .accessibilityIdentifier("settings.backup-center")
-        }
-    }
-
-    private var macCatalogAndReportCard: some View {
-        ContinuumCard(padding: 18, cornerRadius: 18) {
-            SettingsCardHeader(title: "目录与月报", symbol: "tag")
-
-            NavigationLink(value: MacDetailRoute.pricingCatalog) {
-                SettingsLinkRow(title: "价格目录", subtitle: "查看或刷新本机模型与套餐参考价", symbol: "tag")
-            }
-            .buttonStyle(WorkspacePressStyle())
-            .accessibilityIdentifier("settings.pricing")
-
-            Divider()
-
-            HStack {
-                Text("月报署名").font(.subheadline)
-                Spacer()
-                TextField("选填，如 @你的昵称", text: $editing.draft.handle)
-                    .focused($editingSettings, equals: .handle)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 200)
-            }
-
-            if settingsChanged {
-                Button("保存设置") { saveSettings() }
-                    .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                    .accessibilityIdentifier("settings.save")
             }
         }
     }
@@ -1168,9 +1113,6 @@ struct SettingsView: View {
     private var iosFormBody: some View {
         Form {
             Section {
-                NavigationLink { BackupCenterView() } label: {
-                    Label("备份与恢复", systemImage: "externaldrive.badge.timemachine")
-                }.accessibilityIdentifier("settings.backup-center")
                 NavigationLink { GettingStartedGuide() } label: { Label("使用指南", systemImage: "book.closed") }
                     .accessibilityIdentifier("settings.guide")
             }
@@ -1196,28 +1138,7 @@ struct SettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.accent-tone")
-                HStack(spacing: 10) {
-                    ForEach(AppAccentSwatch.curated) { swatch in
-                        let isPicked = BrandThemeStore.shared.tone == .custom
-                            && BrandThemeStore.shared.customHex.caseInsensitiveCompare(swatch.hex) == .orderedSame
-                        Button {
-                            BrandThemeStore.shared.customHex = swatch.hex
-                            BrandThemeStore.shared.tone = .custom
-                        } label: {
-                            Circle()
-                                .fill(AppAccentTone.color(fromHex: swatch.hex))
-                                .frame(width: 22, height: 22)
-                                .overlay {
-                                    if isPicked {
-                                        Circle()
-                                            .strokeBorder(Color.primary.opacity(0.65), lineWidth: 2)
-                                            .padding(-2)
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer()
+                if BrandThemeStore.shared.tone == .custom {
                     ColorPicker(
                         "自选颜色",
                         selection: Binding(
@@ -1226,7 +1147,6 @@ struct SettingsView: View {
                         ),
                         supportsOpacity: false
                     )
-                    .labelsHidden()
                     .accessibilityIdentifier("settings.accent-custom-picker")
                 }
                 Toggle(isOn: $billingPlanningEnabled) {
@@ -1356,36 +1276,3 @@ struct SettingsView: View {
         if store.updateSettings(value) { editing.acceptReplacement(store.settings); statusText = "设置已保存" }
     }
 }
-
-#if os(macOS)
-/// Commit the toolbar first, then append the three control groups from
-/// top to bottom. State lives above the category switch, so returning to
-/// General never replays this first-open sequence.
-private struct GeneralPreferenceSections<Appearance: View, Preferences: View, System: View>: View {
-    @Binding var phase: Int
-    @ViewBuilder var appearance: () -> Appearance
-    @ViewBuilder var preferences: () -> Preferences
-    @ViewBuilder var system: () -> System
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if phase >= 1 { appearance().transition(.opacity) }
-            if phase >= 2 { preferences().transition(.opacity) }
-            if phase >= 3 { system().transition(.opacity) }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(reduceMotion ? nil : FillMotion.gentleFade, value: phase)
-        .pageTask {
-            // Leave a presentation opportunity between expensive native menu
-            // layouts. This task is cancelled when the page goes inactive.
-            while phase < 3 {
-                do { try await Task.sleep(for: .seconds(1.0 / 60)) }
-                catch { return }
-                guard !Task.isCancelled else { return }
-                phase += 1
-            }
-        }
-    }
-}
-#endif

@@ -114,9 +114,21 @@ struct AntigravityQuotaTable: View {
                 let cell = pool[kind]
                 let label = kind == .fiveHour ? "5 小时" : "7 天"
                 VStack(alignment: .trailing, spacing: 2) {
-                    HStack(spacing: 4) {
+                    let reading = HStack(spacing: 4) {
                         Text(verbatim: label).foregroundStyle(.secondary)
                         Text(verbatim: value(cell)).foregroundStyle(tone(cell))
+                    }
+                    if !popover, let remaining = cell.current?.remaining {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 5) {
+                                FillMark(remaining: remaining).frame(width: 16, height: 16)
+                                    .accessibilityHidden(true)
+                                reading
+                            }
+                            reading
+                        }
+                    } else {
+                        reading
                     }
                     if popover, let sample = cell.sample {
                         if cell.lastKnown {

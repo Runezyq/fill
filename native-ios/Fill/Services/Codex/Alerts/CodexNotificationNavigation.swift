@@ -5,13 +5,12 @@ import AppKit
 
 @MainActor @Observable
 final class CodexNotificationNavigation {
-    enum Destination { case quota, alerts, trends, settings }
+    enum Destination { case quota, activity, alerts, trends, settings, accounts }
     private(set) var revision = 0
     private(set) var hasPendingRequest = false
     private(set) var destination = Destination.quota
-    @ObservationIgnored private var pendingAlertsPresentation = false
-    @ObservationIgnored private var pendingQuotaPresentation = false
-    @ObservationIgnored private var pendingTrendsPresentation = false
+    private(set) var presentationRevision = 0
+    @ObservationIgnored private var pendingPresentation: Destination?
     var alertsSheetVisible = false
     @ObservationIgnored private var sheetObserver: NSObjectProtocol?
     @ObservationIgnored var openMainWindow: (() -> Void)?
@@ -22,6 +21,8 @@ final class CodexNotificationNavigation {
         }
     }
     func openQuota() { request(.quota) }
+    func openAccounts() { request(.accounts) }
+    func openActivity() { request(.activity) }
     func openAlerts() { request(.alerts) }
     func openTrends() { request(.trends) }
     func openSettings() { request(.settings) }
@@ -32,23 +33,15 @@ final class CodexNotificationNavigation {
         openMainWindow?()
     }
     func resumeAfterSheet() { if hasPendingRequest { revision &+= 1 } }
-    func markHandled(prepareAlerts: Bool = false, prepareTrends: Bool = false, prepareQuota: Bool = false) {
+    func markHandled(presentInActivity: Bool = false) {
         hasPendingRequest = false
-        pendingAlertsPresentation = prepareAlerts
-        pendingTrendsPresentation = prepareTrends
-        pendingQuotaPresentation = prepareQuota
+        pendingPresentation = presentInActivity ? destination : nil
+        if presentInActivity { presentationRevision &+= 1 }
     }
-    func takeAlertsPresentation() -> Bool {
-        defer { pendingAlertsPresentation = false }
-        return pendingAlertsPresentation
-    }
-    func takeTrendsPresentation() -> Bool {
-        defer { pendingTrendsPresentation = false }
-        return pendingTrendsPresentation
-    }
-    func takeQuotaPresentation() -> Bool {
-        defer { pendingQuotaPresentation = false }
-        return pendingQuotaPresentation
+
+    func takePresentation() -> Destination? {
+        defer { pendingPresentation = nil }
+        return pendingPresentation
     }
     deinit { if let sheetObserver { NotificationCenter.default.removeObserver(sheetObserver) } }
 }

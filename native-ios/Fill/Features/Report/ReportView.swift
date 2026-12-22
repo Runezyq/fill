@@ -30,7 +30,6 @@ struct ReportView: View {
         Group {
             #if os(macOS)
             ContinuumPageShell(
-                eyebrow: "LEDGER · STATEMENT",
                 title: "月度账单",
                 subtitle: selectedStatement == nil ? "归档会保留此刻的账单，后续更改不影响已存档的月份。" : "正在查看 \(selectedStatement?.month ?? "") 已保存的历史月报"
             ) {
@@ -97,7 +96,7 @@ struct ReportView: View {
         return VStack(alignment: .leading, spacing: 20) {
             AdaptiveColumns(wide: wide) {
                 VStack(spacing: 18) {
-                    monthTimelineCard.continuumScrollBand()
+                    monthTimelineCard
                     if displayedBackup.accounts.isEmpty {
                         ContinuumCard {
                             Text(selectedStatement == nil ? "添加服务后会生成月报。" : "可点「编辑」补充这份月报的费用。")
@@ -117,12 +116,8 @@ struct ReportView: View {
                     .frame(maxWidth: 440)
                     .frame(maxWidth: .infinity)
                 }
-                .continuumScrollBand()
             }
 
-            Text("完整数据可在「设置 → 备份与恢复」中导出备份。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 

@@ -4,15 +4,6 @@ import Observation
 import SwiftUI
 import FillCore
 
-/// Signal bus for cross-tab jump requests into CodexDashboard without recreating its hosting controller.
-@MainActor
-@Observable
-final class CodexDashboardSignals {
-    var focusRequest = 0
-    var alertsRequest = 0
-    var trendsRequest = 0
-}
-
 /// Stable reference bundle of app-wide @Observable stores injected once into each isolated page host.
 @MainActor
 struct MacPageEnvironmentBundle {
@@ -21,7 +12,6 @@ struct MacPageEnvironmentBundle {
     let cloud: CloudSyncService
     let folderSync: FolderSyncService
     let exchangeRates: ExchangeRateStore
-    let backupCenter: BackupCenterStore
     let updateService: AppUpdateService
     let codexMonitor: CodexMonitorStore
     let antigravityMonitor: AntigravityMonitorStore
@@ -67,7 +57,6 @@ struct MacPageEnvironment: ViewModifier {
             .environment(env.cloud)
             .environment(env.folderSync)
             .environment(env.exchangeRates)
-            .environment(env.backupCenter)
             .environment(env.updateService)
             .environment(env.codexMonitor)
             .environment(env.antigravityMonitor)

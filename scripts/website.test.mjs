@@ -1,5 +1,6 @@
 import { formatRelease } from '../.github/release-notes.mjs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -205,6 +206,153 @@ test('the two introductions link to real files and account for the whole sample'
     for (const [, ref] of body.matchAll(/(?:\]\(|\bsrc(?:set)?=")([^)"\s#]+)/g)) {
       if (/^https:\/\//.test(ref)) continue;
       assert.ok(existsSync(join(root, ref)), 'Missing local reference ' + ref);
+    }
+  }
+});
+
+const readAsset = name => readFileSync(new URL('../site/' + name, import.meta.url));
+const script = readAsset('water.js').toString();
+const noop = () => {};
+
+function gauge({ reduced = false, decode = () => Promise.resolve(), canvas = true } = {}) {
+  const jobs = new Map(), drawings = [];
+  let id = 0;
+  const ctx = { clearRect: noop, drawImage: (image, sx, sy) => drawings.push([image.src, sx, sy]) };
+  const nodes = {
+    img: { src: 'assets/water/level-22.webp' },
+    canvas: { getContext: () => canvas ? ctx : null, hidden: true },
+    '.instrument': { getBoundingClientRect: () => ({ bottom: 300 }) },
+    '.readings': { addEventListener: noop }
+  };
+  const ui = {
+    style: { setProperty: noop },
+    toggleAttribute: (key, value) => { ui[key] = value; },
+    querySelector: key => nodes[key]
+  };
+  const env = {
+    document: { addEventListener: noop, documentElement: { hasAttribute: () => false } },
+    Image: class { decode() { return decode(this.src); } },
+    performance: { now: () => 0 },
+    requestAnimationFrame: callback => { jobs.set(++id, callback); return id; },
+    cancelAnimationFrame: key => jobs.delete(key)
+  };
+  runInNewContext(script, env, {filename: 'water.js'});
+  const update = env.createWaterGauge(ui, { matches: reduced, addEventListener: noop });
+  const tick = now => {
+    const scheduled = [...jobs.values()];
+    jobs.clear();
+    scheduled.forEach(fn => fn(now));
+  };
+  return { update, ui, jobs, drawings, tick, ...nodes };
+}
+
+test('one dot per percent with independent quota windows and a native fallback', () => {
+  const meters = [...html.matchAll(/<meter max="100" value="(\d+)"[^>]*>/g)];
+  assert.equal(meters.length, 4);
+  assert.ok(meters.every(([tag]) => !tag.includes('hidden') && tag.includes('aria-label')));
+  const code = readAsset('app.js').toString();
+  const section = code.slice(code.indexOf('const dotPositions'), code.indexOf('const matrices'));
+  function element(name) {
+    return {
+      name, children: [], setAttribute(key, value) { this[key] = value; },
+      append(...nodes) { this.children.push(...nodes); }
+    };
+  }
+  const makeMatrix = runInNewContext(section + '\nquotaMatrix', {
+    document: { createElementNS: (_, name) => element(name) }
+  });
+  const windows = meters.map(([, n]) => {
+    const meter = { value: Number(n), after(chart) { this.chart = chart; } };
+    const render = makeMatrix(meter);
+    render();
+    assert.ok(meter.hidden);
+    assert.equal(meter.chart['aria-hidden'], 'true');
+    const [track, fill] = meter.chart.children;
+    assert.equal(new Set(track.d.split('M').slice(1)).size, 100);
+    return { meter, render, count: () => fill.d.split('M').length - 1 };
+  });
+  const counts = windows.map(w => w.count());
+  assert.deepEqual(counts, meters.map(([, n]) => Number(n)));
+  for (const n of [0, 1, 99, 100, 25]) {
+    windows[2].meter.value = n;
+    windows[2].render();
+    counts[2] = n;
+    assert.deepEqual(windows.map(w => w.count()), counts);
+  }
+});
+
+test('the water illustration ships its stills and animation frames alongside the static page', () => {
+  const html = readAsset('index.html').toString();
+  const include = html.indexOf('src="water.js"');
+  assert.ok(include >= 0 && html.indexOf('src="app.js"') > include);
+  for (const image of ['level-22', 'level-55', 'level-68', 'level-72', 'shore', 'scale-0', 'scale-1']) {
+    assert.equal(readAsset('assets/water/' + image + '.webp').toString('ascii', 8, 12), 'WEBP');
+  }
+});
+
+test('an out-of-order decode cannot restore an earlier window or start an idle animation', async () => {
+  let resolve;
+  const waiting = new Promise(done => { resolve = done; });
+  const page = gauge({decode: src => src.includes('level-68') ? waiting : Promise.resolve()});
+  const old = page.update(68);
+  await page.update(72);
+  page.tick(100);
+  assert.equal(page.canvas.hidden, false);
+  assert.equal(page.jobs.size, 1);
+  page.tick(600);
+  resolve();
+  await old;
+  assert.equal(page.img.src, 'assets/water/level-72.webp');
+  assert.equal(page.img.hidden, false);
+  assert.equal(page.jobs.size, 0);
+});
+
+test('a failed reading while the water moves cancels the animation, including after recovery', async () => {
+  const page = gauge();
+  await page.update(68);
+  page.tick(150);
+  await page.update(68, true);
+  assert.equal(page.ui['data-stale'], true);
+  assert.equal(page.jobs.size, 0);
+  await page.update(22, false, true);
+  assert.equal(page.ui['data-stale'], false);
+  assert.equal(page.img.hidden, false);
+  assert.equal(page.canvas.hidden, true);
+  assert.equal(page.jobs.size, 0);
+});
+
+test('reduced motion preserves distinct empty, nearly empty, nearly full and full readings', async () => {
+  const page = gauge({reduced: true});
+  for (const value of [0, 1, 99, 100]) await page.update(value);
+  assert.equal(new Set(page.drawings.map(frame => frame.join('/'))).size, 4);
+  assert.equal(page.jobs.size, 0);
+});
+
+test('a missing image or unavailable canvas never leaves a stale reading and a retry can succeed', async () => {
+  let fail = true;
+  const page = gauge({canvas: false, decode: () => fail ? Promise.reject() : Promise.resolve()});
+  await page.update(55);
+  assert.ok(page.img.hidden && page.canvas.hidden);
+  fail = false;
+  await page.update(55);
+  assert.equal(page.img.src, 'assets/water/level-55.webp');
+  assert.equal(page.img.hidden, false);
+  assert.equal(page.jobs.size, 0);
+});
+
+test('both card themes and languages use the 30 days shown in the overview', () => {
+  const total = read(join(root, 'README.md')).match(/\d{1,3}(?:,\d{3}){2}/)[0];
+  for (const suffix of ['', '-dark', '-en', '-en-dark']) {
+    const sample = name => read(join(site, 'assets', 'sample-' + name + suffix + '.svg'));
+    const stats = sample('stats');
+    const daily = sample('daily');
+    assert.ok(stats.includes('>' + total + '</text>'));
+    assert.equal(daily.split('data-day=').length - 1, 30);
+    assert.ok(daily.includes('28 / 30'));
+    assert.ok([stats, daily].every(card => card.includes('11,931,210')));
+    for (const card of [stats, daily]) {
+      assert.ok(card.includes('lang="' + (suffix.includes('-en') ? 'en' : 'zh-Hans') + '"'));
+      assert.doesNotMatch(card, /<(?:script|foreignObject|image)\b|(?:xlink:)?href=/i);
     }
   }
 });

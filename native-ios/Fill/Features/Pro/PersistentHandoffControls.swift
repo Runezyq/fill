@@ -62,14 +62,14 @@ struct PersistentHandoffControls: View {
                                 .tag(session.id)
                         }
                     }.pickerStyle(.menu)
-                    Text("备用账号按勾选顺序尝试").font(.callout).foregroundStyle(.secondary)
+                    Text("按选中顺序尝试切换").font(.callout).foregroundStyle(.secondary)
                     ForEach(accounts.handoffBackups) { account in
                         Toggle(isOn: Binding(get: { allowed.contains(account.id) }, set: { value in
                             allowed.removeAll { $0 == account.id }
                             if value { allowed.append(account.id) }
                         })) {
                             HStack {
-                                Text(verbatim: account.alias)
+                                Text(verbatim: accounts.accountCaption(account))
                                 Spacer()
                                 if let index = allowed.firstIndex(of: account.id) {
                                     Text("顺序 \(index + 1)").foregroundStyle(.secondary).monospacedDigit()
@@ -145,7 +145,7 @@ struct GuidedAntigravityTransfer: View {
                 Spacer()
                 Menu("切换并继续会话…") {
                     ForEach(choices) { entry in
-                        Button { choice = entry } label: { Text(verbatim: entry.target.alias) }
+                        Button { choice = entry } label: { Text(verbatim: accounts.accountCaption(entry.target)) }
                     }
                 }
                 .fixedSize()
@@ -157,7 +157,7 @@ struct GuidedAntigravityTransfer: View {
                 Button("继续登录") { begin(entry) }
                 Button("取消", role: .cancel) {}
             } message: { entry in
-                Text("将退出当前 Antigravity 登录并重新打开应用。请在浏览器中选择「\(entry.target.alias)」。仅当你有权使用该订阅和会话时继续。确认额度后会通过 CLI 续跑「\(entry.session.title)」一次。")
+                Text("将退出当前 Antigravity 登录并重新打开应用。请在浏览器中选择「\(accounts.accountCaption(entry.target))」。仅当你有权使用该订阅和会话时继续。确认额度后会通过 CLI 续跑「\(entry.session.title)」一次。")
             }
         } else if let execution = resume.guidedExecution {
             switch execution {

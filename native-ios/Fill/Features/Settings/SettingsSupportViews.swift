@@ -1,32 +1,6 @@
 #if os(macOS)
 import SwiftUI
 
-struct SettingsCardHeader: View {
-    let title: String
-    let symbol: String
-    var subtitle: String? = nil
-
-    var body: some View {
-        HStack(spacing: 9) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(BrandPalette.accent.opacity(0.12))
-                    .frame(width: 28, height: 28)
-                Image(systemName: symbol)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(BrandPalette.accent)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(LocalizedStringKey(title)).font(.subheadline.weight(.bold))
-                if let subtitle {
-                    Text(LocalizedStringKey(subtitle)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-        }
-    }
-}
-
 struct SettingsLinkRow: View {
     let title: String
     let subtitle: String
@@ -37,7 +11,7 @@ struct SettingsLinkRow: View {
         HStack(spacing: 11) {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(BrandPalette.accent)
+                .foregroundStyle(.primary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 1.5) {
                 HStack(spacing: 6) {

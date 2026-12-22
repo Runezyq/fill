@@ -20,7 +20,7 @@ extension GitHubCardSVGRenderer.Sheet {
         let dates = summary.dailySeries
         let peak = Double(max(1, summary.windowTotalTokens))
         let bottom = rule - 19
-        var chart = "<circle cx=\"29\" cy=\"126\" r=\"4.5\" fill=\"\(row.color)\"/>"
+        var chart = "<circle cx=\"29\" cy=\"126\" r=\"4.5\" fill=\"\(p.accent)\"/>"
         chart += SVG.label(row.name, x: 44, y: 131, color: p.ink, size: 15, maxWidth: 228, weight: 600)
         guard !dates.isEmpty, summary.windowTotalTokens > 0 else {
             let note = english ? "No records for the last \(summary.windowDays) days" : "\(period)暂无用量记录"
@@ -79,7 +79,7 @@ extension GitHubCardSVGRenderer.Sheet {
             let x = 24 + Double(i) * spacing + (spacing - width) / 2
             let h = min(plot, Double(point.totalTokens) / peak * plot)
             let highlighted = i == peakIndex
-            let fill = highlighted ? p.ink : p.accent
+            let fill = highlighted ? p.ink : p.heatmap[3]
             output += mark(point, x: x, y: bottom - h, width: width, height: h,
                            radius: min(3.5, width / 3, h / 2), fill: fill)
             if highlighted {

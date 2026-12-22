@@ -1,50 +1,35 @@
-# 换到新版前，先备份账本
+# 更新与回退 · Upgrading Fill
 
-[中文](#从一份可恢复的备份开始) · [English](#before-you-switch)
+[中文](#更新前) · [English](#before-you-switch)
 
-## 从一份可恢复的备份开始
+## 更新前
 
-盏 · Fill 从 1.0.0（Build 23）起使用独立的应用标识，1.0.1 沿用该标识。从 1.0.0 更新时，请先备份账本，在新版核对原数据，无需重复导入。此前的安装可能使用不同的数据容器、后台助手和钥匙串授权。请保留原应用和备份，先核对账本再迁移。第一次使用可以跳过迁移。
+1.0.2 Tide 沿用已有存储位置。**应用内备份中心、定时备份和手动恢复入口已移除。** 更新不会清理以前的存档。如果需要从 JSON 恢复，请先在支持该格式的旧版中完成并核对，保留独立副本。
 
-1. 在原应用中打开「设置 → 备份与恢复」。导出当前账本为 JSON，放在应用数据目录之外的私密位置。保留原应用、原来的本机备份和单独导出的文件。文件可能包含账号名、金额和备注，请勿放进公开仓库。
-2. 记下日期、账号数、到期项、用量和最近一个月的月报。暂停已启用的自动发布、账号接力和跨设备同步，正常退出原应用。不要同时运行两套账号助手。
-3. 在独立目录启动新构建，初次核对时可加 `--local-review`。这只暂停本次应用进程的外发与同步，不会停止另行运行的程序或插件。新应用若也有账本，请先单独导出。
-4. 从「备份与恢复」选择导入，先看预览，核对份数、日期和账号。取消预览不会改写账本。确认恢复会替换目标账本，应用先为目标原数据建立保护备份。不要把它当成合并操作。
-5. 关闭再打开，核对到期项和用量是否仍属于正确的账号。核对月报和计算设置，再导出一次。全部吻合后再按需连接工具。恢复时会生成新的内部记录编号，不能用两个 JSON 的字节是否完全相同来判断成功。
-6. 如发现异常，先暂停同步和助手，保留两份导出文件。恢复目标应用自己的保护备份，或退出新构建，回到原应用和原数据。无需删除原来的容器。
+1. 先记录账号数、最近使用日期、订阅金额、提醒设置和同步状态。暂停自动发布、账号接力及同步，正常退出原应用。
+2. 使用系统备份或现有的独立副本保留原应用与账本。若来自更早的独立容器，不要把空账本写回同步位置。请勿把本机数据和凭据放进公开仓库。
+3. 更新后先在本机核对原有数据，退出并重新打开，确认记录仍在。通过后再恢复同步和自动化。不要让两套助手同时运行。
+4. 若记录缺失，停止写入和同步，保留现状。退出新版，使用与原账本匹配的原应用和数据副本。重新授权目录或通知前先核对应用身份。
 
-## 1.0.1 的恢复预览
+### 旧版 JSON 仅适用于 1.0.1 等保留恢复入口的版本
 
-- 每份订阅保留原币种和账本记录的续费时间。只对同币种的订阅月费求和。按量费用、充值和余额单列，不使用当前汇率改写旧值。
-- 明细按记录编号匹配，先列将移除和更新的账号。同名可以是不同记录，编号相同也应核对服务和金额。读取不到当前账本时，只展示备份内容，先保留原文件才允许恢复。
-- Mac 上的连接建议按照服务类别列出，只查看本机已知的目录接入状态。读到记录不代表登录的是备份里的账号。连接和凭据不会随账本恢复。
-- 在预览期间改动了账本，点「刷新预览」后再决定。若按取消或直接关闭，原账本保持不变。成功恢复后再次导入同一份备份，内容一致时恢复按钮不可用。
-
-## 需要单独处理的内容
-
-- 可携带的账本包含账号、到期项、用量、计算设置和月度快照。单个导入文件上限为 20 MB。
-- 备份不会把钥匙串凭据、登录会话、工具目录授权、通知权限、历史趋势缓存、同步日志、GitHub 发布授权和后台服务注册带到新容器。不要手动复制凭据或助手状态。
-- 新构建需要重新选择本机目录、核对账号、授权通知，按需配置助手。开启发布前，请再次核对仓库地址、默认分支和公开字段。若主页仓库改过名，请先更新本地副本的 origin。
-- 本地临时签名包不能据此认定有 iCloud 权限。启用云同步前，须使用有权限的签名和 CloudKit 容器，确认设备连接同一正确容器，先在一台设备验证。此步骤不会搬迁旧云端记录。
-
-## 在隔离目录复验
-
-测试创建两套临时文件和独立偏好，写入模拟账号、用量、到期日与月报，执行导出、导入预览、恢复、重新打开、再导出和保护备份核对。它不连接真实的账号或 iCloud。
-
-```sh
-swift test --package-path native-ios/Tests/MacBackupCenter \
-  --filter testPortableLedgerAcrossApplicationContainers
-```
+从 1.0.0 更新到 1.0.1 通常无需导入。若确需在 1.0.1 使用「备份与恢复」，先预览账号增减、月费与续费日。确认恢复会替换目标账本。登录凭据、会话、助手状态、文件夹权限和发布授权均不会随账本迁移。
 
 ## Before you switch
 
-Fill 1.0.1 keeps the identifier introduced in 1.0.0 (build 23). If you are updating from 1.0.0, back up the ledger and check the existing data in the new app before importing anything. Existing installations may use different data containers and helpers. Keep your old app and exported ledger. New users can skip migration.
+Fill 1.0.2 Tide keeps the same storage location and retires the in-app backup center, scheduled backups and manual restore. Existing archives are left alone. If you need to restore an old JSON export, do so in a compatible older version and verify the result first.
 
-1. Export the ledger from **Settings → Backup and Restore** to a private location outside the container. Keep a separate copy of any existing target ledger. Pause publishing, handoff and sync before quitting the old app.
-2. Launch the new build separately. Preview the JSON before confirming. Restore replaces the destination ledger and creates a protective backup first. Cancel if the preview differs from what you expect.
-3. Reopen the app and check accounts, linked usage, expiries, monthly statements and calculation settings. Export again. Internal IDs are regenerated on restore. Roll back using the protective snapshot or the original app if needed.
-4. Reconnect authorized folders, credentials, helpers, notifications and publishing individually. A portable ledger does not transfer login state, cached trends, journal ownership or cloud data. Verify signing and the new CloudKit container before enabling sync.
+1. Note account counts, recent usage, subscriptions, reminders and sync status. Pause publishing, handoff and sync, then quit the app.
+2. Keep independent copies of the prior app and its data. Keep private data out of public repositories.
+3. Check the existing ledger after upgrading and after reopening the app. Only then resume sync and automated tasks.
+4. If anything is missing, stop writes and sync. Preserve the current files and return to the matching earlier app and data. Do not run two helpers at once.
 
-The test above exercises independent stores using synthetic data. It does not verify live iCloud or Keychain migration.
+Upgrades from 1.0.0 to 1.0.1 normally reuse the ledger. The legacy restore in 1.0.1 replaces the target ledger. Logins, permissions and publishing approvals must be checked separately.
 
-In the 1.0.1 restore preview, compare recurring fees in their original currencies and check renewal dates and removed entries. The Mac lists potentially related tools based on their service. A local record does not verify the account holder. If the ledger changes during review, refresh the preview first. You can cancel without modifying the ledger.
+## 本地回归 · Local checks
+
+```sh
+swift test --package-path native-ios/Tests/MacLedgerStore
+```
+
+测试使用隔离目录，核对读写、重开、损坏保护、同步中途断开与保留历史存档。它不会验证个人 iCloud 账号或真实设备间同步。

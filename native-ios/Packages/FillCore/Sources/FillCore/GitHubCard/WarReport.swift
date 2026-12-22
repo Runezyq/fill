@@ -5,7 +5,15 @@ public enum WarReportPeriod: Hashable, Codable, Sendable {
     case year(Int)
     case month(year: Int, month: Int)
 
-    public var defaultTitle: String {
+    public var defaultTitle: String { title(in: .zhHans) }
+
+    public func title(in language: GitHubCardLanguage) -> String {
+        if language == .en {
+            switch self {
+            case .year(let y): return "\(y) · AI usage"
+            case .month(let y, let m): return String(format: "%04d-%02d · AI usage", y, m)
+            }
+        }
         switch self {
         case .year(let y):
             return "\(y) · AI 使用年报"
@@ -71,73 +79,6 @@ public enum WarReportAmountMode: String, Codable, CaseIterable, Hashable, Sendab
     }
 }
 
-/// Curated high-contrast accent palettes (>= 4.5:1 text contrast on card surfaces).
-public enum WarReportAccentPreset: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
-    case ocean
-    case emerald
-    case violet
-    case amber
-    case crimson
-    case slate
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .ocean: return "静谧蓝"
-        case .emerald: return "翡翠绿"
-        case .violet: return "极客紫"
-        case .amber: return "暖琥珀"
-        case .crimson: return "朱砂红"
-        case .slate: return "石青灰"
-        }
-    }
-
-    public var accentHexLight: String {
-        switch self {
-        case .ocean: return "#1D4ED8"
-        case .emerald: return "#047857"
-        case .violet: return "#6D28D9"
-        case .amber: return "#B45309"
-        case .crimson: return "#BE123C"
-        case .slate: return "#334155"
-        }
-    }
-
-    public var accentHexDark: String {
-        switch self {
-        case .ocean: return "#60A5FA"
-        case .emerald: return "#34D399"
-        case .violet: return "#A78BFA"
-        case .amber: return "#FBBF24"
-        case .crimson: return "#FB7185"
-        case .slate: return "#94A3B8"
-        }
-    }
-
-    public var secondaryHexLight: String {
-        switch self {
-        case .ocean: return "#0EA5E9"
-        case .emerald: return "#14B8A6"
-        case .violet: return "#EC4899"
-        case .amber: return "#F59E0B"
-        case .crimson: return "#F97316"
-        case .slate: return "#64748B"
-        }
-    }
-
-    public var secondaryHexDark: String {
-        switch self {
-        case .ocean: return "#38BDF8"
-        case .emerald: return "#2DD4BF"
-        case .violet: return "#F472B6"
-        case .amber: return "#FCD34D"
-        case .crimson: return "#FB923C"
-        case .slate: return "#CBD5E1"
-        }
-    }
-}
-
 public enum WarReportAppearance: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
     case light
     case dark
@@ -166,9 +107,9 @@ public struct WarReportOptions: Equatable, Sendable {
     public var customTitle: String?
     public var signature: String?
     public var hiddenTagIDs: Set<String>
-    public var accent: WarReportAccentPreset
     public var appearance: WarReportAppearance
     public var theme: ShareCardTheme
+    public var language: GitHubCardLanguage
 
     public var themeVariant: GitHubCardTheme { appearance == .dark ? .dark : .light }
 
@@ -182,9 +123,9 @@ public struct WarReportOptions: Equatable, Sendable {
         customTitle: String? = nil,
         signature: String? = nil,
         hiddenTagIDs: Set<String> = [],
-        accent: WarReportAccentPreset = .ocean,
         appearance: WarReportAppearance = .dark,
-        theme: ShareCardTheme = .automatic
+        theme: ShareCardTheme = .automatic,
+        language: GitHubCardLanguage = .zhHans
     ) {
         self.period = period
         self.currency = currency
@@ -195,9 +136,9 @@ public struct WarReportOptions: Equatable, Sendable {
         self.customTitle = customTitle
         self.signature = signature
         self.hiddenTagIDs = hiddenTagIDs
-        self.accent = accent
         self.appearance = appearance
         self.theme = theme
+        self.language = language
     }
 
     public static func sanitizeText(_ raw: String?, maxLength: Int) -> String? {
@@ -221,23 +162,27 @@ public struct WarReportAgentShare: Equatable, Identifiable, Sendable {
     public let displayName: String
     public let tokens: Int64
     public let ratio: Double
-    public let accentHexLight: String
-    public let accentHexDark: String
+
+    /// Even two non-zero counts can round to 100% and 0%, including after Double conversion.
+    public func percentage(among count: Int) -> String {
+        guard tokens > 0 else { return "0%" }
+        guard count > 1 else { return "100%" }
+        let percent = ratio * 100
+        if percent < 1 { return "<1%" }
+        if percent > 99 { return ">99%" }
+        return String(format: "%.0f%%", percent)
+    }
 
     public init(
         id: String,
         displayName: String,
         tokens: Int64,
-        ratio: Double,
-        accentHexLight: String,
-        accentHexDark: String
+        ratio: Double
     ) {
         self.id = id
         self.displayName = displayName
         self.tokens = tokens
         self.ratio = ratio
-        self.accentHexLight = accentHexLight
-        self.accentHexDark = accentHexDark
     }
 }
 
@@ -266,6 +211,19 @@ public struct WarReportRhythm: Equatable, Sendable {
 }
 
 public struct WarReportFactTag: Equatable, Identifiable, Sendable {
+    public enum Kind: String, CaseIterable, Sendable {
+        case primaryAgent = "primary-agent"
+        case longestStreak = "longest-streak"
+        case peakHour = "peak-hour"
+        case peakDay = "peak-day"
+        case peakWeekday = "peak-weekday"
+        case fiveHourHits = "five-hour-hits"
+    }
+
+    init(_ kind: Kind, text: String) {
+        self.init(id: kind.rawValue, text: text)
+    }
+
     public let id: String
     public let text: String
 
@@ -337,6 +295,7 @@ public enum WarReportCalculator {
         calendar: Calendar = .current,
         now: Date = Date()
     ) -> WarReportMetrics? {
+        let english = options.language == .en
         let bounds = options.period.dayKeyBounds(calendar: calendar)
         let todayKey = dayKey(for: now, calendar: calendar)
         let effectiveEndKey = min(bounds.end, todayKey)
@@ -400,8 +359,6 @@ public enum WarReportCalculator {
             let id: String
             let name: String
             let tokens: Int64
-            let lightHex: String
-            let darkHex: String
         }
         var rawShares: [RawShare] = []
         for src in selectedBuiltIn {
@@ -410,9 +367,7 @@ public enum WarReportCalculator {
                 rawShares.append(.init(
                     id: src.id,
                     name: src.displayName,
-                    tokens: t,
-                    lightHex: src.accentHexLight,
-                    darkHex: src.accentHexDark
+                    tokens: t
                 ))
             }
         }
@@ -422,9 +377,7 @@ public enum WarReportCalculator {
                 rawShares.append(.init(
                     id: tp.id,
                     name: GitHubCardSVGRenderer.publicToolName(for: tp.id, index: index, language: .zhHans),
-                    tokens: t,
-                    lightHex: tp.accentHexLight,
-                    darkHex: tp.accentHexDark
+                    tokens: t
                 ))
             }
         }
@@ -448,9 +401,7 @@ public enum WarReportCalculator {
                 id: item.id,
                 displayName: item.name,
                 tokens: item.tokens,
-                ratio: ratio,
-                accentHexLight: item.lightHex,
-                accentHexDark: item.darkHex
+                ratio: ratio
             ))
         }
 
@@ -472,6 +423,7 @@ public enum WarReportCalculator {
             codexObservations: selectedBuiltIn.contains(.codex) ? observations : [],
             startDay: bounds.start,
             endDay: effectiveEndKey,
+            english: english,
             now: now,
             calendar: calendar
         )
@@ -501,16 +453,18 @@ public enum WarReportCalculator {
             let label: String?
             if let actual = ledgerActualCostUSD, actual > 0 {
                 baseUSD = actual
-                label = "账本实付折算"
+                label = english ? "Paid · converted" : "账本实付折算"
             } else if estimatedCostUSD > 0 {
                 baseUSD = estimatedCostUSD
-                label = hasIncompletePricing ? "部分 API 等值估算" : "API 等值估算"
+                label = english
+                    ? (hasIncompletePricing ? "API estimate · partial" : "API estimate")
+                    : (hasIncompletePricing ? "部分 API 等值估算" : "API 等值估算")
             } else {
                 baseUSD = nil
                 label = nil
             }
             if let usd = baseUSD {
-                let converted = convertUSDDecimal(usd, to: options.currency, settings: settings)
+                let converted = convertUSDDecimal(usd, to: options.currency, settings: settings, english: english)
                 resolvedCost = converted.amount
                 costSourceLabel = label
                 formattedCost = formatDecimalCurrency(converted.amount, currency: converted.currency)
@@ -530,18 +484,20 @@ public enum WarReportCalculator {
         let coverageLabel: String
         if isOngoing {
             let comps = calendar.dateComponents([.month, .day], from: now)
-            coverageLabel = String(format: "截至 %02d-%02d", comps.month ?? 1, comps.day ?? 1)
+            coverageLabel = String(format: english ? "Through %02d-%02d" : "截至 %02d-%02d", comps.month ?? 1, comps.day ?? 1)
         } else {
             switch options.period {
-            case .year(let y): coverageLabel = "\(y) 全年统计"
-            case .month(let y, let m): coverageLabel = String(format: "%04d-%02d 全月", y, m)
+            case .year(let y): coverageLabel = english ? "Full year · \(y)" : "\(y) 全年统计"
+            case .month(let y, let m): coverageLabel = String(format: english ? "Full month · %04d-%02d" : "%04d-%02d 全月", y, m)
             }
         }
 
         // Honest selection scope footnote when a subset is chosen.
         let selectionFootnote: String?
         if options.showSelectionScopeFootnote && totalAvailableCount > 0 && selectedCount < totalAvailableCount {
-            selectionFootnote = "统计范围：已选 \(selectedCount) / \(totalAvailableCount) 个 Agent"
+            selectionFootnote = english
+                ? "\(selectedCount) of \(totalAvailableCount) agents selected"
+                : "统计范围：已选 \(selectedCount) / \(totalAvailableCount) 个 Agent"
         } else {
             selectionFootnote = nil
         }
@@ -549,28 +505,28 @@ public enum WarReportCalculator {
         // Rule-generated objective fact tags (zero AI flattery, strictly no currency symbols or spend figures).
         var factTags: [WarReportFactTag] = []
         if let primary = agentShares.first {
-            let pct = Int((primary.ratio * 100).rounded())
-            factTags.append(.init(id: "primary-agent", text: "主力 \(primary.displayName) \(pct)%"))
+            let pct = primary.percentage(among: agentShares.count)
+            factTags.append(.init(.primaryAgent, text: "\(primary.displayName) \(pct)"))
         }
         if let streak = longestStreak, streak.days >= 2 {
-            factTags.append(.init(id: "longest-streak", text: "最长连续 \(streak.days) 天"))
+            factTags.append(.init(.longestStreak, text: english ? "\(streak.days)-day streak" : "最长连续 \(streak.days) 天"))
         }
         if let peakHour = rhythm.peakHourRange {
-            factTags.append(.init(id: "peak-hour", text: "高峰时段 \(peakHour)"))
+            factTags.append(.init(.peakHour, text: english ? "Peak \(peakHour)" : "高峰时段 \(peakHour)"))
         }
         if let peakDay = busiestDay {
-            factTags.append(.init(id: "peak-day", text: "单日最高 \(formatCompactTokens(peakDay.tokens))"))
+            factTags.append(.init(.peakDay, text: english ? "Peak \(formatCompactTokens(peakDay.tokens))" : "单日最高 \(formatCompactTokens(peakDay.tokens))"))
         }
         if let weekday = rhythm.peakWeekdayLabel {
-            factTags.append(.init(id: "peak-weekday", text: "最活跃 \(weekday)"))
+            factTags.append(.init(.peakWeekday, text: english ? "Busiest \(weekday)" : "最活跃 \(weekday)"))
         }
         if rhythm.fiveHourHitCount > 0 {
-            factTags.append(.init(id: "five-hour-hits", text: "5h 触顶 \(rhythm.fiveHourHitCount) 次"))
+            factTags.append(.init(.fiveHourHits, text: english ? "5h limits: \(rhythm.fiveHourHitCount)" : "5h 触顶 \(rhythm.fiveHourHitCount) 次"))
         }
 
         let visibleTags = factTags.filter { !options.hiddenTagIDs.contains($0.id) }
         let resolvedTitle = WarReportOptions.sanitizeText(options.customTitle, maxLength: WarReportOptions.maxTitleLength)
-            ?? options.period.defaultTitle
+            ?? options.period.title(in: options.language)
         let resolvedSignature = WarReportOptions.sanitizeText(options.signature, maxLength: WarReportOptions.maxSignatureLength)
 
         let totalDaysInScope: Int
@@ -610,23 +566,22 @@ public enum WarReportCalculator {
     // MARK: - Formatting & Decimal Currency Conversion
 
     public static func formatCompactTokens(_ value: Int64) -> String {
-        let absVal = Double(max(0, value))
-        if absVal >= 1_000_000_000 {
-            return String(format: "%.2fB", absVal / 1_000_000_000)
+        // Advance before the rounded part becomes 1000. Keep printed columns within eight glyphs.
+        switch value {
+        case 999_995_000_000_000...: return String(format: "%.2e", Double(value))
+        case 999_995_000_000...: return String(format: "%.2fT", Double(value) / 1e12)
+        case 999_950_000...: return String(format: "%.2fB", Double(value) / 1e9)
+        case 999_950...: return String(format: "%.1fM", Double(value) / 1e6)
+        case 1_000...: return String(format: "%.1fK", Double(value) / 1e3)
+        default: return String(max(0, value))
         }
-        if absVal >= 1_000_000 {
-            return String(format: "%.1fM", absVal / 1_000_000)
-        }
-        if absVal >= 1_000 {
-            return String(format: "%.1fK", absVal / 1_000)
-        }
-        return "\(max(0, value))"
     }
 
     private static func convertUSDDecimal(
         _ usd: Decimal,
         to target: DisplayCurrency,
-        settings: AppSettings
+        settings: AppSettings,
+        english: Bool
     ) -> (amount: Decimal, currency: DisplayCurrency, rateNote: String?) {
         let code = target.code
         if code == "USD" {
@@ -635,12 +590,12 @@ public enum WarReportCalculator {
         guard let rateDouble = Finance.ratePerUSD(for: code, settings: settings),
               rateDouble.isFinite, rateDouble > 0,
               let rate = Decimal(string: String(format: "%.6f", rateDouble)) else {
-            return (roundDecimal(usd, scale: 2), .usd, "汇率缺失，回退 USD")
+            return (roundDecimal(usd, scale: 2), .usd, english ? "No rate · shown in USD" : "汇率缺失，回退 USD")
         }
         let scale = target.zeroFractionDigits ? 0 : 2
         let converted = roundDecimal(usd * rate, scale: scale)
-        let rateFormatted = String(format: target.zeroFractionDigits ? "%.2f" : "%.2f", rateDouble)
-        return (converted, target, "按 1 USD ≈ \(target.resolvedSymbol)\(rateFormatted)")
+        let rateFormatted = String(format: "%.2f", rateDouble)
+        return (converted, target, "1 USD ≈ \(target.resolvedSymbol)\(rateFormatted)")
     }
 
     private static func roundDecimal(_ value: Decimal, scale: Int) -> Decimal {
@@ -722,6 +677,7 @@ public enum WarReportCalculator {
         codexObservations: [CodexQuotaObservation],
         startDay: String,
         endDay: String,
+        english: Bool,
         now: Date,
         calendar: Calendar
     ) -> WarReportRhythm {
@@ -763,7 +719,9 @@ public enum WarReportCalculator {
             let wd = calendar.component(.weekday, from: date)
             weekdayTotals[wd] = addGitHubCardTokens(weekdayTotals[wd] ?? 0, tokens)
         }
-        let weekdayNames = [1: "周日", 2: "周一", 3: "周二", 4: "周三", 5: "周四", 6: "周五", 7: "周六"]
+        let weekdayNames = english
+            ? [1: "Sun", 2: "Mon", 3: "Tue", 4: "Wed", 5: "Thu", 6: "Fri", 7: "Sat"]
+            : [1: "周日", 2: "周一", 3: "周二", 4: "周三", 5: "周四", 6: "周五", 7: "周六"]
         let peakWeekdayLabel = weekdayTotals
             .max { lhs, rhs in lhs.value == rhs.value ? lhs.key > rhs.key : lhs.value < rhs.value }
             .flatMap { weekdayNames[$0.key] }

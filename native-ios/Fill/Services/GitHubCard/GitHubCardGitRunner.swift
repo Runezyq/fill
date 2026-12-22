@@ -88,17 +88,21 @@ struct SystemGitCommandRunner: GitCommandRunning {
             "Force push is strictly forbidden in Fill GitHubCard publisher."
         )
 
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await Self.capture(arguments: arguments, directory: directory)
+    }
+
+    static func capture(arguments: [String], directory: URL, gh: URL? = nil) async throws -> GitCommandOutput {
+        try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try Self.runProcess(arguments: arguments, directory: directory) })
+                continuation.resume(with: Result { try Self.runProcess(arguments: arguments, directory: directory, gh: gh) })
             }
         }
     }
 
-    private static func runProcess(arguments: [String], directory: URL) throws -> GitCommandOutput {
+    private static func runProcess(arguments: [String], directory: URL, gh: URL?) throws -> GitCommandOutput {
         let resolved = Self.resolveGitExecutable()
         let process = Process()
-        process.executableURL = resolved.executable
+        process.executableURL = gh ?? resolved.executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
 
@@ -128,6 +132,14 @@ struct SystemGitCommandRunner: GitCommandRunning {
         if let realHome = CodexMonitorStore.userHomeDirectory()?.path {
             env["HOME"] = realHome
         }
+        if gh != nil {
+            for key in ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_REPO", "GH_DEBUG", "GH_CONFIG_DIR"] {
+                env.removeValue(forKey: key)
+            }
+            env["GH_PROMPT_DISABLED"] = "1"
+            env["GH_NO_UPDATE_NOTIFIER"] = "1"
+            env["GH_NO_EXTENSION_UPDATE_NOTIFIER"] = "1"
+        }
         process.environment = env
 
         let outPipe = Pipe()
@@ -145,7 +157,7 @@ struct SystemGitCommandRunner: GitCommandRunning {
         output.start(outPipe, group: readers)
         errors.start(errPipe, group: readers)
 
-        if finished.wait(timeout: .now() + 75) == .timedOut {
+        if finished.wait(timeout: .now() + (gh == nil ? 75 : 12)) == .timedOut {
             if process.isRunning { process.terminate() }
             throw GitHubCardPublishError.commandTimeout
         }

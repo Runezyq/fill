@@ -143,6 +143,7 @@ struct LiveSourceDetails: View {
     private func window(name: String, remaining: Double?, observed: Date?, reset: Date?, problem: String?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
+                FillMark(remaining: problem == nil ? remaining : nil).frame(width: 16, height: 16)
                 Text(verbatim: name).foregroundStyle(.secondary)
                 Spacer(minLength: 2)
                 if let remaining {

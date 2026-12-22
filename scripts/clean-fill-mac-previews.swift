@@ -92,9 +92,20 @@ func retiredPreviewPath(_ app: NSRunningApplication) -> URL? {
     return url
 }
 
+// A local upgrade can retain its existing container identity. It can be a
+// reference for a read-only scan, never authority to trash an installation.
+func acceptsInstallation(_ app: AppInfo, for args: [String]) -> Bool {
+    guard !app.version.isEmpty else { return false }
+    if app.id == officialID { return true }
+    guard args == ["--scan"], app.executable == "FillMac", !app.build.isEmpty,
+          let store = Bundle(url: installed)?.object(forInfoDictionaryKey: "FillExistingStore") as? String,
+          !store.isEmpty else { return false }
+    return true
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 guard args == ["--scan"] || args == ["--trash"],
-      let release = AppInfo(installed), release.id == officialID, !release.version.isEmpty else {
+      let release = AppInfo(installed), acceptsInstallation(release, for: args) else {
     fputs("需要先安装 盏 · Fill 正式版。用法：swift scripts/clean-fill-mac-previews.swift --scan 或 --trash\n", stderr)
     exit(2)
 }
@@ -134,5 +145,5 @@ for (url, info) in candidates.sorted(by: { $0.key.path < $1.key.path }) {
         failed += 1
     }
 }
-print("正式版 \(release.version)（\(release.build)）；找到 \(candidates.count) 个副本，移走 \(removed) 个，失败 \(failed) 个。")
+print("安装版 \(release.version)（\(release.build)）；找到 \(candidates.count) 个副本，移走 \(removed) 个，失败 \(failed) 个。")
 if failed > 0 { exit(1) }

@@ -10,45 +10,41 @@ import UniformTypeIdentifiers
 struct WarReportCardView: View {
     let metrics: WarReportMetrics
     let options: WarReportOptions
-    let appIcon: NSImage?
 
     static let logicalWidth: CGFloat = 540
     static let logicalHeight: CGFloat = 675
 
-    private var isDark: Bool { options.theme.appearance(for: options.themeVariant) == .dark }
     private var palette: ShareCardPalette { options.theme.palette(for: options.themeVariant) }
-    private var accentColor: Color {
-        Color(hex: options.theme == .automatic
-              ? (isDark ? options.accent.accentHexDark : options.accent.accentHexLight) : palette.accent)
-    }
-
-    private var secondaryAccentColor: Color {
-        Color(hex: options.theme == .automatic
-              ? (isDark ? options.accent.secondaryHexDark : options.accent.secondaryHexLight) : palette.secondaryAccent)
-    }
+    private var accentColor: Color { Color(hex: palette.accent) }
+    private var secondaryAccentColor: Color { Color(hex: palette.secondaryAccent) }
 
     private var primaryInk: Color { Color(hex: palette.ink) }
     private var secondaryInk: Color { Color(hex: palette.muted) }
-    private var tertiaryInk: Color { secondaryInk }
-    private var surfaceFill: Color { Color(hex: palette.surface).opacity(0.85) }
     private var surfaceStroke: Color { Color(hex: palette.border) }
 
     var body: some View {
         ZStack {
             canvasBackground
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
                 headerSection
-                heroMetricsSection
+                rule.padding(.vertical, 15)
+                totals
+                Spacer(minLength: 14)
+                trendSection
+                Spacer(minLength: 14)
                 agentShareSection
-                rhythmMetricsSection
-                trendStripSection
-                if !metrics.visibleFactTags.isEmpty {
-                    factTagsSection
+                Spacer(minLength: 14)
+                rule.padding(.bottom, 16)
+                rhythmSection
+                if hasFooter {
+                    Spacer(minLength: 14)
+                    footerSection
                 }
-                Spacer(minLength: 4)
-                footerSection
             }
+            .font(.system(size: 12, weight: .medium))
+            .lineLimit(1)
+            .foregroundStyle(primaryInk)
             .padding(.horizontal, 28)
             .padding(.top, 28)
             .padding(.bottom, 22)
@@ -67,6 +63,7 @@ struct WarReportCardView: View {
             )
             themeArtwork
                 .frame(width: 210, height: 92)
+                .opacity(0.42)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .accessibilityHidden(true)
         }
@@ -133,187 +130,133 @@ struct WarReportCardView: View {
         }
     }
 
-    // MARK: - Header
+    private var english: Bool { options.language == .en }
 
     private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center) {
-                Text(metrics.period.badgeText)
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .tracking(1.1)
-                    .foregroundStyle(accentColor)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(accentColor.opacity(isDark ? 0.16 : 0.11), in: Capsule())
-
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 7) {
+                // The static product mark in the masthead carries no live quota.
+                Canvas { context, size in
+                    let unit = size.width / 100
+                    context.scaleBy(x: unit, y: unit)
+                    context.fill(FillDrawing.vessel, with: .color(primaryInk))
+                    context.clip(to: FillDrawing.interior)
+                    context.fill(FillDrawing.water(50), with: .color(primaryInk))
+                }
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
+                Text(verbatim: "Fill").font(.system(size: 17, weight: .semibold))
                 Spacer()
-
-                Text(metrics.coverageLabel)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                Text(verbatim: metrics.coverageLabel)
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(secondaryInk)
             }
-
-            Text(metrics.resolvedTitle)
-                .font(.system(size: 27, weight: .bold, design: .rounded))
-                .foregroundStyle(primaryInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.56)
-
-            if let sig = metrics.resolvedSignature {
-                Text(sig)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(secondaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
+            Text(verbatim: metrics.resolvedTitle)
+                .font(.system(size: 25, weight: .semibold))
+                .minimumScaleFactor(0.62)
         }
     }
 
-    // MARK: - Hero 2-Up KPI Cards
+    private var rule: some View {
+        Rectangle().fill(surfaceStroke).frame(height: 1).accessibilityHidden(true)
+    }
 
-    private var heroMetricsSection: some View {
-        HStack(spacing: 12) {
-            // Left: Total Tokens
-            glassPanel(padding: 15) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("累计 Token 消耗")
-                        .font(.system(size: 11, weight: .semibold))
+    private var totals: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(english ? "Total tokens" : "累计 Token").foregroundStyle(secondaryInk)
+                Text(verbatim: metrics.totalTokens.formatted(.number.locale(Locale(identifier: "en_US"))))
+                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.42)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if options.amountMode == .showAmount {
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text(verbatim: metrics.costSourceLabel ?? (english ? "API estimate" : "API 等值估算"))
                         .foregroundStyle(secondaryInk)
-                    Text(WarReportCalculator.formatCompactTokens(metrics.totalTokens))
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(primaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(exactIntegerString(metrics.totalTokens))
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(tertiaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.68)
+                    Text(verbatim: metrics.formattedCost ?? (english ? "Unpriced" : "未计价"))
+                        .font(.system(size: 25, weight: .semibold, design: .rounded))
+                        .minimumScaleFactor(0.6)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            // Right: Spend (when showAmount) OR Active Scope (when shareOnly)
-            glassPanel(padding: 15) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if options.amountMode == .showAmount, let formattedCost = metrics.formattedCost {
-                        Text(metrics.costSourceLabel ?? "周期花费")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(secondaryInk)
-                        Text(formattedCost)
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(accentColor)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.40)
-                        Text(metrics.exchangeRateNote ?? "原币种直接统计")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(tertiaryInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.70)
-                    } else {
-                        Text("活跃覆盖")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(secondaryInk)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(metrics.activeDays)")
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(accentColor)
-                            Text("/ \(metrics.totalDaysInScope) 天")
-                                .font(.system(size: 13, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(secondaryInk)
-                        }
-                        Text("\(metrics.agentShares.count) 个活跃 Agent 参与统计")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(tertiaryInk)
-                            .lineLimit(1)
-                    }
+                .frame(width: 164, alignment: .trailing)
+            } else {
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text(english ? "Active days" : "活跃天数").foregroundStyle(secondaryInk)
+                    Text(verbatim: "\(metrics.activeDays) / \(metrics.totalDaysInScope)")
+                        .font(.system(size: 23, weight: .semibold, design: .rounded))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .monospacedDigit()
     }
 
-    // MARK: - Donut Ring + Agent Shares
+    private var trendSection: some View {
+        let peak = max(1, metrics.chartSeries.map(\.tokens).max() ?? 1)
+        let annual = metrics.chartSeries.count == 12
+        let end = metrics.chartSeries.count
+        return VStack(spacing: 9) {
+            HStack {
+                Text(annual ? (english ? "Monthly tokens" : "每月用量") : (english ? "Daily tokens" : "每日用量"))
+                Spacer(minLength: 4)
+                Text(verbatim: (english ? "Peak  " : "最高  ") + WarReportCalculator.formatCompactTokens(peak))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(secondaryInk)
+            HStack(alignment: .bottom, spacing: annual ? 7 : 3) {
+                ForEach(Array(metrics.chartSeries.enumerated()), id: \.element.id) { index, point in
+                    let amount = CGFloat(point.tokens) / CGFloat(peak)
+                    let tick = annual || index == 0 || index == end - 1
+                        || ((index + 1).isMultiple(of: 5) && index + 3 < end)
+                    VStack(spacing: 6) {
+                        Spacer(minLength: 0)
+                        UnevenRoundedRectangle(topLeadingRadius: annual ? 5 : 3, topTrailingRadius: annual ? 5 : 3)
+                            .fill(point.tokens == 0 ? surfaceStroke : point.tokens == peak ? primaryInk : accentColor.opacity(0.72))
+                            .frame(height: point.tokens == 0 ? 1 : max(2, amount * 74))
+                        Color.clear.frame(height: 14)
+                            .overlay {
+                                if tick {
+                                    Text(verbatim: String(index + 1))
+                                        .font(.system(size: 11).monospacedDigit())
+                                        .foregroundStyle(secondaryInk).fixedSize()
+                                }
+                            }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 94)
+        }
+    }
 
     private var agentShareSection: some View {
-        glassPanel(padding: 16) {
-            HStack(spacing: 18) {
-                ZStack {
-                    Canvas { ctx, size in
-                        let rect = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
-                        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                        let radius = min(rect.width, rect.height) / 2
-                        let lineWidth: CGFloat = 14
-
-                        // Track ring
-                        var track = Path()
-                        track.addArc(center: center, radius: radius, startAngle: .degrees(0), endAngle: .degrees(360), clockwise: false)
-                        ctx.stroke(track, with: .color(primaryInk.opacity(isDark ? 0.09 : 0.07)), lineWidth: lineWidth)
-
-                        var startDeg = -90.0
-                        let gapDeg = legendShares.count > 1 ? 3.2 : 0.0
-                        for share in legendShares {
-                            let span = share.ratio * 360.0
-                            let sweep = span - min(gapDeg, span * 0.22)
-                            var seg = Path()
-                            seg.addArc(
-                                center: center,
-                                radius: radius,
-                                startAngle: .degrees(startDeg),
-                                endAngle: .degrees(startDeg + sweep),
-                                clockwise: false
-                            )
-                            let color = Color(hex: isDark ? share.accentHexDark : share.accentHexLight)
-                            ctx.stroke(seg, with: .color(color), lineWidth: lineWidth)
-                            startDeg += share.ratio * 360.0
-                        }
-                    }
-                    .frame(width: 116, height: 116)
-
-                    VStack(spacing: 1) {
-                        Text("\(metrics.agentShares.count)")
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(primaryInk)
-                        Text("Agents")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(tertiaryInk)
-                    }
+        let shares = legendShares
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(english ? "Usage by agent" : "各 Agent 用量")
+                Spacer()
+                Text(verbatim: english ? "\(metrics.agentShares.count) active" : "\(metrics.agentShares.count) 个工具")
+            }
+            .foregroundStyle(secondaryInk)
+            ForEach(shares) { share in
+                HStack(spacing: 12) {
+                    Text(verbatim: share.displayName)
+                        .font(.system(size: 14, weight: .medium))
+                        .minimumScaleFactor(0.68)
+                        .frame(width: 132, alignment: .leading)
+                    GeometryReader { proxy in
+                        Capsule().fill(primaryInk.opacity(0.10))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(accentColor)
+                                    .frame(width: proxy.size.width * max(0, min(1, share.ratio)))
+                            }
+                    }.frame(height: 6)
+                    Text(verbatim: WarReportCalculator.formatCompactTokens(share.tokens))
+                        .foregroundStyle(secondaryInk).minimumScaleFactor(0.76).frame(width: 74, alignment: .trailing)
+                    Text(verbatim: share.percentage(among: shares.count))
+                        .fontWeight(.semibold).frame(width: 51, alignment: .trailing)
                 }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("各 Agent 占比")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(secondaryInk)
-
-                    ForEach(legendShares) { share in
-                        let dotColor = Color(hex: isDark ? share.accentHexDark : share.accentHexLight)
-                        let pctText = String(format: "%.0f%%", share.ratio * 100)
-                        HStack(spacing: 7) {
-                            Circle()
-                                .fill(dotColor)
-                                .frame(width: 8, height: 8)
-                            Text(share.displayName)
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(primaryInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Spacer(minLength: 6)
-                            Text(WarReportCalculator.formatCompactTokens(share.tokens))
-                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(secondaryInk)
-                            Text(pctText)
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                .foregroundStyle(primaryInk)
-                                .frame(width: 38, alignment: .trailing)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .monospacedDigit().font(.system(size: 13))
+                .frame(height: 17)
             }
         }
     }
@@ -322,205 +265,94 @@ struct WarReportCardView: View {
         guard metrics.agentShares.count > 5 else { return metrics.agentShares }
         let other = metrics.agentShares.dropFirst(4)
         return Array(metrics.agentShares.prefix(4)) + [
-            WarReportAgentShare(id: "others", displayName: "其他 \(other.count) 项",
-                                tokens: other.reduce(0) { $0 + $1.tokens }, ratio: other.reduce(0) { $0 + $1.ratio },
-                                accentHexLight: palette.muted, accentHexDark: palette.muted)
+            WarReportAgentShare(id: "others", displayName: english ? "Other (\(other.count))" : "其他 \(other.count) 项",
+                                tokens: other.reduce(0) { $0 + min(Int64.max - $0, $1.tokens) },
+                                ratio: other.reduce(0) { $0 + $1.ratio })
         ]
     }
 
-    // MARK: - 3-Up Rhythm & Peak Metrics
-
-    private var rhythmMetricsSection: some View {
-        HStack(spacing: 10) {
-            miniMetricTile(
-                label: "最忙一天",
-                value: metrics.busiestDay.map { shortDay($0.date) } ?? "—",
-                subvalue: metrics.busiestDay.map { WarReportCalculator.formatCompactTokens($0.tokens) + " Token" } ?? "暂无记录"
-            )
-            miniMetricTile(
-                label: "最长连续活跃",
-                value: metrics.longestStreak.map { "\($0.days) 天" } ?? "\(metrics.activeDays) 天",
-                subvalue: "周期内活跃 \(metrics.activeDays) 天"
-            )
-            miniMetricTile(
-                label: "专注节律",
-                value: metrics.rhythm.peakHourRange ?? (metrics.rhythm.peakWeekdayLabel ?? "平稳"),
-                subvalue: rhythmSubvalue
-            )
+    private var rhythmSection: some View {
+        let streak = metrics.longestStreak?.days ?? metrics.activeDays
+        let busiest = metrics.busiestDay
+        return HStack(spacing: 14) {
+            metric(english ? "Busiest day" : "最忙一天",
+                   value: busiest.map { String($0.date.suffix(5)) } ?? "—",
+                   caption: busiest.map { WarReportCalculator.formatCompactTokens($0.tokens) + " tokens" } ?? "—")
+            metric(english ? "Longest streak" : "最长连续活跃",
+                   value: english ? "\(streak) " + (streak == 1 ? "day" : "days") : "\(streak) 天",
+                   caption: streakCaption)
+            let rhythm = metrics.rhythm
+            let hour = rhythm.peakHourRange
+            metric(hour == nil ? (english ? "Top weekday" : "最活跃日") : (english ? "Peak hours" : "高峰时段"),
+                   value: hour ?? rhythm.peakWeekdayLabel ?? "—",
+                   caption: rhythmCaption)
         }
     }
 
-    private var rhythmSubvalue: String {
-        var parts: [String] = []
-        if metrics.rhythm.peakHourRange != nil, let wd = metrics.rhythm.peakWeekdayLabel {
-            parts.append("高峰 \(wd)")
+    private var streakCaption: String {
+        if options.amountMode == .showAmount {
+            return english ? "Active \(metrics.activeDays) / \(metrics.totalDaysInScope)" : "活跃 \(metrics.activeDays) / \(metrics.totalDaysInScope) 天"
         }
-        if metrics.rhythm.fiveHourHitCount > 0 {
-            parts.append("5h 触顶 \(metrics.rhythm.fiveHourHitCount) 次")
-        }
-        if parts.isEmpty {
-            return metrics.rhythm.peakWeekdayLabel != nil ? "周期内最高活跃日" : "多窗口平稳使用"
-        }
-        return parts.joined(separator: " · ")
+        guard let streak = metrics.longestStreak else { return "—" }
+        if streak.startDate == streak.endDate { return String(streak.startDate.suffix(5)) }
+        return "\(streak.startDate.suffix(5)) – \(streak.endDate.suffix(5))"
     }
 
-    private func miniMetricTile(label: String, value: String, subvalue: String) -> some View {
-        glassPanel(padding: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(label)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(secondaryInk)
-                Text(value)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(primaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                Text(subvalue)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(tertiaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private var rhythmCaption: String {
+        let rhythm = metrics.rhythm
+        if rhythm.fiveHourHitCount > 0 {
+            return english ? "5h limit reached × \(rhythm.fiveHourHitCount)" : "5 小时用尽 \(rhythm.fiveHourHitCount) 次"
         }
+        if rhythm.peakHourRange != nil, let weekday = rhythm.peakWeekdayLabel {
+            return english ? "Busiest on \(weekday)" : "最活跃日 \(weekday)"
+        }
+        return english ? "By token volume" : "按总用量统计"
     }
 
-    // MARK: - Compact Trend Strip
-
-    private var trendStripSection: some View {
-        let maxTokens = max(1, metrics.chartSeries.map(\.tokens).max() ?? 1)
-        let caption: String
-        switch metrics.period {
-        case .year(let y): caption = "\(y) 年 1–12 月 Token 节奏"
-        case .month(let y, let m): caption = String(format: "%04d-%02d 每日 Token 节奏", y, m)
+    private func metric(_ title: String, value: String, caption: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: title).foregroundStyle(secondaryInk)
+            Text(verbatim: value)
+                .font(.system(size: 19, weight: .semibold, design: .rounded))
+            Text(verbatim: caption)
+                .font(.system(size: 11)).foregroundStyle(secondaryInk)
         }
-
-        return glassPanel(padding: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(caption)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(secondaryInk)
-                    Spacer()
-                    if let first = metrics.chartSeries.first?.date, let last = metrics.chartSeries.last?.date {
-                        Text("\(shortChartAxis(first)) → \(shortChartAxis(last))")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(tertiaryInk)
-                    }
-                }
-
-                HStack(alignment: .bottom, spacing: metrics.chartSeries.count > 16 ? 3 : 7) {
-                    ForEach(metrics.chartSeries) { point in
-                        let ratio = Double(point.tokens) / Double(maxTokens)
-                        let height = point.tokens > 0 ? max(5.0, ratio * 38.0) : 3.0
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(
-                                point.tokens > 0
-                                    ? AnyShapeStyle(
-                                        LinearGradient(
-                                            colors: [accentColor, secondaryAccentColor],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    : AnyShapeStyle(primaryInk.opacity(isDark ? 0.10 : 0.08))
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: height)
-                    }
-                }
-                .frame(height: 40, alignment: .bottom)
-            }
-        }
+        .monospacedDigit().minimumScaleFactor(0.72)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - Objective Fact Tags
-
-    private var factTagsSection: some View {
-        HStack(spacing: 6) {
-            ForEach(metrics.visibleFactTags.prefix(4)) { tag in
-                Text(tag.text)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(primaryInk.opacity(0.88))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(surfaceFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(surfaceStroke, lineWidth: 0.6))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
-            Spacer(minLength: 0)
-        }
+    private var hasFooter: Bool {
+        !metrics.visibleFactTags.isEmpty || metrics.resolvedSignature != nil || metrics.selectionFootnote != nil
+            || (options.amountMode == .showAmount && metrics.exchangeRateNote != nil)
     }
-
-    // MARK: - Subtle Brand Footer (Zero Forbidden Watermarks)
 
     private var footerSection: some View {
-        HStack(alignment: .center, spacing: 8) {
-            if let appIcon {
-                Image(nsImage: appIcon)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 18, height: 18)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        VStack(alignment: .leading, spacing: 8) {
+            if !metrics.visibleFactTags.isEmpty {
+                Text(verbatim: metrics.visibleFactTags.prefix(4).map(\.text).joined(separator: "   ·   "))
+                    .font(.system(size: 12, weight: .medium)).minimumScaleFactor(0.72)
             }
-            Text("盏 · Fill")
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(tertiaryInk)
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-
-            if let scope = metrics.selectionFootnote {
-                Text(scope)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(tertiaryInk)
-                    .lineLimit(1)
+            if metrics.resolvedSignature != nil || metrics.selectionFootnote != nil ||
+                (options.amountMode == .showAmount && metrics.exchangeRateNote != nil) {
+                HStack(spacing: 12) {
+                    if let signature = metrics.resolvedSignature {
+                        Text(verbatim: signature).layoutPriority(1)
+                    }
+                    Spacer(minLength: 0)
+                    if let scope = metrics.selectionFootnote {
+                        Text(verbatim: scope).layoutPriority(2)
+                    }
+                    if options.amountMode == .showAmount, let note = metrics.exchangeRateNote {
+                        Text(verbatim: note).layoutPriority(2)
+                    }
+                }
+                .font(.system(size: 11)).minimumScaleFactor(0.68)
+                .foregroundStyle(secondaryInk)
             }
         }
     }
 
-    // MARK: - Helpers
 
-    private func glassPanel<Content: View>(padding: CGFloat, @ViewBuilder content: () -> Content) -> some View {
-        content()
-            .padding(padding)
-            .background(surfaceFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(surfaceStroke, lineWidth: 0.75)
-            )
-    }
-
-    private func exactIntegerString(_ value: Int64) -> String {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.usesGroupingSeparator = true
-        f.groupingSeparator = ","
-        f.groupingSize = 3
-        return (f.string(from: NSNumber(value: value)) ?? "\(value)") + " tokens"
-    }
-
-    private func shortDay(_ date: String) -> String {
-        let parts = date.split(separator: "-")
-        if parts.count == 3 {
-            return "\(parts[1])-\(parts[2])"
-        }
-        return date
-    }
-
-    private func shortChartAxis(_ date: String) -> String {
-        let parts = date.split(separator: "-")
-        if parts.count == 2 {
-            return "\(parts[1])月"
-        }
-        if parts.count == 3 {
-            return "\(parts[1])/\(parts[2])"
-        }
-        return date
-    }
 }
 
 /// Renders `WarReportCardView` into exact 1080×1350 (@2x) PNG data without extra metadata.
@@ -528,11 +360,9 @@ struct WarReportCardView: View {
 enum WarReportPNGExporter {
     static func renderPNGData(
         metrics: WarReportMetrics,
-        options: WarReportOptions,
-        appIcon: NSImage? = nil
+        options: WarReportOptions
     ) -> Data? {
-        let resolvedIcon = appIcon ?? NSApp?.applicationIconImage
-        let card = WarReportCardView(metrics: metrics, options: options, appIcon: resolvedIcon)
+        let card = WarReportCardView(metrics: metrics, options: options)
         let renderer = ImageRenderer(content: card)
         renderer.proposedSize = ProposedViewSize(
             width: WarReportCardView.logicalWidth,

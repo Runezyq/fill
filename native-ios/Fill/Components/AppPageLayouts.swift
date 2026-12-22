@@ -12,7 +12,6 @@ struct MobileQuotaSummary: View {
     var open: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var english: Bool { AppLocalization.isEnglish() }
     private var five: SharedUsageSummary.Codex? { connected ? usage.codex : nil }
     private var week: SharedUsageSummary.Codex? { connected ? usage.codexWeekly : nil }
@@ -30,11 +29,6 @@ struct MobileQuotaSummary: View {
         return reading.remaining
     }
 
-    private func tint(_ amount: Double?) -> Color {
-        guard let amount else { return .secondary }
-        return amount <= 20 ? .orange : BrandPalette.accent
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             let header = typeSize.isAccessibilitySize
@@ -43,14 +37,7 @@ struct MobileQuotaSummary: View {
             header {
                 HStack(spacing: 12) {
                     if hasReading {
-                        let top = blocked ? nil : available(five)
-                        let bottom = available(week)
-                        SplitQuotaArcRing(
-                            topProgress: top.map { $0 / 100 }, bottomProgress: bottom.map { $0 / 100 },
-                            topTint: tint(top), bottomTint: tint(bottom),
-                            size: 42, lineWidth: 4, centerBrand: "codex"
-                        )
-                        .accessibilityHidden(true)
+                        ToolMark(id: "codex", size: 36)
                     } else {
                         Image(systemName: "chart.bar.doc.horizontal")
                             .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
@@ -108,14 +95,11 @@ struct MobileQuotaSummary: View {
         let prefix = open == nil ? "mobile-usage.codex" : "home.quota"
         return VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: title).font(.subheadline).foregroundStyle(.secondary)
-            Text(verbatim: remaining.map(WorkspaceUsageLabel.percent) ?? "—")
-                .font(.title.weight(.semibold)).monospacedDigit()
-                .modifier(NativeNumericFeedback())
-            if let remaining {
-                ProgressView(value: remaining, total: 100)
-                    .tint(tint(remaining))
-                    .animation(FillMotion.meter(reduceMotion: reduceMotion), value: remaining)
-                    .accessibilityHidden(true)
+            HStack(spacing: 7) {
+                FillMark(remaining: remaining).frame(width: 28, height: 28)
+                Text(verbatim: remaining.map(WorkspaceUsageLabel.percent) ?? "—")
+                    .font(.title.weight(.semibold)).monospacedDigit()
+                    .modifier(NativeNumericFeedback())
             }
             Text(verbatim: detail(reading, paused: paused))
                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)

@@ -15,27 +15,6 @@ final class ProAlphaEnginesTests: XCTestCase {
         return CodexStatusSummary.make(snapshot: nil, connected: true, accountUsage: usage, now: now)
     }
 
-    func testEntitlementFreeVsPreviewVsPaid() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-
-        let freeState = ProEntitlementState(tier: .free, localPreviewUnlocked: false)
-        XCTAssertFalse(freeState.isProActive(at: now))
-        XCTAssertFalse(freeState.canUse(.remoteSentinelPush, at: now))
-        XCTAssertEqual(freeState.statusBadge(at: now), "免费版")
-
-        let previewState = ProEntitlementState(tier: .free, localPreviewUnlocked: true)
-        XCTAssertTrue(previewState.isProActive(at: now))
-        XCTAssertTrue(previewState.canUse(.availabilityCalendar, at: now))
-        XCTAssertEqual(previewState.statusBadge(at: now), "Pro 体验中")
-
-        let expired = ProEntitlementState(tier: .proYearly, localPreviewUnlocked: false, expiresAt: now.addingTimeInterval(-60))
-        XCTAssertFalse(expired.isProActive(at: now))
-
-        let lifetime = ProEntitlementState(tier: .proLifetime2x, localPreviewUnlocked: false, expiresAt: nil)
-        XCTAssertTrue(lifetime.isProActive(at: now))
-        XCTAssertEqual(lifetime.statusBadge(at: now), "Pro 2.x 买断")
-    }
-
     func testRemoteSentinelStuckApprovalThresholdAndDedupe() {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         var state = SentinelTrackerState()
