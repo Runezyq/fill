@@ -1,5 +1,39 @@
 # 更新日志 · Changelog
 
+## 盏 · Fill 1.0.3（Build 50） · 2026-12-23
+
+### V1.0.3 Still
+
+<img src="https://raw.githubusercontent.com/Runezyq/fill/main/site/assets/app-icon.png" width="72" height="72" alt="盏 · Fill">
+
+#### Changelog
+
+1. **Mac workspace** Replaced the fixed sidebar with a centered top bar and unified overview cards. Removed decorative top-bar logos and non-interactive pill labels; harmonized the dark and light palettes with wider safe margins around every view.
+2. **First launch and language** Added a Hello welcome flow that defaults to your system language and walks through connecting local agents and picking modules. Switching between Simplified Chinese and English now applies immediately without restarting.
+3. **Project usage** Added Project Usage in Overview to group loaded local token usage by working directory across Codex, Claude Code, and Antigravity, while keeping unattributed records separate.
+4. **Sharing themes** Updated Share Studio vertical cards to Rice Paper, Obsidian, and Cyanotype while keeping GitHub profile card palettes independent.
+5. **Mac installer** Added a monochrome DMG backdrop and an interactive drag-to-Applications installer app that replaces an existing copy atomically and moves the previous version to Trash.
+6. **Memory and background usage** Closing the main window now unmounts the window views and clears transient caches, leaving only the menu bar process running; coalesced background maintenance timers to reduce idle wakeups.
+7. **Other fixes and performance improvements** Default onboarding and monitoring focus on Codex, Antigravity, and Claude Code while keeping existing records and external bridges intact; fixed button contrast on dark and light appearances; aligned the in-app water mark with the app icon.
+
+#### 更新日志
+
+1. **Mac 界面** 用居中顶栏与统一概览卡片替代固定侧栏。去掉顶栏装饰图标和所有无功能的胶囊样式，重新调和深浅色板，并拉足各页面四周的安全边距。
+2. **首次欢迎与语言** 新增「你好 / Hello」首次打开引导，默认识别系统语言，依次完成接入本机 Agent 与勾选功能模块。简体中文与英文切换改为即时生效，不再要求重启应用。
+3. **项目用量** 在概览新增「项目用量」，按工作目录汇总本机已加载的 Codex、Claude Code 与 Antigravity 用量，未归属记录单独列出。
+4. **分享主题** 分享工作室竖版卡片更新为宣纸、曜石与蓝晒三套配色，GitHub 主页卡片配色保持独立。
+5. **Mac 安装器** 新增单色 DMG 舞台背景与交互式拖拽安装器，支持原子替换旧版本并将旧副本移入废纸篓。
+6. **内存与后台占用** 关闭主窗口后立即卸载窗口视图并清理瞬态缓存，仅保留轻量菜单栏进程；合并后台维护定时器，减少空闲唤醒。
+7. **其他修复与性能优化** 默认引导与监测聚焦 Codex、Antigravity 与 Claude Code，保留已有记录和第三方接入；修复深浅外观下的按钮对比度问题；统一应用内水位标与外部应用图标。
+
+---
+
+**Fill is free. 盏可免费使用。**
+
+```sh
+brew install --cask runezyq/tap/fill
+```
+
 ## 盏 · Fill 1.0.2（Build 34） · 2026-12-22
 
 ### V1.0.2 Tide

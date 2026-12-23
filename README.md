@@ -1,7 +1,7 @@
 [![盏 · Fill，在 Mac 菜单栏看 AI 额度和花费](site/assets/cover.png)](https://runezyq.github.io/fill/)
 
 <p align="center">
-  <a href="https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg"><b>下载 Mac 版</b></a>　·　
+  <a href="https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg"><b>下载 Mac 版</b></a>　·　
   <a href="https://runezyq.github.io/fill/#demo">试用菜单栏</a>　·　
   <a href="https://runezyq.github.io/fill/#film">看短片 · 48 秒</a>　·　
   <a href="CHANGELOG.md">更新日志</a>　·　
@@ -49,13 +49,13 @@
 
 ## 安装
 
-[1.0.2 Tide · Build 34](https://github.com/Runezyq/fill/releases/tag/v1.0.2) 免费，适用于 Apple 芯片的 Mac，需要 macOS 14 或更新版本。将 [DMG](https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg) 里的「盏 · Fill」拖进「应用程序」，也可以用 Homebrew。
+[1.0.3 Still · Build 50](https://github.com/Runezyq/fill/releases/tag/v1.0.3) 免费，适用于 Apple 芯片的 Mac，需要 macOS 14 或更新版本。将 [DMG](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg) 里的「盏 · Fill」拖进「应用程序」，也可以用 Homebrew。
 
 ```sh
 brew install --cask runezyq/tap/fill
 ```
 
-本版采用本机临时签名，**未经 Apple 公证**。下载后请核对 [SHA-256](https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg.sha256)。升级前请保留原应用和账本副本。如需恢复旧 JSON，请先在旧版中完成。[迁移与回退](docs/MIGRATION.md)
+本版采用本机临时签名，**未经 Apple 公证**。下载后请核对 [SHA-256](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg.sha256)。升级前请保留原应用和账本副本。如需恢复旧 JSON，请先在旧版中完成。[迁移与回退](docs/MIGRATION.md)
 
 <details>
 <summary>菜单栏、数据与权限</summary>

@@ -1,7 +1,7 @@
 [![Fill, AI quotas and costs in your Mac menu bar](site/assets/cover-en.png)](https://runezyq.github.io/fill/?lang=en)
 
 <p align="center">
-  <a href="https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg"><b>Download for Mac</b></a> ·
+  <a href="https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg"><b>Download for Mac</b></a> ·
   <a href="https://runezyq.github.io/fill/?lang=en#demo">Try the menu bar</a> ·
   <a href="https://runezyq.github.io/fill/?lang=en#film">Watch 48 seconds</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -49,13 +49,13 @@ Automatic publishing, cost and daily data files are off by default. Publishing u
 
 ## Install
 
-[1.0.2 Tide · Build 34](https://github.com/Runezyq/fill/releases/tag/v1.0.2) is free for Apple silicon Macs running macOS 14 or later. Drag Fill from the [disk image](https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg) into Applications, or use Homebrew.
+[1.0.3 Still · Build 50](https://github.com/Runezyq/fill/releases/tag/v1.0.3) is free for Apple silicon Macs running macOS 14 or later. Drag Fill from the [disk image](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg) into Applications, or use Homebrew.
 
 ```sh
 brew install --cask runezyq/tap/fill
 ```
 
-This build is ad hoc signed and **has not been notarized by Apple**. Check the [SHA-256 digest](https://github.com/Runezyq/fill/releases/download/v1.0.2/Fill-1.0.2-macOS-arm64.dmg.sha256). Keep a copy of your previous app and ledger. If you need to restore a JSON backup, do it in the older version before upgrading. [Migration and rollback](docs/MIGRATION.md#before-you-switch)
+This build is ad hoc signed and **has not been notarized by Apple**. Check the [SHA-256 digest](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg.sha256). Keep a copy of your previous app and ledger. If you need to restore a JSON backup, do it in the older version before upgrading. [Migration and rollback](docs/MIGRATION.md#before-you-switch)
 
 <details>
 <summary>Menu bar, data and permissions</summary>

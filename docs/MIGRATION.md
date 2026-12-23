@@ -4,7 +4,7 @@
 
 ## 更新前
 
-1.0.2 Tide 沿用已有存储位置。**应用内备份中心、定时备份和手动恢复入口已移除。** 更新不会清理以前的存档。如果需要从 JSON 恢复，请先在支持该格式的旧版中完成并核对，保留独立副本。
+1.0.3 Still 沿用已有存储位置。**应用内备份中心、定时备份和手动恢复入口自 1.0.2 起已移除。** 更新不会清理以前的存档。如果需要从 JSON 恢复，请先在支持该格式的旧版中完成并核对，保留独立副本。
 
 1. 先记录账号数、最近使用日期、订阅金额、提醒设置和同步状态。暂停自动发布、账号接力及同步，正常退出原应用。
 2. 使用系统备份或现有的独立副本保留原应用与账本。若来自更早的独立容器，不要把空账本写回同步位置。请勿把本机数据和凭据放进公开仓库。
@@ -17,7 +17,7 @@
 
 ## Before you switch
 
-Fill 1.0.2 Tide keeps the same storage location and retires the in-app backup center, scheduled backups and manual restore. Existing archives are left alone. If you need to restore an old JSON export, do so in a compatible older version and verify the result first.
+Fill 1.0.3 Still keeps the same storage location; the in-app backup center, scheduled backups and manual restore were retired in 1.0.2. Existing archives are left alone. If you need to restore an old JSON export, do so in a compatible older version and verify the result first.
 
 1. Note account counts, recent usage, subscriptions, reminders and sync status. Pause publishing, handoff and sync, then quit the app.
 2. Keep independent copies of the prior app and its data. Keep private data out of public repositories.

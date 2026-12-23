@@ -2,7 +2,7 @@
 
 **简体中文** · [English](BUILD.en.md)
 
-> 当前公开的 Mac 版本为 [1.0.2 Tide（Build 34）](https://github.com/Runezyq/fill/releases/tag/v1.0.2)，采用本机临时签名，未经 Apple 公证。首次切换前请阅读[迁移与回退](MIGRATION.md)，为原安装和账本保留独立副本。建议使用 Xcode 27.2 或更新版本。
+> 当前公开的 Mac 版本为 [1.0.3 Still（Build 50）](https://github.com/Runezyq/fill/releases/tag/v1.0.3)，采用本机临时签名，未经 Apple 公证。首次切换前请阅读[迁移与回退](MIGRATION.md)，为原安装和账本保留独立副本。建议使用 Xcode 27.2 或更新版本。
 
 原生项目使用 SwiftUI 和本地 Swift Package，最低运行环境为 **macOS 14**、**iOS 17**。GitHub Releases 与 Homebrew Tap（`brew install --cask runezyq/tap/fill`）目前提供 Apple Silicon（`arm64`）Mac 安装包；iPhone 版可在 Xcode 中使用自己的签名编译安装。
 
