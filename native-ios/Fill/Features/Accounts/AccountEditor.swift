@@ -126,14 +126,14 @@ struct AccountEditor: View {
             .toolbar {
                 #if os(macOS)
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("editor.cancel")
+                    Button("取消") { dismiss() }.workspaceAction().keyboardShortcut(.cancelAction).accessibilityIdentifier("editor.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isNew && step == 0 {
                         Button("下一步") { editingField = nil; step = 1 }
-                            .fontWeight(.semibold).accessibilityIdentifier("account.next")
+                            .workspaceAction(prominent: true).fontWeight(.semibold).accessibilityIdentifier("account.next")
                     } else {
-                        Button("保存服务", action: save).keyboardShortcut(.defaultAction)
+                        Button("保存服务", action: save).workspaceAction(prominent: true).keyboardShortcut(.defaultAction)
                             .fontWeight(.semibold).accessibilityIdentifier("editor.save")
                     }
                 }

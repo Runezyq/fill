@@ -1,6 +1,116 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "未归属": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unassigned"
+          }
+        }
+      }
+    },
+    "项目用量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project usage"
+          }
+        }
+      }
+    },
+    "项目": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project"
+          }
+        }
+      }
+    },
+    "暂无可归属的项目用量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usage linked to a project yet"
+          }
+        }
+      }
+    },
+    "部分会话缺少价格，金额仅含可估算部分": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The estimate excludes usage without pricing."
+          }
+        }
+      }
+    },
+    "扫描范围有限，用量可能不完整": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limited scan. Usage may be incomplete."
+          }
+        }
+      }
+    },
+    "按工作目录汇总已加载的本机会话，涵盖所有日期。缺少唯一目录的记录列入未归属。仅有全局总数的来源不计入。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loaded local sessions across all dates, grouped by working directory. Ambiguous paths are unassigned. Global totals are excluded."
+          }
+        }
+      }
+    },
+    "宣纸": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paper"
+          }
+        }
+      }
+    },
+    "曜石": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian"
+          }
+        }
+      }
+    },
+    "蓝晒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cyanotype"
+          }
+        }
+      }
+    },
     "额度低位与重置提醒": {
       "extractionState": "manual",
       "localizations": {
@@ -23472,6 +23582,292 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show usage"
+          }
+        }
+      }
+    },
+    "实时活动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activity"
+          }
+        }
+      }
+    },
+    "显示 Agent 正在做什么、等待确认的步骤和菜单栏进度。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show what agents are doing, pending approvals, and menu bar progress."
+          }
+        }
+      }
+    },
+    "花费与额度": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spending & Quotas"
+          }
+        }
+      }
+    },
+    "按 API 统计花费，管理每日金额和共享周额度提醒。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track API spend and manage daily budget and shared weekly quota alerts."
+          }
+        }
+      }
+    },
+    "管理订阅、余额、月度账单和续费提醒。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage subscriptions, balances, monthly statements, and renewal reminders."
+          }
+        }
+      }
+    },
+    "多账号": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accounts"
+          }
+        }
+      }
+    },
+    "管理个人订阅与 API，在有授权的账号之间切换。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage personal subscriptions and APIs, and switch between authorized accounts."
+          }
+        }
+      }
+    },
+    "在活动中查看各工具的额度和重置时间。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View quota windows and upcoming reset times across tools."
+          }
+        }
+      }
+    },
+    "分享卡片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share Cards"
+          }
+        }
+      }
+    },
+    "生成用量卡片，管理本机导出和 GitHub 发布。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export usage cards locally or publish to your GitHub profile."
+          }
+        }
+      }
+    },
+    "缓存管理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache Manager"
+          }
+        }
+      }
+    },
+    "按需查看 Agent 的渲染缓存，确认后移至废纸篓。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect agent render caches on demand and move them to Trash after confirmation."
+          }
+        }
+      }
+    },
+    "欢迎引导": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome Setup"
+          }
+        }
+      }
+    },
+    "欢迎引导…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome Setup…"
+          }
+        }
+      }
+    },
+    "关于 盏 · Fill": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About Fill"
+          }
+        }
+      }
+    },
+    "检查更新…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Updates…"
+          }
+        }
+      }
+    },
+    "添加 AI 服务…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add AI Service…"
+          }
+        }
+      }
+    },
+    "立即刷新全部 Agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh All Agents"
+          }
+        }
+      }
+    },
+    "Fill 官网与文档": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill Website & Docs"
+          }
+        }
+      }
+    },
+    "GitHub 开源仓库": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub Repository"
+          }
+        }
+      }
+    },
+    "跳过": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        }
+      }
+    },
+    "先看看概览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter Overview"
+          }
+        }
+      }
+    },
+    "内置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in"
+          }
+        }
+      }
+    },
+    "扩展": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extensions"
+          }
+        }
+      }
+    },
+    "选择要用的功能": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Features"
+          }
+        }
+      }
+    },
+    "欢迎使用盏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome to Fill"
           }
         }
       }

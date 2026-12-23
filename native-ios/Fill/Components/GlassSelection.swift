@@ -129,20 +129,15 @@ struct SelectionLens: View {
                 shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.65 : 0.25), lineWidth: 1.25)
             } else {
                 Color.clear.continuumGlass(in: shape, interactive: true)
-                shape.fill(LinearGradient(colors: [
-                    .white.opacity((dark ? 0.15 : 0.78) * (1 - progress * 0.72)),
-                    .white.opacity((dark ? 0.055 : 0.48) * (1 - progress * 0.86)),
-                    .white.opacity((dark ? 0.10 : 0.71) * (1 - progress * 0.45))
-                ], startPoint: .top, endPoint: .bottom))
-                shape.strokeBorder(LinearGradient(colors: [
-                    .white.opacity(dark ? 0.48 : 0.98), .white.opacity(0.06),
-                    .white.opacity((dark ? 0.29 : 0.78) + progress * 0.20)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.15 + progress * 0.8)
-                shape.strokeBorder(.primary.opacity(progress * 0.14), lineWidth: 0.5).padding(1.6)
+                shape.fill(dark ? Color.white.opacity(0.125 + progress * 0.04) : Color.white.opacity(0.96))
+                shape.strokeBorder(
+                    dark ? Color.white.opacity(0.18 + progress * 0.08) : Color.black.opacity(0.08 + progress * 0.04),
+                    lineWidth: 0.85
+                )
             }
         }
-        .shadow(color: .black.opacity(strong ? 0 : dark ? 0.28 : 0.13),
-                radius: 3.5 + progress * 2.5, y: 1.5 + progress * 1.5)
+        .shadow(color: .black.opacity(strong ? 0 : (dark ? 0.14 : 0.045)),
+                radius: 2 + progress * 1.5, y: 1 + progress * 0.5)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -286,13 +281,13 @@ struct GlassSelectionRail<Item: Identifiable, Content: View>: View {
         )
         .padding(3)
         .background {
-            Capsule().fill(Color.nativeCardBackground)
-                .overlay { Capsule().fill(Color.primary.opacity(opaque ? 0.14 : scheme == .dark ? 0.105 : 0.069)) }
+            Capsule()
+                .fill(scheme == .dark ? Color.white.opacity(opaque ? 0.12 : 0.055) : Color.black.opacity(opaque ? 0.08 : 0.045))
                 .overlay {
                     Capsule().strokeBorder(
-                        LinearGradient(colors: [.primary.opacity(contrast == .increased ? 0.36 : 0.105),
-                                                .primary.opacity(0.018), .white.opacity(scheme == .dark ? 0.09 : 0.69)],
-                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                        BrandPalette.hairline(increasedContrast: contrast == .increased),
+                        lineWidth: contrast == .increased ? 1.1 : 0.85
+                    )
                 }
         }
         .opacity(enabled ? 1 : 0.56)

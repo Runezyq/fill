@@ -87,11 +87,11 @@ struct MonthlyStatementEditor: View {
             .toolbar {
                 #if os(macOS)
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("取消") { dismiss() }.workspaceAction().keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("statement.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: prepareSave).keyboardShortcut(.defaultAction).fontWeight(.semibold)
+                    Button("保存", action: prepareSave).workspaceAction(prominent: true).keyboardShortcut(.defaultAction).fontWeight(.semibold)
                         .accessibilityIdentifier("statement.save")
                 }
                 #endif

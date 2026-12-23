@@ -125,7 +125,7 @@ struct WarReportStudioView: View {
             signature: signature.isEmpty ? nil : signature,
             hiddenTagIDs: hiddenTagIDs,
             appearance: appearance,
-            theme: theme,
+            theme: theme == .christmas ? .dark : theme == .pink ? .light : theme,
             language: reportLanguage
         )
     }
@@ -287,7 +287,14 @@ struct WarReportStudioView: View {
 
             ContinuumCard(padding: 16, cornerRadius: 18) {
                 Text("卡片主题").font(.headline)
-                ShareCardThemePicker(selection: $theme)
+                CohesiveSegmentedBar(items: [
+                    .init(ShareCardTheme.automatic, title: "自动", symbol: "circle.lefthalf.filled"),
+                    .init(ShareCardTheme.light, title: "宣纸", symbol: "doc.plaintext"),
+                    .init(ShareCardTheme.dark, title: "曜石", symbol: "terminal"),
+                    .init(ShareCardTheme.blue, title: "蓝晒", symbol: "grid")
+                ], selection: Binding(get: {
+                    theme == .christmas ? .dark : theme == .pink ? .light : theme
+                }, set: { theme = $0 }), expandsHorizontally: true)
 
                 if theme == .automatic {
                     HStack(spacing: 12) {

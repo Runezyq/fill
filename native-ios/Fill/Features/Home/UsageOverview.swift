@@ -18,10 +18,115 @@ struct OverviewHistory: View {
     @Environment(ThirdPartyAgentPricingStore.self) private var prices
     @Environment(GitHubCardPublisherStore.self) private var cards
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage("overview.measure.v1") private var measure = UsageTrend.Measure.tokens
     @State private var calculation: OverviewUsage.Calculation?
     @State private var receipt: OverviewReceipt?
     @State private var span = HistorySpan.month
+    @State private var showProjects = false
+    @State private var project: String?
+    private var projects: some View {
+        let sessions = visibility.isEnabled(.codex) ? (codex.snapshot?.usageSessions ?? []) : []
+        let groups = Dictionary(grouping: sessions.filter { !$0.dailyUsage.isEmpty }) { $0.project ?? "" }
+        let claudeGroups = visibility.isEnabled(.claudeCode) ? claude.snapshot?.projectUsage ?? [:] : [:]
+        let agyGroups = visibility.isEnabled(.antigravity) ? agy.snapshot?.projectUsage ?? [:] : [:]
+        let paths = Set(groups.keys).union(claudeGroups.keys).union(agyGroups.keys).sorted {
+            if $0.isEmpty || $1.isEmpty { return !$0.isEmpty }
+            return $0.localizedStandardCompare($1) == .orderedAscending
+        }
+        let key = project.flatMap { paths.contains($0) ? $0 : nil } ?? paths.first ?? ""
+        let rows = (groups[key] ?? []).flatMap(\.dailyUsage).filter { $0.total > 0 }
+        let cc = claudeGroups[key] ?? []
+        let ag = agyGroups[key] ?? []
+        let codexTotal = rows.reduce(Int64(0)) { $0 + $1.total }
+        let claudeTotal = cc.reduce(Int64(0)) { $0 + $1.effectiveTotalTokens }
+        let agyTotal = ag.reduce(Int64(0)) { $0 + $1.effectiveTotalTokens }
+        let costs = GitHubCardAggregator.projectCosts(rows, settings: store.settings)
+            + GitHubCardAggregator.projectCosts(claude: cc, antigravity: ag, settings: store.settings)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("项目用量").font(.headline)
+                Spacer()
+                Button("完成") { showProjects = false }.workspaceAction().keyboardShortcut(.cancelAction)
+            }
+            if paths.isEmpty { Text("暂无可归属的项目用量") }
+            else {
+                Picker("项目", selection: Binding(get: { key }, set: { project = $0 })) {
+                    ForEach(paths, id: \.self) { path in
+                        if path.isEmpty { Text("未归属").tag(path) }
+                        else { Text(verbatim: (path as NSString).abbreviatingWithTildeInPath).tag(path) }
+                    }
+                }
+                Divider()
+                HStack {
+                    Text(verbatim: (codexTotal + claudeTotal + agyTotal).formatted() + " tokens")
+                    Spacer()
+                    Text(verbatim: "API ≈ " + (costs.isEmpty ? "—" : costs.reduce(0,+).formatted(.currency(code: "USD").precision(.fractionLength(4)))))
+                }.font(.title2.weight(.medium)).monospacedDigit()
+                let totalProjectTokens = max(Int64(1), codexTotal + claudeTotal + agyTotal)
+                let projectItems = [("Codex", codexTotal), ("Claude Code", claudeTotal), ("Antigravity", agyTotal)].filter { $0.1 > 0 }
+                VStack(spacing: 0) {
+                    ForEach(Array(projectItems.enumerated()), id: \.element.0) { idx, entry in
+                        if idx > 0 {
+                            Rectangle()
+                                .fill(BrandPalette.hairline(increasedContrast: contrast == .increased))
+                                .frame(height: 1)
+                        }
+                        projectLine(entry.0, entry.1, total: totalProjectTokens)
+                            .padding(.vertical, 10)
+                    }
+                }
+                Rectangle()
+                    .fill(BrandPalette.hairline(increasedContrast: contrast == .increased))
+                    .frame(height: 1)
+                if (!rows.isEmpty && codex.snapshot?.isUsageScanLimited == true) || rows.contains(where: { $0.isPartial }) { Text("扫描范围有限，用量可能不完整") }
+                if costs.count < rows.count + cc.count + ag.count { Text("部分会话缺少价格，金额仅含可估算部分") }
+            }
+            Text("按工作目录汇总已加载的本机会话，涵盖所有日期。缺少唯一目录的记录列入未归属。仅有全局总数的来源不计入。").font(.callout).foregroundStyle(.secondary)
+        }.padding(24).frame(width: 510)
+    }
+    private func projectLine(_ name: String, _ count: Int64, total: Int64) -> some View {
+        let ratio = min(1, max(0, Double(count) / Double(max(1, total))))
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(verbatim: name).foregroundStyle(.secondary)
+                Spacer()
+                Text(verbatim: count.formatted()).monospacedDigit()
+                Text(verbatim: ratio.formatted(.percent.precision(.fractionLength(0))))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 36, alignment: .trailing)
+            }
+            proportionBar(ratio: ratio)
+        }
+    }
+
+    private func sourceTone(for index: Int) -> Color {
+        switch index % 4 {
+        case 0: return BrandPalette.studioSky
+        case 1: return BrandPalette.studioAmber
+        case 2: return BrandPalette.studioSage
+        default: return BrandPalette.studioLilac
+        }
+    }
+
+    private func proportionBar(ratio: Double, color: Color = BrandPalette.meterFill) -> some View {
+        let clamped = ratio.isFinite ? min(max(ratio, 0), 1) : 0
+        return GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(BrandPalette.meterTrack(increasedContrast: contrast == .increased))
+                if clamped > 0 {
+                    Capsule(style: .continuous)
+                        .fill(color)
+                        .frame(width: min(proxy.size.width, max(4, proxy.size.width * CGFloat(clamped))))
+                }
+            }
+        }
+        .frame(height: 4.5)
+        .accessibilityHidden(true)
+    }
+
     private var recent: RecentUsage.Window? {
         guard let period = span.period else { return nil }
         return RecentUsageStore.shared.windows?[period]
@@ -66,7 +171,7 @@ struct OverviewHistory: View {
                               revision: store.revision, ledger: cards.ledgerRevision,
                               sources: Array(visibility.enabledSources),
                               observations: stamps + bridge.reports.map { $0.updatedAt }, prices: prices.configs)
-        VStack(spacing: 14) {
+        VStack(spacing: 20) {
             if let trend {
                 summary(trend)
                 if span.period == nil { ExtensionCards(trend: trend) }
@@ -78,6 +183,7 @@ struct OverviewHistory: View {
                 ProgressView("正在汇总用量").controlSize(.small).frame(maxWidth: .infinity, minHeight: 156)
             }
         }
+        .workspaceSheet(isPresented: $showProjects) { projects }
         .animation(FillMotion.page(reduceMotion: reduceMotion), value: trend?.sources.isEmpty)
         .pageTask(id: version) {
             guard loadedVersion != version else { return }
@@ -195,32 +301,54 @@ struct OverviewHistory: View {
             .accessibilityIdentifier("overview.range")
     }
 
+    private var projectsButton: some View {
+        Button { showProjects = true } label: {
+            Label("项目用量", systemImage: "folder")
+        }
+        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+        .fixedSize()
+        .accessibilityIdentifier("overview.projects")
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(BrandPalette.hairline(increasedContrast: contrast == .increased))
+            .frame(height: 1)
+    }
+
     @ViewBuilder
     private func controls(_ trend: UsageTrend) -> some View {
-        if width < 560 {
+        if width < 860 {
             VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) { sourceFilter(trend); Spacer(minLength: 0); measureControl }
-                rangeControl
-            }
-        } else if width < 795 {
-            VStack(alignment: .leading, spacing: 12) {
-                sourceFilter(trend)
-                HStack(spacing: 6) { measureControl; Spacer(minLength: 0); rangeControl }
+                HStack(spacing: 8) {
+                    sourceFilter(trend)
+                    projectsButton
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 10) {
+                    measureControl
+                    rangeControl
+                    Spacer(minLength: 0)
+                }
             }
         } else {
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 sourceFilter(trend)
+                projectsButton
                 Spacer(minLength: 0)
                 measureControl
-                Divider().frame(height: 16)
+                Rectangle()
+                    .fill(BrandPalette.hairline(increasedContrast: contrast == .increased))
+                    .frame(width: 1, height: 16)
                 rangeControl
             }.frame(minHeight: 34)
         }
     }
 
     private func summary(_ trend: UsageTrend) -> some View {
-        ContinuumCard(padding: width < 630 ? 18 : 24, cornerRadius: 22, emphasized: true) {
+        VStack(alignment: .leading, spacing: 18) {
             controls(trend)
+            hairline
             if trend.sources.isEmpty {
                 if let period = span.period {
                     HStack(spacing: 14) {
@@ -239,7 +367,7 @@ struct OverviewHistory: View {
                             }
                         }.workspaceAction()
                     }
-                    .frame(minHeight: 178)
+                    .frame(minHeight: 164)
                 } else if let spend = codex.billing.spend {
                     CodexAPIUsagePanel()
                     Text(spend.partial ? "仅显示可核对的日志。" : "有 Token 记录后，这里会显示用量趋势。")
@@ -257,7 +385,7 @@ struct OverviewHistory: View {
                 }
             } else {
                 let compact = width < 640
-                let layout = compact ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 24))
+                let layout = compact ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 26))
                 layout {
                     Group {
                         if let window = recent {
@@ -267,43 +395,175 @@ struct OverviewHistory: View {
                             metrics(trend)
                         }
                     }
-                        .frame(width: compact ? nil : max(255, (width - 68) * 0.41), alignment: .leading)
-                    SourceCloud(trend: trend, metric: metric, change: change, select: filter, showTokens: {
-                        withAnimation(FillMotion.selection(reduceMotion: reduceMotion)) { measure = .tokens }
-                    }, pointed: $pointed)
-                        .frame(maxWidth: .infinity).frame(height: compact ? 216 : 258)
+                    .frame(width: compact ? nil : max(270, (width - 26) * 0.46), alignment: .leading)
+
+                    rankedSourceAllocation(trend)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 if span.period == nil, let spend = codex.billing.spend {
-                    Divider()
+                    hairline
                     HStack(spacing: 10) {
-                        ToolMark(id: "codex", size: 26)
+                        ToolMark(id: "codex", size: 24)
                         Text(spend.route.name).font(.callout.weight(.semibold)).lineLimit(1).help(spend.route.name)
                         Text("今天").foregroundStyle(.secondary)
                         Text(spend.tokens == nil ? spend.tokenLabel : spend.tokenLabel + " Token").lineLimit(1).minimumScaleFactor(0.8)
                         Text(spend.amountLabel).bold()
                         if width >= 620 && spend.amount != nil { Text(spend.source.rawValue).foregroundStyle(.secondary) }
                         Spacer(minLength: 1)
-                        UsageBudgetButton(compact: true).foregroundStyle(BrandPalette.accent)
+                        UsageBudgetButton(compact: true).foregroundStyle(BrandPalette.ink)
                     }.monospacedDigit().font(.callout)
                 }
             }
-            Divider().opacity(0.7)
+            hairline
             provenance(trend)
         }
+        .padding(22)
+        .background { ReadingSurface(radius: 20) }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Unified architectural ranked allocation list replacing both 3D soap-bubble clouds and redundant bottom strips.
+    /// Every source retains its full name, tabular readout, and share bar cleanly across wide and 820px compact windows.
+    private func rankedSourceAllocation(_ trend: UsageTrend) -> some View {
+        let ranked = trend.rankedSources(for: metric.measure)
+        let items = ranked.isEmpty ? trend.sources : ranked
+        let totalTokens = Double(max(Int64(1), trend.sources.reduce(Int64(0)) { $0 + $1.tokens }))
+        let totalUSD = trend.sources.compactMap(\.estimate.usd).reduce(0, +)
+        let isCostDenominator = metric.isCost && totalUSD > 0
+        let unpriced = metric.isCost ? trend.sources.filter { $0.estimate.usd == nil } : []
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("来源占比")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if trend.selected != nil {
+                    Button("显示全部") { filter(nil) }
+                        .buttonStyle(WorkspacePressStyle())
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(BrandPalette.ink)
+                } else {
+                    Text("\(items.count) 项来源")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.bottom, 10)
+
+            if ranked.isEmpty && metric.isCost {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("所选时段暂无可用单价估算")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Button("切换到 Token 查看") {
+                        withAnimation(FillMotion.selection(reduceMotion: reduceMotion)) { measure = .tokens }
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                }
+                .padding(.vertical, 16)
+            } else {
+                // Yado-style curated multi-hue segmented bar summarizing source shares at a glance
+                segmentedShareBar(items: Array(items.prefix(6)), totalTokens: totalTokens, totalUSD: totalUSD, isCost: isCostDenominator)
+                    .padding(.bottom, 10)
+
+                ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { index, agent in
+                    let ratio: Double = {
+                        if isCostDenominator {
+                            return (agent.estimate.usd ?? 0) / totalUSD
+                        }
+                        return Double(agent.tokens) / totalTokens
+                    }()
+                    let tone = sourceTone(for: index)
+                    let selected = trend.selected?.id == agent.id
+                    let dimmed = trend.selected != nil && !selected
+                    let displayValue = isCostDenominator ? metric.label(for: agent, short: true) : metric.tokens(agent.tokens)
+                    let pct = ratio >= 0.005
+                        ? ratio.formatted(.percent.precision(.fractionLength(0)))
+                        : (ratio > 0 ? "<1%" : "0%")
+
+                    Button { filter(agent.id) } label: {
+                        HStack(spacing: 9) {
+                            Circle()
+                                .fill(tone)
+                                .frame(width: 6.5, height: 6.5)
+                            ToolMark(id: agent.id, size: 17)
+                            Text(verbatim: agent.name)
+                                .font(.callout.weight(selected ? .semibold : .medium))
+                                .foregroundStyle(BrandPalette.ink)
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                            proportionBar(ratio: ratio, color: tone)
+                                .frame(width: width < 820 ? 34 : 74)
+                            Text(verbatim: displayValue)
+                                .font(.callout.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(BrandPalette.ink)
+                                .lineLimit(1)
+                                .frame(minWidth: 46, alignment: .trailing)
+                            Text(verbatim: pct)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 32, alignment: .trailing)
+                        }
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.primary.opacity(selected ? 0.075 : (pointed == agent.id ? 0.035 : 0)))
+                        )
+                        .opacity(dimmed ? 0.40 : 1)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(WorkspacePressStyle())
+                    .onHover { inside in
+                        if inside { pointed = agent.id } else if pointed == agent.id { pointed = nil }
+                    }
+                    .accessibilityIdentifier("overview.source." + agent.id)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+
+                if !unpriced.isEmpty {
+                    Text("另有 \(unpriced.count) 项未配置模型单价，已计入 Token 总量")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 8)
+                }
+            }
+        }
+    }
+
+    private func segmentedShareBar(items: [UsageTrend.Source], totalTokens: Double, totalUSD: Double, isCost: Bool) -> some View {
+        GeometryReader { proxy in
+            let gap: CGFloat = 3
+            let usable = max(1, proxy.size.width - gap * CGFloat(max(0, items.count - 1)))
+            HStack(spacing: gap) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, agent in
+                    let raw = isCost ? ((agent.estimate.usd ?? 0) / max(0.0001, totalUSD)) : (Double(agent.tokens) / totalTokens)
+                    let fraction = max(0.015, min(1, raw))
+                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                        .fill(sourceTone(for: index))
+                        .frame(width: max(4, usable * CGFloat(fraction)))
+                }
+            }
+        }
+        .frame(height: 7)
+        .accessibilityHidden(true)
     }
 
     private func provenance(_ trend: UsageTrend) -> some View {
         let task = codex.latestModelSession(at: now)
-        let includeCodex = trend.selected == nil || trend.selected?.id == GitHubCardSource.codex.rawValue
+        let codexFocused = trend.selected?.id == GitHubCardSource.codex.rawValue
         return HStack(spacing: 12) {
-            if includeCodex, visibility.isEnabled(.codex), let task, !codex.isConnecting {
+            if codexFocused, visibility.isEnabled(.codex), let task, !codex.isConnecting {
                 CodexModelLine(session: task, speed: codex.speed(for: task, at: now), now: now,
                                coverage: trend.sources.first(where: { $0.id == GitHubCardSource.codex.rawValue }),
                                catalog: store.catalog, period: span.label, isCost: metric.isCost)
             } else {
-                let text = trend.total > 0 ? String(localized: "已计价 \(trend.estimate.pricedTokens.formatted()) / \(trend.total.formatted()) Token") :
-                    String(localized: "暂无可核对的明细")
-                Text(verbatim: text).monospacedDigit().foregroundStyle(BrandPalette.readingLabel)
+                let text = trend.total > 0
+                    ? String(localized: "本地只读统计 · 已计价 \(trend.estimate.pricedTokens.formatted()) / \(trend.total.formatted()) Token")
+                    : String(localized: "暂无可核对的明细")
+                Text(verbatim: text).monospacedDigit().foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
             }
             Button {
@@ -314,38 +574,47 @@ struct OverviewHistory: View {
                 Label("读数来源", systemImage: "list.bullet.rectangle")
             }
             .fixedSize().buttonStyle(WorkspacePressStyle())
-            .foregroundStyle(BrandPalette.accent)
+            .foregroundStyle(BrandPalette.ink.opacity(0.82))
             .accessibilityIdentifier("overview.provenance")
         }
-        .font(.callout).frame(minHeight: 26)
+        .font(.caption).frame(minHeight: 24)
     }
 
     private func metrics(_ trend: UsageTrend) -> some View {
         let item = trend.days.first { $0.id == hovered }
         let noPrices = metric.isCost && trend.estimate.usd == nil
         let amount = item.map { $0.value(for: measure) } ?? (metric.isCost ? trend.estimate.usd : Double(trend.total))
-        let total = metric.isCost ? metric.money(trend.estimate.usd) : (trend.partial ? "≥ " : "") + trend.total.formatted()
+        let total = metric.isCost ? metric.money(trend.estimate.usd) : trend.total.formatted()
         let current = item.map { day in
             if day.tokens == nil { return String(localized: "无记录") }
             if metric.isCost { return metric.money(day.estimate.usd) }
-            return (day.partial ? "≥ " : "") + (day.tokens ?? 0).formatted()
+            return (day.tokens ?? 0).formatted()
         } ?? total
+        let isPartial = item?.partial ?? trend.partial
         return VStack(alignment: .leading, spacing: 10) {
             MetricSlot(measure: measure) {
                 HStack(spacing: 6) {
                     Text(verbatim: (item.map { $0.id + " · " } ?? String(localized: "近 \(days) 天 · ")) + metric.title)
                         .lineLimit(1).minimumScaleFactor(0.86).contentTransition(.opacity)
-                    Image(systemName: "info.circle").help(metric.explanation)
-                        .accessibilityLabel(metric.explanation)
-                }.font(.body).foregroundStyle(BrandPalette.readingLabel)
+                    if isPartial && !metric.isCost {
+                        Text("· 下界")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(BrandPalette.readingLabel)
+                .help(metric.explanation)
             }
             MetricSlot(measure: measure) {
+                let numericOnly = !current.isEmpty && current.allSatisfy { $0.isASCII || "—≈· ".contains($0) }
                 Text(verbatim: current)
+                    .tracking(numericOnly ? -0.6 : 0)
                     .contentTransition(reduceMotion || amount == nil ? .opacity : .numericText(value: amount ?? 0))
             }
-                .font(ReadingType.total).monospacedDigit()
+                .font(.system(size: 36, weight: .medium, design: .default)).monospacedDigit()
                 .foregroundStyle(BrandPalette.ink)
-                .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .help(metric.isCost ? current + " · " + metric.explanation : current + " Token")
                 .accessibilityIdentifier("overview.total")
             ZStack(alignment: .leading) {
@@ -374,7 +643,7 @@ struct OverviewHistory: View {
                     UsageCurve(trend: trend, measure: measure, change: change, hovered: $hovered, show: show)
                         .transition(.opacity)
                 }
-            }.frame(height: 89)
+            }.frame(height: 82)
             MetricSlot(measure: measure) {
                 HStack(spacing: 10) {
                     if noPrices {
@@ -386,11 +655,12 @@ struct OverviewHistory: View {
                         statistic("计价日均", metric.money(trend.estimate.usd.map { $0 / Double(max(1, trend.pricedDays)) }, short: true))
                         statistic("单日峰值", metric.money(trend.days.compactMap(\.estimate.usd).max(), short: true))
                     } else {
-                        statistic("今天", trend.days.last.map { metric.label(for: $0, short: true) } ?? "—")
+                        let todayTokens = trend.days.last?.tokens.map { metric.tokens($0) } ?? "—"
+                        statistic("今天", todayTokens)
                         statistic("活跃日均", metric.tokens(trend.total / Int64(max(1, trend.activeDays))))
                         statistic("单日峰值", metric.tokens(trend.days.compactMap(\.tokens).max() ?? 0))
                     }
-                }.frame(height: 42, alignment: .bottom)
+                }.frame(height: 40, alignment: .bottom)
             }
         }
         .animation(FillMotion.page(reduceMotion: reduceMotion), value: change)
@@ -418,9 +688,11 @@ struct OverviewHistory: View {
         } else if let prior, let sum, prior > 0, (sum / prior).isFinite {
             HStack(spacing: 6) {
                 Text((sum / prior - 1).formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always())))
-                    .foregroundStyle(BrandPalette.accent).padding(.horizontal, 6).padding(.vertical, 3)
-                    .background(BrandPalette.accent.opacity(0.09), in: Capsule())
+                    .fontWeight(.medium)
+                    .monospacedDigit()
+                    .foregroundStyle(BrandPalette.ink)
                 Text("较前 \(days) 天")
+                    .foregroundStyle(.secondary)
             }
         } else if metric.isCost {
             Text("\(trend.pricedDays) 天有计价 · 按模型单价估算").foregroundStyle(.secondary)

@@ -56,7 +56,7 @@ struct MobileQuotaSummary: View {
                         Text(verbatim: english ? "View usage" : "查看额度")
                             .font(.subheadline.weight(.medium))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ContinuumGlassButtonStyle(size: nil))
                     .accessibilityIdentifier("home.codex")
                 }
             }

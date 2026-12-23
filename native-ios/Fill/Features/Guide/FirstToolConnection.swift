@@ -51,7 +51,11 @@ struct FirstToolConnection: View {
             .padding(.horizontal, 10).frame(height: 38)
             .background {
                 if chosen {
-                    RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12))
+                    RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.08))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(Color.primary.opacity(0.16), lineWidth: 1)
+                        )
                         .matchedGeometryEffect(id: "tool", in: highlight)
                 } else if hovered == source {
                     RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.55))

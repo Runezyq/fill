@@ -14,9 +14,7 @@ struct LocalToolConnection: DynamicProperty {
     @Environment(AgentBridgeMonitorStore.self) var bridge
     @Environment(AgentVisibilityPreferences.self) var visibility
 
-    static let tools: [DevTaskSource] = [.codex, .antigravity, .claudeCode, LocalAgentKind.deepSeekHarness.source,
-                                        .geminiCLI, .cursor, LocalAgentKind.qwenCode.source,
-                                        LocalAgentKind.miniMaxCode.source, LocalAgentKind.workBuddy.source]
+    static let tools: [DevTaskSource] = [.codex, .antigravity, .claudeCode]
 
     static func defaultPath(_ tool: DevTaskSource) -> String {
         switch tool {

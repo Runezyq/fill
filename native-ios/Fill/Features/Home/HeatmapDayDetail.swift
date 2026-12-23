@@ -26,7 +26,7 @@ struct HeatmapDayDetail: View {
             HStack {
                 Label(cell.id, systemImage: "calendar").font(.title3.weight(.semibold))
                 Spacer()
-                Button("完成") { dismiss() }
+                Button("完成") { dismiss() }.workspaceAction()
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("overview.day.dismiss")
             }

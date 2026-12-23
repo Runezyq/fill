@@ -21,6 +21,13 @@ final class ActivityHeatmapCache {
         entry?.input == input ? entry?.summary : nil
     }
 
+    func purge() {
+        pending?.cancel()
+        pending = nil
+        pendingInput = nil
+        entry = nil
+    }
+
     func prepare(_ input: Input, now: Date) {
         guard pendingInput != input else { return }
         pending?.cancel()

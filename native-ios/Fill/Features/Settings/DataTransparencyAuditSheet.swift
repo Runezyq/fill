@@ -3,57 +3,71 @@ import AppKit
 import SwiftUI
 import FillCore
 
-/// Compact, non-intrusive Overview banner displayed on first launch (or when any source has a parse error).
+/// Compact, single-line Overview pill displayed on first launch (or when any source has a parse error).
 struct DataTransparencyOverviewBanner: View {
     let report: AgentDataAuditReport
     let onInspect: () -> Void
     let onDismiss: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let tone: Color = report.hasIssues ? BrandPalette.warning : BrandPalette.accent
-        ContinuumCard(padding: 14, cornerRadius: 16) {
-            HStack(spacing: 12) {
-                Image(systemName: report.hasIssues ? "exclamationmark.shield.fill" : "checkmark.shield.fill")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(tone)
-                    .frame(width: 28, height: 28)
-                    .background(tone.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        let tone: Color = report.hasIssues ? BrandPalette.warning : Color.secondary
+        HStack(spacing: 10) {
+            Image(systemName: report.hasIssues ? "exclamationmark.shield.fill" : "checkmark.shield")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tone)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(bannerHeadline)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("只读统计元数据 · 零对话正文读取 · 你可随时核查与单独开关任意数据源")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            Text(bannerHeadline)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(report.hasIssues ? BrandPalette.warning : .secondary)
+                .lineLimit(1)
+
+            Spacer(minLength: 6)
+
+            Button("查看清单", action: onInspect)
+                .buttonStyle(WorkspacePressStyle())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(report.hasIssues ? BrandPalette.warning : BrandPalette.ink)
+                .accessibilityIdentifier("overview.audit-banner.inspect")
+
+            if !report.hasIssues {
+                Button {
+                    onDismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 20, height: 20)
                 }
-
-                Spacer(minLength: 8)
-
-                Button("查看清单", action: onInspect)
-                    .buttonStyle(ContinuumGlassButtonStyle(prominent: report.hasIssues))
-                    .controlSize(.small)
-                    .accessibilityIdentifier("overview.audit-banner.inspect")
-
-                if !report.hasIssues {
-                    Button("知道了", action: onDismiss)
-                        .buttonStyle(.plain)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .accessibilityIdentifier("overview.audit-banner.dismiss")
-                }
+                .buttonStyle(WorkspacePressStyle())
+                .help("知道了")
+                .accessibilityLabel("知道了")
+                .accessibilityIdentifier("overview.audit-banner.dismiss")
             }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .background(
+            report.hasIssues
+                ? BrandPalette.warning.opacity(scheme == .dark ? 0.14 : 0.09)
+                : (scheme == .dark ? Color.white.opacity(0.04) : Color.black.opacity(0.03)),
+            in: Capsule(style: .continuous)
+        )
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(
+                    report.hasIssues ? BrandPalette.warning.opacity(0.32) : BrandPalette.hairline(),
+                    lineWidth: 0.85
+                )
         }
         .accessibilityIdentifier("overview.audit-banner")
     }
 
     private var bannerHeadline: String {
         if report.hasIssues {
-            return "检测到 \(report.activeNormalCount) 个正常数据源 · \(report.issueCount) 个解析异常"
+            return "检测到 \(report.activeNormalCount) 个正常源 · \(report.issueCount) 个解析异常"
         }
-        return "已完成首次数据源体检：\(report.activeNormalCount) 个本地数据源只读就绪"
+        return "只读就绪 · \(report.activeNormalCount) 个本地数据源，零对话正文读取"
     }
 }
 

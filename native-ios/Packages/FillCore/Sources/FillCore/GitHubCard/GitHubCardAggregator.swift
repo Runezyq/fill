@@ -805,6 +805,30 @@ public enum GitHubCardAggregator {
         return Finance.convert(raw, from: model.currency, to: .usd, settings: settings)
     }
 
+    public static func projectCosts(claude: [ClaudeCodeDailyTokenUsage], antigravity: [AntigravityDailyTokenUsage],
+                                    settings: AppSettings) -> [Double] {
+        let catalog = Catalog.bundled
+        let first = claude.compactMap { item -> Double? in
+            guard let model = resolveModelByName(item.model, fallbackProvider: nil, catalog: catalog) else { return nil }
+            return claudeTokenCostUSD(inputTokens: item.inputTokens, cacheCreationTokens: item.cacheCreationTokens,
+                cacheReadTokens: item.cacheReadTokens, outputTokens: item.outputTokens, model: model, settings: settings)
+        }
+        let second = antigravity.compactMap { item -> Double? in
+            guard let model = resolveModelByName(item.model, fallbackProvider: nil, catalog: catalog) else { return nil }
+            return tokenCostUSD(inputTokens: item.inputTokens, cachedInputTokens: item.cacheReadTokens,
+                outputTokens: item.outputTokens, model: model, settings: settings, inputIncludesCached: false)
+        }
+        return first + second
+    }
+
+    public static func projectCosts(_ rows: [CodexDailyUsage], settings: AppSettings) -> [Double] {
+        let rates = CodexUsagePricing.modelRates(catalog: .bundled)
+        return rows.compactMap { item in
+            CodexUsagePricing.costUSD(item, day: DateCodec.day(item.day, calendar: .current),
+                pricing: CodexUsagePricing.rate(for: item.model, in: rates), settings: settings)
+        }
+    }
+
     private static func tokenCostUSD(
         inputTokens: Int64,
         cachedInputTokens: Int64,

@@ -124,8 +124,8 @@ struct UsageBudgetEditor: View {
             HStack {
                 Text("花费与共享额度").font(.title3.weight(.semibold))
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存", action: save).keyboardShortcut(.defaultAction).disabled(issue != nil)
+                Button("取消") { dismiss() }.workspaceAction().keyboardShortcut(.cancelAction)
+                Button("保存", action: save).workspaceAction(prominent: true).keyboardShortcut(.defaultAction).disabled(issue != nil)
             }.padding()
             Divider()
             Form {

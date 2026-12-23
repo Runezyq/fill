@@ -43,7 +43,22 @@ struct MacPageEnvironmentBundle {
 /// Shared dependencies for the AppKit page roots and native detail pages.
 struct MacPageEnvironment: ViewModifier {
     let env: MacPageEnvironmentBundle
+    var reopenWelcome: (() -> Void)? = nil
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage(AppLocalization.storageKey) private var appLanguage = "system"
+
+    private var resolvedColorScheme: ColorScheme? {
+        #if DEBUG
+        if Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+            switch ProcessInfo.processInfo.environment["FILL_PREVIEW_APPEARANCE"] {
+            case "dark": return .dark
+            case "light": return .light
+            default: break
+            }
+        }
+        #endif
+        return appearance == "light" ? .light : appearance == "dark" ? .dark : nil
+    }
 
     func body(content: Content) -> some View {
         content
@@ -51,7 +66,9 @@ struct MacPageEnvironment: ViewModifier {
             // A blanket tint turns every neutral glass button blue in a key window.
             // Apply the accent only to primary actions, status and links.
             .tint(nil as Color?)
-            .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
+            .preferredColorScheme(resolvedColorScheme)
+            .environment(\.locale, AppLocalization.locale(for: appLanguage))
+            .environment(\.reopenWelcome, reopenWelcome)
             .environment(env.store)
             .environment(env.notifications)
             .environment(env.cloud)

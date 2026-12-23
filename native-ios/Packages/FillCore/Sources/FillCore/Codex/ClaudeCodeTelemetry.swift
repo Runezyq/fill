@@ -97,17 +97,21 @@ public struct ClaudeCodeMonitorSnapshot: Equatable, Sendable {
     public let sessions: [ClaudeCodeSessionSnapshot]
     public let scannedAt: Date
     public let warnings: Int
+    // Local only. An empty key denotes an unassigned workspace.
+    public let projectUsage: [String: [ClaudeCodeDailyTokenUsage]]
     public let dailyTokenUsage: [ClaudeCodeDailyTokenUsage]
 
     public init(
         sessions: [ClaudeCodeSessionSnapshot],
         scannedAt: Date,
         warnings: Int,
+        projectUsage: [String: [ClaudeCodeDailyTokenUsage]] = [:],
         dailyTokenUsage: [ClaudeCodeDailyTokenUsage] = []
     ) {
         self.sessions = sessions
         self.scannedAt = scannedAt
         self.warnings = warnings
+        self.projectUsage = projectUsage
         self.dailyTokenUsage = dailyTokenUsage
     }
 }
@@ -132,6 +136,12 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
         let snapshot: ClaudeCodeSessionSnapshot
     }
 
+    private struct UsageKey: Hashable {
+        let day: String
+        let model: String?
+        let path: String
+    }
+
     private struct DailyTokenAccum {
         var inputTokens: Int64 = 0
         var cacheCreationTokens: Int64 = 0
@@ -146,7 +156,7 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
         let fileNumber: UInt64?
         let size: UInt64
         let modified: Date?
-        let perDay: [String: DailyTokenAccum]
+        let perDay: [UsageKey: DailyTokenAccum]
     }
 
     private let root: URL
@@ -231,7 +241,8 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
         }
         fileCache = fileCache.filter { livePaths.contains($0.key) }
 
-        let dailyTokenUsage = try scanAllSessionDailyTokens(files: allFiles)
+        var projects: [String: [ClaudeCodeDailyTokenUsage]] = [:]
+        let dailyTokenUsage = try scanAllSessionDailyTokens(files: allFiles, projects: &projects)
 
         sessions.sort { ($0.lastActivityAt ?? .distantPast) > ($1.lastActivityAt ?? .distantPast) }
         if sessions.count > 24 { sessions = Array(sessions.prefix(24)) }
@@ -239,6 +250,7 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
             sessions: sessions,
             scannedAt: now,
             warnings: warnings,
+            projectUsage: projects,
             dailyTokenUsage: dailyTokenUsage
         )
     }
@@ -279,10 +291,23 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
     }
 
     private func scanAllSessionDailyTokens(
-        files: [(url: URL, projectFolder: String, modified: Date)]
+        files: [(url: URL, projectFolder: String, modified: Date)],
+        projects: inout [String: [ClaudeCodeDailyTokenUsage]]
     ) throws -> [ClaudeCodeDailyTokenUsage] {
         let fm = FileManager.default
         let cal = DateCodec.gregorianCalendar(.current)
+        func usage(_ day: String, _ acc: DailyTokenAccum) -> ClaudeCodeDailyTokenUsage {
+            ClaudeCodeDailyTokenUsage(
+                date: day,
+                model: acc.model,
+                inputTokens: acc.inputTokens,
+                cacheCreationTokens: acc.cacheCreationTokens,
+                cacheReadTokens: acc.cacheReadTokens,
+                outputTokens: acc.outputTokens,
+                requests: acc.requests,
+                lastActivityAt: acc.lastActivityAt
+            )
+        }
         var combined: [String: DailyTokenAccum] = [:]
         var activeKeys: Set<String> = []
 
@@ -297,7 +322,7 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
             }
             let mod = attrs[.modificationDate] as? Date
             let fileNumber = (attrs[.systemFileNumber] as? NSNumber)?.uint64Value
-            let perDay: [String: DailyTokenAccum]
+            let perDay: [UsageKey: DailyTokenAccum]
             if let fileNumber,
                let cached = tokenUsageCache[key],
                cached.fileNumber == fileNumber,
@@ -319,7 +344,10 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
                 perDay = parsed
             }
 
-            for (day, bucket) in perDay {
+            for (key, bucket) in perDay {
+                let day = key.day
+                let path = key.path
+                projects[path, default: []].append(usage(day, bucket))
                 var acc = combined[day] ?? DailyTokenAccum()
                 acc.inputTokens += bucket.inputTokens
                 acc.cacheCreationTokens += bucket.cacheCreationTokens
@@ -338,18 +366,7 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
         }
         tokenUsageCache = tokenUsageCache.filter { activeKeys.contains($0.key) }
 
-        return combined.map { day, acc in
-            ClaudeCodeDailyTokenUsage(
-                date: day,
-                model: acc.model,
-                inputTokens: acc.inputTokens,
-                cacheCreationTokens: acc.cacheCreationTokens,
-                cacheReadTokens: acc.cacheReadTokens,
-                outputTokens: acc.outputTokens,
-                requests: acc.requests,
-                lastActivityAt: acc.lastActivityAt
-            )
-        }
+        return combined.map { usage($0.key, $0.value) }
         .filter { $0.effectiveTotalTokens > 0 }
         .sorted { $0.date < $1.date }
     }
@@ -358,11 +375,12 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
         at url: URL,
         fallbackDate: Date,
         calendar: Calendar
-    ) -> [String: DailyTokenAccum] {
+    ) -> [UsageKey: DailyTokenAccum] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [:] }
         defer { try? handle.close() }
 
         struct DedupEntry {
+            let path: String
             let day: String
             let model: String?
             let stamp: Date
@@ -420,7 +438,9 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
                 dedupKey = "line:\(lineIndex)"
             }
 
+            let cwd = obj["cwd"] as? String ?? ""
             let entry = DedupEntry(
+                path: cwd.hasPrefix("/") ? URL(fileURLWithPath: cwd, isDirectory: true).path : "",
                 day: day,
                 model: (model?.isEmpty == false) ? model : nil,
                 stamp: stamp,
@@ -459,9 +479,10 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
             processLine(buffer)
         }
 
-        var perDay: [String: DailyTokenAccum] = [:]
+        var perDay: [UsageKey: DailyTokenAccum] = [:]
         for entry in deduplicated.values {
-            var acc = perDay[entry.day] ?? DailyTokenAccum()
+            let key = UsageKey(day: entry.day, model: entry.model, path: entry.path)
+            var acc = perDay[key] ?? DailyTokenAccum()
             acc.inputTokens += entry.inputTokens
             acc.cacheCreationTokens += entry.cacheCreationTokens
             acc.cacheReadTokens += entry.cacheReadTokens
@@ -473,7 +494,7 @@ public actor ClaudeCodeLogReader: AgentTelemetryProvider {
             } else if acc.model == nil, let m = entry.model {
                 acc.model = m
             }
-            perDay[entry.day] = acc
+            perDay[key] = acc
         }
         return perDay
     }

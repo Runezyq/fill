@@ -265,12 +265,15 @@ struct GitHubCardSettingsView: View {
 
         let images = summary == nil ? nil : (previewTheme == .light ? previewModel.light : previewModel.dark)
         WorkspacePane {
-            HStack(spacing: 12) {
+            WorkspacePageMasthead(
+                page: 10,
+                title: "分享卡片",
+                subtitle: shareMode == .githubCard ? "本地生成 GitHub 主页静态卡片与日夜双版" : "导出月度与年度战报长图"
+            ) {
                 CohesiveSegmentedBar(items: [.init(ShareStudioTab.githubCard, "主页卡片"), .init(.warReport, "月报与年报")],
-                                     selection: $shareMode, expandsHorizontally: true, label: "分享类型")
-                    .frame(maxWidth: WorkspaceMetrics.selectorWidth)
+                                     selection: $shareMode, expandsHorizontally: true, label: "分享类型", compact: true)
+                    .frame(width: 210)
                     .accessibilityIdentifier("share.mode.segmented")
-                Spacer(minLength: 0)
                 exportButtons(images, summary: summary, options: renderOptions)
                     .switchingPane(shareMode)
             }
@@ -668,7 +671,7 @@ struct GitHubCardSettingsView: View {
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 182, maximum: 310), spacing: 14, alignment: .leading)],
                           alignment: .leading, spacing: 12) {
-                    ForEach(GitHubCardSource.allCases) { source in
+                    ForEach([GitHubCardSource.codex, .claudeCode, .antigravity]) { source in
                         Toggle(isOn: Binding(
                             get: { self.publisher.config.isSourceVisible(source) },
                             set: { self.publisher.config.setSource(source, visible: $0, availableThirdPartyIDs: thirdPartyIDs) }
@@ -973,11 +976,19 @@ struct GitHubCardSettingsView: View {
                 Spacer(minLength: 0)
                 if !compact { ShareCardThemePicker(selection: $publisher.config.theme, profileAccent: options.accentTheme) }
                 Spacer(minLength: 0)
-                CohesiveSegmentedBar(items: [.init(GitHubCardTheme.light, "浅色", symbol: "sun.max"),
-                                             .init(.dark, "深色", symbol: "moon")],
-                                     selection: $previewTheme, expandsHorizontally: true, label: "预览外观", compact: true)
-                    .frame(width: 152)
-                    .accessibilityIdentifier("share.appearance")
+                let supportsDualPreview = [.automatic, .blue, .pink].contains(publisher.config.theme)
+                if supportsDualPreview {
+                    CohesiveSegmentedBar(items: [.init(GitHubCardTheme.light, "浅色预览", symbol: "sun.max"),
+                                                 .init(.dark, "深色预览", symbol: "moon")],
+                                         selection: $previewTheme, expandsHorizontally: true, label: "预览外观", compact: true)
+                        .frame(width: 176)
+                        .accessibilityIdentifier("share.appearance")
+                } else {
+                    Text(publisher.config.theme == .light ? "固定浅色纸面" : "固定深色主题")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 112, alignment: .trailing)
+                }
             }
             if compact { ShareCardThemePicker(selection: $publisher.config.theme, profileAccent: options.accentTheme) }
         }

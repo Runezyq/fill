@@ -4,6 +4,10 @@ import Observation
 import QuartzCore
 import SwiftUI
 
+extension Notification.Name {
+    static let fillReleaseMainWindowResources = Notification.Name("app.fill.quota.releaseMainWindowResources")
+}
+
 /// Per-page active flag injected into each isolated NSHostingController so hidden pages
 /// suspend timers, snapshots, and background observers immediately on switch.
 @MainActor
@@ -48,24 +52,41 @@ final class MacPageContainerViewController: NSViewController {
         }
     }
 
-    private let permanentPages: Set<Int> = [0, 4]
-    private let maxCachedTransientPages = 4
+    private let permanentPages: Set<Int> = [0]
+    private let maxCachedTransientPages = 1
     private let cacheLifetime: Duration
 
     private var entries: [Int: Entry] = [:]
     private var currentPage: Int?
     private var transitionGeneration: UInt64 = 0
     private var evictionTask: Task<Void, Never>?
+    private var releaseObserver: NSObjectProtocol?
 
     private let pageBuilder: (Int, PageActivity) -> AnyView
 
     init(
-        cacheLifetime: Duration = .seconds(60),
+        cacheLifetime: Duration = .seconds(15),
         pageBuilder: @escaping (Int, PageActivity) -> AnyView
     ) {
         self.cacheLifetime = cacheLifetime
         self.pageBuilder = pageBuilder
         super.init(nibName: nil, bundle: nil)
+        releaseObserver = NotificationCenter.default.addObserver(
+            forName: .fillReleaseMainWindowResources,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.releaseAllPages()
+            }
+        }
+    }
+
+    deinit {
+        evictionTask?.cancel()
+        if let releaseObserver {
+            NotificationCenter.default.removeObserver(releaseObserver)
+        }
     }
 
     @available(*, unavailable)
@@ -216,6 +237,16 @@ final class MacPageContainerViewController: NSViewController {
         for (page, entry) in entries where !allowed.contains(page) && page != currentPage {
             evict(entry)
         }
+    }
+
+    func releaseAllPages() {
+        evictionTask?.cancel()
+        evictionTask = nil
+        let all = Array(entries.values)
+        for entry in all {
+            evict(entry)
+        }
+        currentPage = nil
     }
 
     private func entry(for page: Int) -> Entry {

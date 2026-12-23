@@ -181,24 +181,22 @@ struct RootView: View {
 
     @ViewBuilder private var navigation: some View {
         #if os(macOS)
-        NavigationSplitView {
-            Sidebar(selection: workspace, showLedger: billingPlanningEnabled,
-                    navigate: navigateTo)
-                .navigationSplitViewColumnWidth(min: 172, ideal: 184, max: 222)
-        } detail: {
+        VStack(spacing: 0) {
+            Sidebar(selection: workspace, showLedger: billingPlanningEnabled, navigate: navigateTo)
             MacPageStack(
                 selection: workspace,
                 allowedPages: Set(allowedMacTabs),
                 reduceMotion: reduceMotion,
                 onJumpToTab: { target in navigateTo(target) },
-                pageBuilder: { pageID in AnyView(macPage(pageID).modifier(MacPageEnvironment(env: macEnvironmentBundle))) },
-                detailBuilder: { route in AnyView(macDetailDestination(route).workspaceDetail().modifier(MacPageEnvironment(env: macEnvironmentBundle))) }
+                pageBuilder: { pageID in AnyView(macPage(pageID).modifier(MacPageEnvironment(env: macEnvironmentBundle, reopenWelcome: { showingWelcome = true }))) },
+                detailBuilder: { route in AnyView(macDetailDestination(route).workspaceDetail().modifier(MacPageEnvironment(env: macEnvironmentBundle, reopenWelcome: { showingWelcome = true }))) }
             )
-            .background { ContinuumCanvasBackdrop(usesMaterial: false) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .modifier(TransparentWindowToolbarModifier())
         }
+        .ignoresSafeArea(.container, edges: .top)
+        .background { WorkspaceAtmosphereBackdrop(page: workspace.page) }
         .modifier(WorkspaceTitle(selection: workspace))
-        .navigationSplitViewStyle(.balanced)
         .background { MainWindowConfiguration().frame(width: 0, height: 0).accessibilityHidden(true) }
         .focusedSceneValue(\.navigateDestination, { navigateTo($0) })
         .focusedSceneValue(\.newAccountAction, billingPlanningEnabled ? { newAccount = .blank(catalog: store.catalog) } : nil)
@@ -222,6 +220,9 @@ struct RootView: View {
             navigateTo(3)
             workspace.path.routes = [.gettingStartedGuide]
         })
+        .focusedSceneValue(\.openWelcomeAction, {
+            showingWelcome = true
+        })
         .focusedSceneValue(\.checkUpdatesAction, {
             navigateTo(3)
             Task { await updateService.checkNow() }
@@ -243,6 +244,9 @@ struct RootView: View {
         }
         .environment(\.fillJumpToTab, { target in
             if [0, 3, 4].contains(target) || (target == 1 && billingPlanningEnabled) { tab = target }
+        })
+        .environment(\.reopenWelcome, {
+            showingWelcome = true
         })
         #endif
     }
@@ -508,13 +512,19 @@ struct MacSubscriptionLedgerView: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { proxy in
-                CohesiveSegmentedBar(items: [.init(0, "我的订阅"), .init(1, "月度账单")],
-                                     selection: $segment, expandsHorizontally: true, label: "账本")
-                    .frame(maxWidth: WorkspaceMetrics.selectorWidth)
-                    .frame(width: WorkspaceMetrics.width(proxy.size.width), alignment: .leading)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                WorkspacePageMasthead(
+                    page: 1,
+                    title: "订阅账本",
+                    subtitle: segment == 1 ? "按月复盘固定订阅与按量支出" : "管理 AI 订阅、余额与下次续费日期"
+                ) {
+                    CohesiveSegmentedBar(items: [.init(0, "我的订阅"), .init(1, "月度账单")],
+                                         selection: $segment, expandsHorizontally: true, label: "账本", compact: true)
+                        .frame(width: 196)
+                }
+                .frame(width: WorkspaceMetrics.width(proxy.size.width), alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(height: WorkspaceMetrics.controlHeight).padding(.top, 8)
+            .frame(height: 54).padding(.top, 18).padding(.bottom, 6)
             WorkspaceDestination(segment) { section in
                 if section == 1 {
                     ReportView()

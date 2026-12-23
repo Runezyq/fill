@@ -165,7 +165,7 @@ private struct OrganizationCredentialView: View {
             if let issue = store.problems[provider] { Text(issue).font(.footnote).foregroundStyle(.red) }
             HStack {
                 Spacer()
-                Button("取消") { key = ""; dismiss() }.disabled(store.working.contains(provider))
+                Button("取消") { key = ""; dismiss() }.workspaceAction().disabled(store.working.contains(provider))
                 Button(store.working.contains(provider) ? "正在核对…" : "连接") {
                     Task {
                         if await store.connect(provider, key: key) { key = ""; dismiss() }

@@ -89,19 +89,19 @@ struct AISubscriptionPromptSheet: View {
             .nativeInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button("关闭") { dismiss() }.workspaceAction()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if mode == .quickReset {
                         Button("保存 5h / 7d 周期") {
                             applyQuickReset()
                         }
-                        .fontWeight(.semibold)
+                        .workspaceAction(prominent: true)
                     } else {
                         Button(matchingAccount != nil && updateExisting ? "更新到账本" : "导入到账本") {
                             applyImport()
                         }
-                        .fontWeight(.semibold)
+                        .workspaceAction(prominent: true)
                         .disabled(parsed == nil)
                     }
                 }

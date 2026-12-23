@@ -9,136 +9,425 @@ struct WelcomeView: View {
     let onAddAccount: () -> Void
     let onDismiss: () -> Void
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AppLocalization.storageKey) private var language = "system"
     @AppStorage("features.billing-planning.enabled.v1") private var ledger = true
+    @State private var movingForward = true
+    @State private var userPickedLanguage = false
     #if os(macOS)
-    private enum Step: Hashable { case connect, modules }
-    @State private var step: Step = .connect
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private enum Step: Int, CaseIterable { case language = 0, agents = 1, features = 2 }
+    @State private var step: Step = .language
     #else
+    private enum IOSStep: Int, CaseIterable { case language = 0, features = 1 }
+    @State private var iosStep: IOSStep = .language
     @AppStorage("features.pro-workspace.enabled.v1") private var heatmap = true
     @AppStorage("features.api-budget.enabled.v1") private var budgets = true
     @AppStorage("features.team-studio.enabled.v1") private var team = false
     #endif
     private var english: Bool { AppLocalization.isEnglish(preference: language) }
+    private var detectedSystemIsEnglish: Bool { AppLocalization.systemLanguageCode == "en" }
+
+    private var languageBinding: Binding<String> {
+        AppLocalization.languageBinding(for: $language) { next in
+            userPickedLanguage = true
+            guard !store.settings.useCustomDisplayCurrency else { return }
+            let target = SystemLocaleDefaults.defaultCurrency(forLanguagePreference: next)
+            if store.settings.displayCurrency != target {
+                _ = store.setDisplayCurrency(target)
+            }
+        }
+    }
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable().interpolation(.high).frame(width: 48, height: 48)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(english ? "Welcome to Fill" : "欢迎使用盏")
-                        .font(.title2.weight(.semibold))
-                    Text(english ? "You can reopen this guide from Settings." : "之后可在「设置」中重新打开引导。")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                languageMenu
+        VStack(spacing: 0) {
+            if isRunningFromDiskImage {
+                diskImageNoticeStrip
+                Divider()
             }
-            .padding(.horizontal, 24).padding(.vertical, 18)
-            CohesiveSegmentedBar(items: [
-                .init(Step.connect, title: english ? "Connect a tool" : "接入工具"),
-                .init(Step.modules, title: english ? "Features" : "功能模块")
-            ], selection: $step, expandsHorizontally: true, label: "设置方式")
-                .frame(width: 248)
-                .padding(.horizontal, 24).padding(.bottom, 14)
-            Divider()
+            macTopBar
             ZStack {
-                FirstToolConnection(english: english)
-                    .opacity(step == .connect ? 1 : 0)
-                    .disabled(step != .connect)
-                    .accessibilityHidden(step != .connect)
-                if step == .modules {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            BuiltInModuleList(showCacheActions: false)
-                            if let issue = ModuleLibrary.shared.issue {
-                                Text(issue).font(.callout).foregroundStyle(.orange)
-                            }
-                            if ModuleLibrary.shared.needsQuotas { AgentDisclosure() }
-                        }
-                        .padding(.horizontal, 28).padding(.vertical, 8)
+                Group {
+                    switch step {
+                    case .language:
+                        macLanguageStep
+                    case .agents:
+                        macAgentsStep
+                    case .features:
+                        macFeaturesStep
                     }
-                    .transition(.opacity)
                 }
+                .id(step)
+                .transition(FillMotion.paneTransition(forward: movingForward, reduceMotion: reduceMotion))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             .animation(FillMotion.page(reduceMotion: reduceMotion), value: step)
             Divider()
-            HStack(spacing: 14) {
-                currencyMenu
-                Spacer()
-                if ModuleLibrary.shared.features.contains("ledger") {
-                    Button(english ? "Add a service" : "添加服务", action: onAddAccount)
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                        .accessibilityIdentifier("welcome.add-account")
-                }
-                Button(ModuleLibrary.shared.enabled.isEmpty ? (english ? "Skip for now" : "暂时跳过")
-                                                            : (english ? "Done" : "完成"), action: onDismiss)
-                    .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("welcome.skip")
-            }
-            .padding(.horizontal, 26).frame(height: 70)
+            macBottomBar
         }
-        .frame(width: 620, height: min(620, (NSScreen.main?.visibleFrame.height ?? 760) - 70))
+        .frame(width: 640, height: min(520, (NSScreen.main?.visibleFrame.height ?? 760) - 70))
         .onExitCommand(perform: onDismiss)
         #else
         NavigationStack {
-            Form {
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(english ? "Welcome to Fill" : "欢迎使用 Fill")
-                            .font(.title2.weight(.semibold))
-                        Text(english ? "Check usage synced from your Mac or start a personal ledger on this phone." :
-                             "同步 Mac 上的用量，或从手机上的第一笔订阅开始。")
-                            .font(.body).foregroundStyle(.secondary)
-                    }.padding(.vertical, 8)
-                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                Section {
-                    languageMenu
-                    currencyMenu
-                }
-                Section {
-                    Toggle(english ? "Subscriptions and reports" : "订阅账本与月报", isOn: $ledger)
-                    Toggle(english ? "Usage heatmap" : "用量热力图", isOn: $heatmap)
-                    Toggle(english ? "API budget" : "API 预算", isOn: $budgets)
-                    Toggle(english ? "Team summary" : "团队用量摘要", isOn: $team)
-                } footer: {
-                    Text(english ? "To see quota from your Mac, connect the same folder in Settings." :
-                            "在「设置」里连接与 Mac 相同的同步文件夹，即可查看额度。")
-                }
-                if ledger {
-                    Section {
-                        Button(english ? "Add a service" : "添加第一项服务", action: onAddAccount)
-                            .accessibilityIdentifier("welcome.add-account")
+            ZStack {
+                Group {
+                    switch iosStep {
+                    case .language:
+                        iosLanguageStep
+                    case .features:
+                        iosFeaturesStep
                     }
                 }
+                .id(iosStep)
+                .transition(FillMotion.paneTransition(forward: movingForward, reduceMotion: reduceMotion))
             }
+            .animation(FillMotion.page(reduceMotion: reduceMotion), value: iosStep)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(english ? "Done" : "完成", action: onDismiss)
-                        .accessibilityIdentifier("welcome.skip")
+                if iosStep == .features {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(english ? "Back" : "上一步") {
+                            moveIOS(to: .language)
+                        }
+                        .accessibilityIdentifier("welcome.back")
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(english ? "Get Started" : "开始使用", action: onDismiss)
+                            .accessibilityIdentifier("welcome.skip")
+                    }
+                } else {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(english ? "Skip" : "跳过", action: onDismiss)
+                            .accessibilityIdentifier("welcome.skip")
+                    }
                 }
             }
         }
         #endif
     }
 
-    private var languageMenu: some View {
-        Picker("应用语言", selection: $language) {
-            Text("跟随系统").tag("system")
-            Text("简体中文").tag("zh-Hans")
-            Text("English").tag("en")
+    #if os(macOS)
+    private var isRunningFromDiskImage: Bool {
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing") { return false }
+        let url = Bundle.main.bundleURL
+        if url.path.contains("/AppTranslocation/") { return true }
+        let values = try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey])
+        return values?.volumeIsReadOnly == true
+    }
+
+    private var installerHelperURL: URL? {
+        let candidate = Bundle.main.bundleURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("安装 盏 · Fill.app")
+        return FileManager.default.fileExists(atPath: candidate.path) ? candidate : nil
+    }
+
+    private var diskImageNoticeStrip: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "externaldrive")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(english
+                 ? "Running from the disk image. Move Fill to Applications first."
+                 : "当前正在安装包中运行，建议先移入「应用程序」")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let helperURL = installerHelperURL {
+                Button(english ? "Open Installer" : "打开安装助手") {
+                    NSWorkspace.shared.open(helperURL)
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+            }
         }
-        .pickerStyle(.menu)
-        #if os(macOS)
-        .labelsHidden().fixedSize()
-        #endif
-        .accessibilityIdentifier("welcome.language")
+        .padding(.horizontal, 28)
+        .padding(.vertical, 9)
+        .background(Color.primary.opacity(0.05))
+    }
+
+    private var macTopBar: some View {
+        HStack {
+            HStack(spacing: 6) {
+                ForEach(Step.allCases, id: \.rawValue) { item in
+                    let isActive = item == step
+                    let canJumpBack = item.rawValue < step.rawValue
+                    Button {
+                        if canJumpBack { move(to: item) }
+                    } label: {
+                        Capsule(style: .continuous)
+                            .fill(isActive ? Color.primary : Color.primary.opacity(0.18))
+                            .frame(width: isActive ? 18 : 5, height: 5)
+                            .contentShape(Rectangle().inset(by: -6))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canJumpBack)
+                    .accessibilityLabel(stepLabel(item))
+                    .accessibilityAddTraits(isActive ? .isSelected : [])
+                }
+            }
+            .animation(FillMotion.selection(reduceMotion: reduceMotion), value: step)
+
+            Spacer()
+
+            if step != .features {
+                Button(english ? "Skip" : "跳过", action: onDismiss)
+                    .buttonStyle(.plain)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("welcome.skip")
+            }
+        }
+        .padding(.horizontal, 28)
+        .frame(height: 52)
+    }
+
+    private var macLanguageStep: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 10)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 36, height: 36)
+                .padding(.bottom, 10)
+                .accessibilityHidden(true)
+
+            GreetingGlyphStage(
+                resolvedEnglish: english,
+                userPickedLanguage: userPickedLanguage,
+                fontSize: 54
+            )
+
+            Text(english
+                 ? "Agent quotas and live progress, quiet in your menu bar"
+                 : "在菜单栏看清 Agent 额度与任务进度")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
+                .padding(.bottom, 22)
+
+            CohesiveSegmentedBar(
+                items: [
+                    .init("system", english ? "System" : "跟随系统"),
+                    .init("zh-Hans", "简体中文"),
+                    .init("en", "English")
+                ],
+                selection: languageBinding,
+                expandsHorizontally: true,
+                label: "应用语言",
+                compact: true
+            )
+            .frame(width: 340)
+            .accessibilityIdentifier("welcome.language")
+
+            if language == "system" {
+                Text(detectedHintText)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 8)
+            }
+
+            currencyMenu
+                .padding(.top, 16)
+            Spacer(minLength: 14)
+        }
+        .padding(.horizontal, 28)
+    }
+
+    private var macAgentsStep: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(english ? "Connect Local Agents" : "接入本机 Agent")
+                    .font(.title3.weight(.semibold))
+                Text(english
+                     ? "Read-only access to local session folders. No API key needed."
+                     : "只读读取本机会话目录，无需填写 API 密钥")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+            Divider()
+            FirstToolConnection(english: english)
+        }
+    }
+
+    private var macFeaturesStep: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(english ? "Choose Features" : "选择功能模块")
+                    .font(.title3.weight(.semibold))
+                Text(english
+                     ? "Change anytime in Settings. Turning off a module keeps your data."
+                     : "可随时在「设置 → 通用」中开关，关闭模块不会删除已有记录")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    BuiltInModuleList(showCacheActions: false)
+                    if let issue = ModuleLibrary.shared.issue {
+                        Text(issue).font(.callout).foregroundStyle(.orange)
+                    }
+                    if ModuleLibrary.shared.needsQuotas { AgentDisclosure() }
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private var macBottomBar: some View {
+        HStack(spacing: 12) {
+            if step != .language {
+                Button(english ? "Back" : "上一步") {
+                    move(to: step == .features ? .agents : .language)
+                }
+                .buttonStyle(ContinuumGlassButtonStyle())
+                .accessibilityIdentifier("welcome.back")
+            }
+            Spacer()
+            if step == .features && ModuleLibrary.shared.features.contains("ledger") {
+                Button(english ? "Add a service" : "添加服务", action: onAddAccount)
+                    .buttonStyle(ContinuumGlassButtonStyle())
+                    .accessibilityIdentifier("welcome.add-account")
+            }
+            if step == .features {
+                Button(
+                    ModuleLibrary.shared.enabled.isEmpty
+                        ? (english ? "Enter Overview" : "先看看概览")
+                        : (english ? "Get Started" : "开始使用"),
+                    action: onDismiss
+                )
+                .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("welcome.skip")
+            } else {
+                Button(english ? "Continue" : "继续") {
+                    move(to: step == .language ? .agents : .features)
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("welcome.next")
+            }
+        }
+        .padding(.horizontal, 28)
+        .frame(height: 68)
+    }
+
+    private func move(to next: Step) {
+        movingForward = next.rawValue >= step.rawValue
+        withAnimation(FillMotion.page(reduceMotion: reduceMotion)) {
+            step = next
+        }
+    }
+
+    private func stepLabel(_ item: Step) -> String {
+        switch item {
+        case .language: return english ? "Language" : "语言"
+        case .agents: return english ? "Local Agents" : "接入 Agent"
+        case .features: return english ? "Features" : "功能模块"
+        }
+    }
+    #else
+    private var iosLanguageStep: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 24)
+            GreetingGlyphStage(
+                resolvedEnglish: english,
+                userPickedLanguage: userPickedLanguage,
+                fontSize: 46
+            )
+            Text(english
+                 ? "Check usage synced from your Mac or start a personal ledger on this phone."
+                 : "同步 Mac 上的用量，或从手机上的第一笔订阅开始。")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
+
+            VStack(spacing: 14) {
+                CohesiveSegmentedBar(
+                    items: [
+                        .init("system", english ? "System" : "跟随系统"),
+                        .init("zh-Hans", "简体中文"),
+                        .init("en", "English")
+                    ],
+                    selection: languageBinding,
+                    expandsHorizontally: true,
+                    label: "应用语言"
+                )
+                .accessibilityIdentifier("welcome.language")
+
+                if language == "system" {
+                    Text(detectedHintText)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+
+                currencyMenu
+                    .padding(.top, 6)
+            }
+            .padding(.horizontal, 24)
+
+            Spacer(minLength: 24)
+
+            Button {
+                moveIOS(to: .features)
+            } label: {
+                Text(english ? "Continue" : "继续")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
+            .accessibilityIdentifier("welcome.next")
+        }
+    }
+
+    private var iosFeaturesStep: some View {
+        Form {
+            Section {
+                Toggle(english ? "Subscriptions and reports" : "订阅账本与月报", isOn: $ledger)
+                Toggle(english ? "Usage heatmap" : "用量热力图", isOn: $heatmap)
+                Toggle(english ? "API budget" : "API 预算", isOn: $budgets)
+                Toggle(english ? "Team summary" : "团队用量摘要", isOn: $team)
+            } footer: {
+                Text(english
+                     ? "To see quota from your Mac, connect the same folder in Settings."
+                     : "在「设置」里连接与 Mac 相同的同步文件夹，即可查看额度。")
+            }
+            if ledger {
+                Section {
+                    Button(english ? "Add a service" : "添加第一项服务", action: onAddAccount)
+                        .accessibilityIdentifier("welcome.add-account")
+                }
+            }
+        }
+    }
+
+    private func moveIOS(to next: IOSStep) {
+        movingForward = next.rawValue >= iosStep.rawValue
+        withAnimation(FillMotion.page(reduceMotion: reduceMotion)) {
+            iosStep = next
+        }
+    }
+    #endif
+
+    private var detectedHintText: String {
+        if english {
+            return "Detected system language: \(detectedSystemIsEnglish ? "English" : "Simplified Chinese")"
+        } else {
+            return "已识别系统语言：\(detectedSystemIsEnglish ? "English" : "简体中文")"
+        }
     }
 
     private var currencyMenu: some View {
@@ -164,7 +453,7 @@ private struct AgentDisclosure: View {
     var body: some View {
         DisclosureGroup("监测的本地 Agent") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 10)], spacing: 12) {
-                ForEach(DevTaskSource.allCases, id: \.self) { source in
+                ForEach([DevTaskSource.codex, .antigravity, .claudeCode], id: \.self) { source in
                     Toggle(isOn: Binding(
                         get: { visibility.isEnabled(source) },
                         set: { visibility.setEnabled(source, $0) }

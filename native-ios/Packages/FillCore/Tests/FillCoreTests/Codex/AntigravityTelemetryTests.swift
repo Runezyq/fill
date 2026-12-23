@@ -290,8 +290,14 @@ final class AntigravityTelemetryTests: XCTestCase {
         try line1.write(to: conv1.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
         try line2.write(to: conv2.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
 
+        try createFixtureDB(at: tempDir.appendingPathComponent("conversation_summaries.db"), rows: [
+            ("conv-old", "One", 1, isoSpace(day1), #"["file:///a/Fill%20App"]"#, "IDLE", 0, 0),
+            ("conv-new", "Two", 1, isoSpace(day2), #"["file:///a/Fill","file:///b/Fill"]"#, "IDLE", 0, 0)
+        ])
         let reader = AntigravityLogReader(rootURL: tempDir)
         let snap = try await reader.refresh(now: day2)
+        XCTAssertEqual(snap.projectUsage["/a/Fill App"]?.first?.effectiveTotalTokens, 105_000)
+        XCTAssertEqual(snap.projectUsage[""]?.first?.effectiveTotalTokens, 210_000)
         XCTAssertEqual(snap.dailyTokenUsage.count, 2)
         XCTAssertEqual(snap.dailyTokenUsage[0].date, "2026-12-01")
         XCTAssertEqual(snap.dailyTokenUsage[0].effectiveTotalTokens, 105_000)

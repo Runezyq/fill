@@ -170,21 +170,19 @@ struct CodexSessionListView: View {
                             ZStack {
                                 if isSelected {
                                     Capsule(style: .continuous)
-                                        .fill(BrandPalette.accent)
-                                        .frame(width: 3, height: 30)
+                                        .fill(isWaiting ? BrandPalette.warning : BrandPalette.ink)
+                                        .frame(width: 2.5, height: 28)
                                         .matchedGeometryEffect(id: "session-active-spine", in: namespace)
                                 } else {
-                                    Color.clear.frame(width: 3, height: 30)
+                                    Color.clear.frame(width: 2.5, height: 28)
                                 }
                             }
-                            VStack(alignment: .leading, spacing: 5) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
-                                    Label { Text(verbatim: item.source.displayName) } icon: { ToolMark(id: item.source.rawValue, size: 18) }
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(item.source == .antigravity ? BrandPalette.accent : Color.secondary)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2)
-                                        .background(Color.primary.opacity(0.06), in: Capsule())
+                                    ToolMark(id: item.source.rawValue, size: 17)
+                                    Text(verbatim: item.source.displayName)
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
                                     Spacer(minLength: 4)
                                     if let date = item.lastActivityAt {
                                         Text(date, style: .relative)
@@ -194,16 +192,17 @@ struct CodexSessionListView: View {
                                 }
                                 Text(item.title)
                                     .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BrandPalette.ink)
                                     .lineLimit(1)
                                 HStack(spacing: 6) {
                                     ContinuumPulseDot(
-                                        color: isRunning ? BrandPalette.accent : (isWaiting ? .orange : .secondary.opacity(0.45)),
+                                        color: isWaiting ? BrandPalette.warning : (isRunning ? BrandPalette.ink : .secondary.opacity(0.45)),
                                         active: isRunning,
                                         dotSize: 5.5
                                     )
                                     Text(LocalizedStringKey(DashboardTaskLabels.phase(phase, source: item.source)))
                                         .font(.caption)
-                                        .foregroundStyle(isRunning ? BrandPalette.accent : (isWaiting ? Color.orange : Color.secondary))
+                                        .foregroundStyle(isWaiting ? BrandPalette.warning : (isRunning ? BrandPalette.ink : Color.secondary))
                                 }
                             }
                         }
@@ -212,8 +211,8 @@ struct CodexSessionListView: View {
                         .padding(.vertical, 9)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(BrandPalette.accent.opacity(0.10))
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(Color.primary.opacity(0.065))
                                     .matchedGeometryEffect(id: "selected-session-bg", in: namespace)
                             }
                         }
@@ -304,13 +303,12 @@ struct CodexSessionDetailCard: View {
 
     private func headerRow(source: DevTaskSource, phase: CodexTaskPhase, startedAt: Date?, model: String?) -> some View {
         let isLive = phase == .running || phase == .waitingForApproval || phase == .waitingForInput
-        return HStack {
-            Label { Text(verbatim: source.displayName) } icon: { ToolMark(id: source.rawValue, size: 18) }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(source == .codex ? Color.secondary : BrandPalette.accent)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3.5)
-                .background((source == .codex ? Color.primary.opacity(0.06) : BrandPalette.accent.opacity(0.12)), in: Capsule())
+        let isWaiting = phase == .waitingForApproval || phase == .waitingForInput
+        return HStack(spacing: 8) {
+            ToolMark(id: source.rawValue, size: 19)
+            Text(verbatim: source.displayName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandPalette.ink)
             Spacer()
             if isLive, let startedAt {
                 LiveElapsedBadge(startedAt: startedAt)
@@ -322,23 +320,25 @@ struct CodexSessionDetailCard: View {
                 Button {
                     HostAppActivator.activate(source: source)
                 } label: {
-                    Label("切到窗口", systemImage: "arrow.up.forward")
+                    Label(isWaiting ? "立即处理" : "切到窗口", systemImage: "arrow.up.forward")
                         .font(.caption.weight(.semibold))
                 }
-                .buttonStyle(ContinuumGlassButtonStyle())
+                .buttonStyle(ContinuumGlassButtonStyle(prominent: isWaiting, size: .small))
             }
         }
     }
 
     private func statusRow(phase: CodexTaskPhase, trailing: String?) -> some View {
-        HStack(spacing: 8) {
+        let isWaiting = phase == .waitingForApproval || phase == .waitingForInput
+        return HStack(spacing: 8) {
             ContinuumPulseDot(
-                color: phase == .running ? BrandPalette.accent : ((phase == .waitingForApproval || phase == .waitingForInput) ? .orange : .secondary),
+                color: isWaiting ? BrandPalette.warning : (phase == .running ? BrandPalette.ink : .secondary),
                 active: phase == .running,
-                dotSize: 6.5
+                dotSize: 6
             )
             Text(LocalizedStringKey(DashboardTaskLabels.phase(phase, source: item.source)))
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isWaiting ? BrandPalette.warning : BrandPalette.ink)
                 .accessibilityIdentifier("codex.task-status")
             Spacer()
             if let trailing {
@@ -353,8 +353,8 @@ struct CodexSessionDetailCard: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(spacing: 0) {
                         Circle()
-                            .fill(idx == 0 ? BrandPalette.accent : Color.primary.opacity(0.24))
-                            .frame(width: 6.5, height: 6.5)
+                            .fill(idx == 0 ? BrandPalette.ink : Color.primary.opacity(0.24))
+                            .frame(width: 6, height: 6)
                             .padding(.top, 4)
                         if idx < activities.count - 1 {
                             Rectangle()
@@ -367,7 +367,7 @@ struct CodexSessionDetailCard: View {
                             if let module = activity.module {
                                 Text(AppLocalization.localize(module))
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(idx == 0 ? BrandPalette.accent : Color.secondary)
+                                    .foregroundStyle(idx == 0 ? BrandPalette.ink : Color.secondary)
                             }
                             Text(AppLocalization.localize(activity.detail ?? DashboardTaskLabels.activity(activity.kind)))
                                 .font(.caption.weight(idx == 0 ? .semibold : .regular))

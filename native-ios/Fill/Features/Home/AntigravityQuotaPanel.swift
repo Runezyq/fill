@@ -25,6 +25,7 @@ struct AntigravityQuotaTable: View {
     let now: Date
     var mode: Mode = .expanded
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var narrow: Bool { mode == .row || mode == .popover }
     private var popover: Bool { mode == .popover }
@@ -68,7 +69,11 @@ struct AntigravityQuotaTable: View {
                     }
                 } else {
                     ForEach(state.pools) { pool in
-                        if pool.family != .gemini { Divider() }
+                        if pool.family != .gemini {
+                            Rectangle()
+                                .fill(BrandPalette.hairline(increasedContrast: contrast == .increased))
+                                .frame(height: 1)
+                        }
                         row(pool, sameIssue: sameIssue)
                     }
                 }
@@ -190,7 +195,7 @@ struct AntigravityQuotaTable: View {
                 Text(verbatim: label).font(.callout).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 FillMark(remaining: cell.current?.remaining)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 22, height: 22)
                     .foregroundStyle(tone(cell))
                     .alignmentGuide(.firstTextBaseline) { $0.height * 0.77 }
                 Text(verbatim: value(cell))
@@ -198,6 +203,7 @@ struct AntigravityQuotaTable: View {
                     .foregroundStyle(tone(cell))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.82)
             }
+            CapsuleQuotaMeter(remaining: cell.current?.remaining)
             if let current = cell.current {
                 if let target = current.resetsAt, let clock = Report.countdown(until: target, at: now) {
                     ViewThatFits(in: .horizontal) {

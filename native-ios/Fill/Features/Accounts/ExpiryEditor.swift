@@ -54,10 +54,10 @@ struct ExpiryEditor: View {
             .toolbar {
                 #if os(macOS)
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("editor.cancel")
+                    Button("取消") { dismiss() }.workspaceAction().keyboardShortcut(.cancelAction).accessibilityIdentifier("editor.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save) .keyboardShortcut(.defaultAction).fontWeight(.semibold).accessibilityIdentifier("editor.save")
+                    Button("保存", action: save).workspaceAction(prominent: true).keyboardShortcut(.defaultAction).fontWeight(.semibold).accessibilityIdentifier("editor.save")
                 }
                 #endif
             }

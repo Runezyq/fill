@@ -146,12 +146,12 @@ struct AddCodexAPIView: View {
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("取消") { dismiss() }.workspaceAction().keyboardShortcut(.cancelAction)
                 Button("下一步") {
                     accounts.sendAPIAction("addCodexAPI", name: displayName, baseURL: official ? nil : url,
                                            model: model.isEmpty ? nil : model)
                     if accounts.apiAction != nil { dismiss() }
-                }.keyboardShortcut(.defaultAction).disabled(!valid || accounts.apiAction != nil)
+                }.workspaceAction(prominent: true).keyboardShortcut(.defaultAction).disabled(!valid || accounts.apiAction != nil)
             }
         }.padding(22).frame(width: 440)
     }

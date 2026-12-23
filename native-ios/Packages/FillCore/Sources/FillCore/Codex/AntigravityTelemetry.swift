@@ -350,6 +350,8 @@ public struct AntigravityMonitorSnapshot: Equatable, Sendable {
     public let scannedAt: Date
     public let warnings: Int
     public let quotaBridge: AntigravityQuotaBridgeSnapshot?
+    // Local only. An empty key denotes an unassigned workspace.
+    public let projectUsage: [String: [AntigravityDailyTokenUsage]]
     public let dailyTokenUsage: [AntigravityDailyTokenUsage]
     public let accountQuota: AntigravityAccountQuotaSnapshot?
     public let quotaReport: AntigravityQuotaReport
@@ -359,6 +361,7 @@ public struct AntigravityMonitorSnapshot: Equatable, Sendable {
         scannedAt: Date,
         warnings: Int,
         quotaBridge: AntigravityQuotaBridgeSnapshot? = nil,
+        projectUsage: [String: [AntigravityDailyTokenUsage]] = [:],
         dailyTokenUsage: [AntigravityDailyTokenUsage] = [],
         accountQuota: AntigravityAccountQuotaSnapshot? = nil,
         quotaReport: AntigravityQuotaReport? = nil
@@ -367,6 +370,7 @@ public struct AntigravityMonitorSnapshot: Equatable, Sendable {
         self.scannedAt = scannedAt
         self.warnings = warnings
         self.quotaBridge = quotaBridge
+        self.projectUsage = projectUsage
         self.dailyTokenUsage = dailyTokenUsage
         self.accountQuota = accountQuota
         self.quotaReport = quotaReport ?? .init(account: accountQuota, bridge: quotaBridge, now: scannedAt)
@@ -390,6 +394,7 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         let stepCount: Int
         let lastModified: Date?
         let lastUserInputTime: Date?
+        let workspacePath: String?
         let workspaceName: String?
         let phase: CodexTaskPhase
     }
@@ -418,6 +423,11 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         let summary: TranscriptSummary
     }
 
+    private struct UsageKey: Hashable {
+        let day: String
+        let model: String?
+    }
+
     private struct DailyTokenAccum {
         var inputTokens: Int64 = 0
         var outputTokens: Int64 = 0
@@ -430,7 +440,7 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
     private struct TokenUsageCacheEntry {
         let size: UInt64
         let modified: Date?
-        let perDay: [String: DailyTokenAccum]
+        let perDay: [UsageKey: DailyTokenAccum]
     }
 
     private let root: URL
@@ -646,13 +656,15 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         sessions.sort { ($0.lastActivityAt ?? .distantPast) > ($1.lastActivityAt ?? .distantPast) }
         if sessions.count > 30 { sessions = Array(sessions.prefix(30)) }
 
-        let dailyTokenUsage = try scanAllTranscriptDailyTokens(brainIDs: brainIDs)
+        var projects: [String: [AntigravityDailyTokenUsage]] = [:]
+        let dailyTokenUsage = try scanAllTranscriptDailyTokens(brainIDs: brainIDs, projects: &projects, rows: rowsByID)
 
         return AntigravityMonitorSnapshot(
             sessions: sessions,
             scannedAt: now,
             warnings: warnings,
             quotaBridge: quotaBridge,
+            projectUsage: projects,
             dailyTokenUsage: dailyTokenUsage,
             accountQuota: report.account,
             quotaReport: report
@@ -660,10 +672,24 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
     }
 
     private func scanAllTranscriptDailyTokens(
-        brainIDs: [(id: String, url: URL, modified: Date)]
+        brainIDs: [(id: String, url: URL, modified: Date)],
+        projects: inout [String: [AntigravityDailyTokenUsage]], rows: [String: DBRow]
     ) throws -> [AntigravityDailyTokenUsage] {
         let manager = FileManager.default
         let cal = DateCodec.gregorianCalendar(.current)
+        func usage(_ day: String, _ acc: DailyTokenAccum) -> AntigravityDailyTokenUsage {
+            let total = acc.inputTokens + acc.cacheReadTokens + acc.outputTokens
+            return AntigravityDailyTokenUsage(
+                date: day,
+                model: acc.model,
+                inputTokens: acc.inputTokens,
+                outputTokens: acc.outputTokens,
+                cacheReadTokens: acc.cacheReadTokens,
+                totalTokens: total,
+                requests: acc.requests,
+                lastActivityAt: acc.lastActivityAt
+            )
+        }
         var combined: [String: DailyTokenAccum] = [:]
         var activeKeys: Set<String> = []
 
@@ -676,7 +702,7 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
                 continue
             }
             let mod = attrs[.modificationDate] as? Date
-            let perDay: [String: DailyTokenAccum]
+            let perDay: [UsageKey: DailyTokenAccum]
             if let cached = tokenUsageCache[item.id], cached.size == size, cached.modified == mod {
                 perDay = cached.perDay
             } else {
@@ -684,7 +710,10 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
                 tokenUsageCache[item.id] = TokenUsageCacheEntry(size: size, modified: mod, perDay: parsed)
                 perDay = parsed
             }
-            for (day, bucket) in perDay {
+            for (key, bucket) in perDay {
+                let day = key.day
+                let path = rows[item.id]?.workspacePath ?? ""
+                projects[path, default: []].append(usage(day, bucket))
                 var acc = combined[day] ?? DailyTokenAccum()
                 acc.inputTokens += bucket.inputTokens
                 acc.outputTokens += bucket.outputTokens
@@ -702,19 +731,7 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         }
         tokenUsageCache = tokenUsageCache.filter { activeKeys.contains($0.key) }
 
-        return combined.map { day, acc in
-            let total = acc.inputTokens + acc.cacheReadTokens + acc.outputTokens
-            return AntigravityDailyTokenUsage(
-                date: day,
-                model: acc.model,
-                inputTokens: acc.inputTokens,
-                outputTokens: acc.outputTokens,
-                cacheReadTokens: acc.cacheReadTokens,
-                totalTokens: total,
-                requests: acc.requests,
-                lastActivityAt: acc.lastActivityAt
-            )
-        }
+        return combined.map { usage($0.key, $0.value) }
         .filter { $0.effectiveTotalTokens > 0 }
         .sorted { $0.date < $1.date }
     }
@@ -723,13 +740,13 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         at url: URL,
         fallbackDate: Date,
         calendar: Calendar
-    ) -> [String: DailyTokenAccum] {
+    ) -> [UsageKey: DailyTokenAccum] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [:] }
         defer { try? handle.close() }
 
         let plannerMarker = Data("PLANNER_RESPONSE".utf8)
         let tokensMarker = Data("_tokens".utf8)
-        var perDay: [String: DailyTokenAccum] = [:]
+        var perDay: [UsageKey: DailyTokenAccum] = [:]
         var buffer = Data()
         let chunkSize = 262_144
 
@@ -750,7 +767,8 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
             let day = DateCodec.day(stamp, calendar: calendar)
             let model = (obj["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
 
-            var acc = perDay[day] ?? DailyTokenAccum()
+            let key = UsageKey(day: day, model: model)
+            var acc = perDay[key] ?? DailyTokenAccum()
             acc.inputTokens += input
             acc.outputTokens += output
             acc.cacheReadTokens += cacheRead
@@ -759,7 +777,7 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
                 acc.lastActivityAt = stamp
                 if let model, !model.isEmpty { acc.model = model }
             }
-            perDay[day] = acc
+            perDay[key] = acc
         }
 
         while true {
@@ -989,6 +1007,7 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
                 stepCount: max(0, stepCount),
                 lastModified: Self.parseTimestamp(modifiedText),
                 lastUserInputTime: Self.parseTimestamp(userInputText),
+                workspacePath: Self.singleWorkspacePath(workspaceURIs),
                 workspaceName: Self.extractWorkspaceName(workspaceURIs),
                 phase: Self.classifyDBStatus(status: status, notFullyIdle: notFullyIdle, killed: killed)
             ))
@@ -1229,6 +1248,15 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
             return .fileChange
         }
         return .tool
+    }
+
+    static func singleWorkspacePath(_ raw: String) -> String? {
+        guard let uris = try? JSONDecoder().decode([String].self, from: Data(raw.utf8)),
+              uris.count == 1, let first = uris.first else { return nil }
+        if first.hasPrefix("/") { return URL(fileURLWithPath: first, isDirectory: true).path }
+        guard let url = URL(string: first), url.isFileURL, url.host?.isEmpty != false,
+              url.path.hasPrefix("/") else { return nil }
+        return url.path
     }
 
     public static func extractWorkspaceName(_ raw: String) -> String? {

@@ -38,9 +38,14 @@ enum AppAccentTone: String, CaseIterable, Identifiable {
     }
 
     static func decode(_ raw: String?) -> AppAccentTone {
-        guard let raw else { return .system }
+        #if os(macOS)
+        let fallback: AppAccentTone = .graphite
+        #else
+        let fallback: AppAccentTone = .system
+        #endif
+        guard let raw else { return fallback }
         if raw == "apple-blue" { return .calmBlue }
-        return AppAccentTone(rawValue: raw) ?? .system
+        return AppAccentTone(rawValue: raw) ?? fallback
     }
 
     func resolvedAccent(customInk: Color) -> Color {
@@ -225,24 +230,74 @@ enum BrandPalette {
 
     /// Shared hairline & meter track tokens honoring Increased Contrast accessibility.
     static func hairline(increasedContrast: Bool = false) -> Color {
-        Color.primary.opacity(increasedContrast ? 0.30 : 0.085)
+        Color.primary.opacity(increasedContrast ? 0.30 : 0.075)
     }
 
     static func meterTrack(increasedContrast: Bool = false) -> Color {
-        Color.primary.opacity(increasedContrast ? 0.22 : 0.085)
+        Color.primary.opacity(increasedContrast ? 0.24 : 0.085)
     }
 
-    // Navigation and reading surfaces are neutral. Keep the chosen accent
-    // for actions, status and data, independent of the key-window state.
+    /// Harmonized mineral-slate quota meter fill matched to the midnight-slate & warm-stone canvas.
+    static let meterFill = adaptiveColor(
+        name: "FillMeterFill",
+        light: (0.180, 0.400, 0.502),
+        dark: (0.690, 0.788, 0.855)
+    )
+    static var meterSoft: Color { Color.primary.opacity(0.32) }
+
+    /// Harmonious low-saturation mineral data palette (matched luminance & ~35% muted chroma, zero rainbow clash):
+    /// Water Blue-Teal / Warm Sand Gold / Muted Moss Sage / Neutral Slate Mist.
+    static let studioSky = adaptiveColor(
+        name: "FillStudioSky",
+        light: (0.180, 0.400, 0.502),
+        dark: (0.435, 0.651, 0.749)
+    )
+    static let studioAmber = adaptiveColor(
+        name: "FillStudioAmber",
+        light: (0.612, 0.455, 0.188),
+        dark: (0.820, 0.686, 0.447)
+    )
+    static let studioSage = adaptiveColor(
+        name: "FillStudioSage",
+        light: (0.180, 0.471, 0.329),
+        dark: (0.431, 0.698, 0.557)
+    )
+    static let studioLilac = adaptiveColor(
+        name: "FillStudioLilac",
+        light: (0.388, 0.424, 0.494),
+        dark: (0.557, 0.592, 0.671)
+    )
+
+    /// Velvety Midnight Slate (Dark) and Warm Stone Paper (Light) — zero greenish tint, zero harsh wireframes.
     #if os(macOS)
     static let paper = adaptiveColor(name: "FillPaper",
-        light: (0.978, 0.978, 0.978), dark: (0.078, 0.078, 0.082))
+        light: (0.961, 0.961, 0.949), dark: (0.086, 0.098, 0.133))
     static let sheet = adaptiveColor(name: "FillSheet",
-        light: (1, 1, 1), dark: (0.124, 0.124, 0.129))
-    static let ink = Color.primary
+        light: (1.0, 1.0, 1.0), dark: (0.114, 0.129, 0.173))
+    static let surfaceTile = adaptiveColor(name: "FillSurfaceTile",
+        light: (1.0, 1.0, 1.0), dark: (0.129, 0.145, 0.192))
+    static let brandInk = adaptiveColor(name: "FillBrandPorcelainInk",
+        light: (0.110, 0.125, 0.161), dark: (0.922, 0.933, 0.953))
+    static let brandTileFill = adaptiveColor(name: "FillBrandTileFill",
+        light: (0.925, 0.929, 0.937), dark: (0.153, 0.173, 0.224))
+    static let pillActiveFill = adaptiveColor(name: "FillPillActiveFill",
+        light: (0.110, 0.125, 0.161), dark: (0.957, 0.965, 0.976))
+    static let pillActiveInk = adaptiveColor(name: "FillPillActiveInk",
+        light: (0.985, 0.988, 0.992), dark: (0.086, 0.098, 0.133))
+    static let ink = adaptiveColor(name: "FillMacInk",
+        light: (0.110, 0.125, 0.161), dark: (0.937, 0.945, 0.961))
     static let tide = Color.primary.opacity(0.84)
     static let mist = adaptiveColor(name: "FillMist",
-        light: (0.865, 0.874, 0.882), dark: (0.235, 0.243, 0.253))
+        light: (0.863, 0.871, 0.886), dark: (0.212, 0.235, 0.294))
+
+    /// Unified serene midnight-slate / warm-stone canvas across all workspaces.
+    static func atmosphere(for page: Int) -> Color {
+        paper
+    }
+
+    static func vesselGlaze(for page: Int) -> Color {
+        brandInk
+    }
     #else
     static let paper = adaptiveColor(name: "FillPaper",
         light: (0.959, 0.965, 0.971), dark: (0.066, 0.082, 0.105))
@@ -300,13 +355,17 @@ enum BrandPalette {
 /// Keep one reading size across the day view, shorter windows, and the ledger.
 enum ReadingType {
     static var total: Font {
-        let title = Font.system(.largeTitle, design: .rounded, weight: .semibold)
-        if #available(macOS 26, iOS 26, *) {
+        #if os(macOS)
+        Font.system(size: 40, weight: .semibold, design: .default)
+        #else
+        let title = Font.system(.largeTitle, design: .default, weight: .semibold)
+        if #available(iOS 26, *) {
             return title.scaled(by: 1.48)
         }
         return title
+        #endif
     }
 
     static let section = Font.system(.title3, weight: .semibold)
-    static let amount = Font.system(.title2, design: .rounded, weight: .semibold)
+    static let amount = Font.system(.title2, design: .default, weight: .semibold)
 }

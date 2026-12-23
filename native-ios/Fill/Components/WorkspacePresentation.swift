@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct ReopenWelcomeKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var reopenWelcome: (() -> Void)? {
+        get { self[ReopenWelcomeKey.self] }
+        set { self[ReopenWelcomeKey.self] = newValue }
+    }
+}
+
 #if os(macOS)
 extension EnvironmentValues {
     @Entry var workspaceProvidesMaterial = false
@@ -31,14 +42,17 @@ extension View {
 /// One background for the sheet. Native sheets still own focus, dismissal,
 /// accessibility and their own resize behavior. Do not warm up offscreen pages.
 private struct WorkspaceSurface: ViewModifier {
+    @AppStorage(AppLocalization.storageKey) private var appLanguage = "system"
+
     func body(content: Content) -> some View {
+        let localized = content.environment(\.locale, AppLocalization.locale(for: appLanguage))
         #if os(macOS)
-        content
+        localized
             .environment(\.workspaceProvidesMaterial, true)
             .scrollContentBackground(.hidden)
             .presentationBackground { WorkspaceGlassBacking() }
         #else
-        content
+        localized
         #endif
     }
 }

@@ -43,7 +43,7 @@ struct LedgerTicketDeck: View {
         }
     }
 
-    private var accent: Color { NativeFormat.color(catalog.provider(selected.provider).color) }
+    private var accent: Color { Color.gray }
     private var paper: Color { Color(white: scheme == .dark ? 0.17 : 1) }
 
     var body: some View {
@@ -77,8 +77,7 @@ struct LedgerTicketDeck: View {
                 if !type.isAccessibilitySize {
                     ForEach(Array([-1,1]),id: \.self) { side in
                         if accounts.count > 1 {
-                            let other = accounts[(offset+side+accounts.count) % accounts.count]
-                            let tint = NativeFormat.color(catalog.provider(other.provider).color)
+                            let tint = Color.gray
                             if accounts.count > 3 {
                                 ticketPaper(tint: tint.opacity(0.7)).rotationEffect(.degrees(Double(side)*19))
                                     .offset(x:CGFloat(side)*34, y:16)
@@ -137,7 +136,7 @@ struct LedgerTicketDeck: View {
             })
             if accounts.count > 1 {
                 HStack {
-                    Button { move(-1) } label: { Image(systemName:"chevron.left").frame(width:44,height:44) }
+                    Button { move(-1) } label: { Image(systemName:"chevron.left").frame(width:44,height:44).continuumGlass(in: Circle(), interactive: true) }
                         .accessibilityLabel("上一个服务")
                     Spacer()
                     if let focused, !type.isAccessibilitySize {
@@ -146,7 +145,7 @@ struct LedgerTicketDeck: View {
                         Text("\(offset + 1) / \(accounts.count)").font(.callout.weight(.medium)).monospacedDigit()
                     }
                     Spacer()
-                    Button { move(1) } label: { Image(systemName:"chevron.right").frame(width:44,height:44) }
+                    Button { move(1) } label: { Image(systemName:"chevron.right").frame(width:44,height:44).continuumGlass(in: Circle(), interactive: true) }
                         .accessibilityLabel("下一个服务")
                 }.foregroundStyle(.white).buttonStyle(WorkspacePressStyle())
             }
@@ -155,11 +154,10 @@ struct LedgerTicketDeck: View {
         .background {
             let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
             ZStack {
-                LinearGradient(colors: [Color(red: 0.055, green: 0.14, blue: 0.24),
-                                        Color(red: 0.12, green: 0.29, blue: 0.41)],
+                LinearGradient(colors: [Color(white: 0.10), Color(white: 0.25)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                 if !opaque {
-                    RadialGradient(colors: [accent.opacity(0.47), .clear],
+                    RadialGradient(colors: [Color.white.opacity(0.14), .clear],
                                    center: UnitPoint(x: 0.54, y: 0.63), startRadius: 24, endRadius: 238)
                     // Edge light around the ticket stack, separate from the dated ticks.
                     Color.clear.overlay {
@@ -293,9 +291,9 @@ struct LedgerCalendar: View {
             HStack(spacing: 16) {
                 Text("账本日历").font(.headline)
                 Spacer(minLength: 4)
-                Button("今天") { date = today }.buttonStyle(WorkspacePressStyle()).frame(minHeight: 44)
+                Button("今天") { date = today }.buttonStyle(WorkspacePressStyle()).frame(minHeight: 44).padding(.horizontal, 12).continuumGlass(in: Capsule(), interactive: true)
                 Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
-                    .buttonStyle(WorkspacePressStyle()).fontWeight(.semibold).frame(minHeight: 44)
+                    .buttonStyle(WorkspacePressStyle()).fontWeight(.semibold).frame(minHeight: 44).padding(.horizontal, 12).continuumGlass(in: Capsule(), interactive: true)
             }
             .foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 6)
             .background(BrandPalette.calendarHeader)
@@ -378,6 +376,7 @@ struct LedgerCalendar: View {
             if let next = calendar.date(byAdding:.month,value:delta,to:date) { date = next }
         } label: {
             Image(systemName:delta < 0 ? "chevron.left" : "chevron.right").frame(width:44,height:44)
+                .continuumGlass(in: Circle(), interactive: true)
         }.buttonStyle(WorkspacePressStyle()).accessibilityLabel(delta < 0 ? "上个月" : "下个月")
     }
 
@@ -404,7 +403,7 @@ struct LedgerCalendar: View {
             }
             .overlay(alignment:.bottom) {
                 if isToday || marked {
-                    Capsule().fill(isToday ? BrandPalette.warning : BrandPalette.accent)
+                    Capsule().fill(isToday ? Color.primary : Color.secondary)
                         .frame(width:13,height:3).offset(y:3)
                 }
             }

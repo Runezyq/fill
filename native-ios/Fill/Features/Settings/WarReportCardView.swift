@@ -14,7 +14,7 @@ struct WarReportCardView: View {
     static let logicalWidth: CGFloat = 540
     static let logicalHeight: CGFloat = 675
 
-    private var palette: ShareCardPalette { options.theme.palette(for: options.themeVariant) }
+    private var palette: ShareCardPalette { options.theme.reportPalette(for: options.themeVariant) }
     private var accentColor: Color { Color(hex: palette.accent) }
     private var secondaryAccentColor: Color { Color(hex: palette.secondaryAccent) }
 
@@ -31,9 +31,15 @@ struct WarReportCardView: View {
                 rule.padding(.vertical, 15)
                 totals
                 Spacer(minLength: 14)
-                trendSection
-                Spacer(minLength: 14)
-                agentShareSection
+                if options.theme == .light {
+                    agentShareSection
+                    Spacer(minLength: 14)
+                    trendSection
+                } else {
+                    trendSection
+                    Spacer(minLength: 14)
+                    agentShareSection
+                }
                 Spacer(minLength: 14)
                 rule.padding(.bottom, 16)
                 rhythmSection
@@ -61,72 +67,30 @@ struct WarReportCardView: View {
                 colors: [Color(hex: palette.background), Color(hex: palette.backgroundEnd)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
-            themeArtwork
-                .frame(width: 210, height: 92)
-                .opacity(0.42)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .accessibilityHidden(true)
+            if options.theme == .light {
+                Rectangle().stroke(surfaceStroke, lineWidth: 1).padding(11)
+            } else if options.theme == .blue {
+                Canvas { context, size in
+                    var grid = Path()
+                    for x in stride(from: 0.0, through: size.width, by: 24) {
+                        grid.move(to: CGPoint(x:x,y:0))
+                        grid.addLine(to: CGPoint(x:x,y:size.height))
+                    }
+                    for y in stride(from: 0.0, through: size.height, by: 24) {
+                        grid.move(to: CGPoint(x:0,y:y))
+                        grid.addLine(to: CGPoint(x:size.width,y:y))
+                    }
+                    context.stroke(grid, with: .color(surfaceStroke.opacity(0.32)), lineWidth: 0.5)
+                }
+            }
         }
     }
 
-    private var themeArtwork: some View {
-        Canvas { context, _ in
-            var lines = Path()
-            switch options.theme {
-            case .automatic:
-                return
-            case .christmas:
-                for offset in [0.0, 16.0] {
-                    lines.move(to: CGPoint(x: -8, y: 1 + offset))
-                    lines.addQuadCurve(to: CGPoint(x: 232, y: 21 + offset), control: CGPoint(x: 132, y: 65 + offset))
-                }
-                context.stroke(lines, with: .color(secondaryAccentColor.opacity(0.60)), lineWidth: 1)
-                for (index, spark) in [CGPoint(x: 141, y: 23), CGPoint(x: 178, y: 49), CGPoint(x: 202, y: 18)].enumerated() {
-                    let size: Double = index == 1 ? 10 : 6
-                    var rays = Path()
-                    for angle in [0.0, Double.pi / 4, Double.pi / 2, Double.pi * 3 / 4] {
-                        let dx = size * cos(angle)
-                        let dy = size * sin(angle)
-                        rays.move(to: CGPoint(x: spark.x - dx, y: spark.y - dy))
-                        rays.addLine(to: CGPoint(x: spark.x + dx, y: spark.y + dy))
-                    }
-                    context.stroke(rays, with: .color(accentColor.opacity(0.85)), lineWidth: 1)
-                }
-            case .light:
-                for index in 0..<3 {
-                    let x = 76.0 + Double(index * 25)
-                    let y = 10.0 + Double(index * 9)
-                    lines.move(to: CGPoint(x: x, y: y))
-                    lines.addLine(to: CGPoint(x: 199, y: y))
-                }
-                context.stroke(lines, with: .color(secondaryAccentColor.opacity(0.56)), lineWidth: 1)
-            case .dark:
-                for index in 0..<7 {
-                    let x = 72.0 + Double(index * 18)
-                    lines.move(to: CGPoint(x: x, y: 3))
-                    lines.addLine(to: CGPoint(x: x, y: 76))
-                }
-                for index in 0..<5 {
-                    let y = 8.0 + Double(index * 16)
-                    lines.move(to: CGPoint(x: 65, y: y))
-                    lines.addLine(to: CGPoint(x: 197, y: y))
-                }
-                context.stroke(lines, with: .color(accentColor.opacity(0.24)), lineWidth: 1)
-            case .blue:
-                for index in 0..<3 {
-                    let y = Double(index * 13)
-                    lines.move(to: CGPoint(x: 8, y: y - 8))
-                    lines.addCurve(to: CGPoint(x: 223, y: y + 26),
-                                   control1: CGPoint(x: 75, y: y + 72), control2: CGPoint(x: 157, y: y - 26))
-                }
-                context.stroke(lines, with: .color(accentColor.opacity(0.32)), lineWidth: 1.5)
-            case .pink:
-                for index in 0..<3 {
-                    let spread = Double(index * 13)
-                    lines.addEllipse(in: CGRect(x: 61 - spread, y: -39 - spread, width: 175 + spread * 2, height: 70 + spread * 2))
-                }
-                context.stroke(lines, with: .color(accentColor.opacity(0.29)), lineWidth: 1)
-            }
+    private var typeface: Font.Design {
+        switch options.theme {
+        case .light: .serif
+        case .dark: .monospaced
+        default: .default
         }
     }
 
@@ -135,6 +99,9 @@ struct WarReportCardView: View {
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
+                if options.theme == .dark {
+                    ForEach(0..<3, id: \.self) { _ in Circle().stroke(secondaryInk).frame(width: 8,height: 8) }
+                }
                 // The static product mark in the masthead carries no live quota.
                 Canvas { context, size in
                     let unit = size.width / 100
@@ -152,7 +119,7 @@ struct WarReportCardView: View {
                     .foregroundStyle(secondaryInk)
             }
             Text(verbatim: metrics.resolvedTitle)
-                .font(.system(size: 25, weight: .semibold))
+                .font(.system(size: 25, weight: .semibold, design: typeface))
                 .minimumScaleFactor(0.62)
         }
     }
@@ -166,7 +133,7 @@ struct WarReportCardView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(english ? "Total tokens" : "累计 Token").foregroundStyle(secondaryInk)
                 Text(verbatim: metrics.totalTokens.formatted(.number.locale(Locale(identifier: "en_US"))))
-                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                    .font(.system(size: 46, weight: .bold, design: typeface))
                     .minimumScaleFactor(0.42)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -175,7 +142,7 @@ struct WarReportCardView: View {
                     Text(verbatim: metrics.costSourceLabel ?? (english ? "API estimate" : "API 等值估算"))
                         .foregroundStyle(secondaryInk)
                     Text(verbatim: metrics.formattedCost ?? (english ? "Unpriced" : "未计价"))
-                        .font(.system(size: 25, weight: .semibold, design: .rounded))
+                        .font(.system(size: 25, weight: .semibold, design: typeface))
                         .minimumScaleFactor(0.6)
                 }
                 .frame(width: 164, alignment: .trailing)
@@ -183,7 +150,7 @@ struct WarReportCardView: View {
                 VStack(alignment: .trailing, spacing: 5) {
                     Text(english ? "Active days" : "活跃天数").foregroundStyle(secondaryInk)
                     Text(verbatim: "\(metrics.activeDays) / \(metrics.totalDaysInScope)")
-                        .font(.system(size: 23, weight: .semibold, design: .rounded))
+                        .font(.system(size: 23, weight: .semibold, design: typeface))
                 }
             }
         }
@@ -313,7 +280,7 @@ struct WarReportCardView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: title).foregroundStyle(secondaryInk)
             Text(verbatim: value)
-                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                .font(.system(size: 19, weight: .semibold, design: typeface))
             Text(verbatim: caption)
                 .font(.system(size: 11)).foregroundStyle(secondaryInk)
         }

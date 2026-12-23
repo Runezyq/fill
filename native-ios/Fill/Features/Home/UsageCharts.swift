@@ -12,7 +12,7 @@ struct UsageCurve: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            let color = BrandPalette.tide
+            let color = BrandPalette.studioSky
             Canvas { context, size in
                 let step = size.width / CGFloat(max(1, trend.days.count))
                 let total = measure == .tokens ? Double(trend.total) : (trend.estimate.usd ?? 0)
@@ -22,11 +22,11 @@ struct UsageCurve: View {
                     var line = Path()
                     line.move(to: .init(x: 0, y: base * fraction))
                     line.addLine(to: .init(x: size.width, y: base * fraction))
-                    context.stroke(line, with: .color(BrandPalette.ink.opacity(0.09)),
-                                   style: .init(lineWidth: 0.65, dash: [2, 4]))
+                    context.stroke(line, with: .color(BrandPalette.ink.opacity(0.055)),
+                                   style: .init(lineWidth: 0.6, dash: [2, 4]))
                 }
                 let wash = GraphicsContext.Shading.linearGradient(
-                    Gradient(colors: [color.opacity(0.26), color.opacity(0.025)]),
+                    Gradient(colors: [color.opacity(0.18), color.opacity(0.0)]),
                     startPoint: .zero, endPoint: .init(x: 0, y: base))
                 var marker: CGPoint?
                 var highlight: CGFloat?
@@ -52,8 +52,8 @@ struct UsageCurve: View {
                         area.closeSubpath()
                         context.fill(area, with: wash)
                     }
-                    context.stroke(segment, with: .color(recorded ? color : .secondary.opacity(0.68)),
-                        style: StrokeStyle(lineWidth: recorded ? 1.8 : 1.2, lineCap: .round,
+                    context.stroke(segment, with: .color(recorded ? color : .secondary.opacity(0.55)),
+                        style: StrokeStyle(lineWidth: recorded ? 1.75 : 1.1, lineCap: .round,
                                            lineJoin: .round, dash: complete ? [] : recorded ? [5, 3] : [1, 3]))
                     if day.id == hovered { highlight = x }
                     if day.value(for: measure) != nil && (day.id == hovered || (hovered == nil && i == trend.days.count - 1)) {
@@ -64,12 +64,12 @@ struct UsageCurve: View {
                     var guide = Path()
                     guide.move(to: CGPoint(x: x, y: 0))
                     guide.addLine(to: CGPoint(x: x, y: size.height))
-                    context.stroke(guide, with: .color(color.opacity(0.65)), style: .init(lineWidth: 1, dash: [2, 2]))
+                    context.stroke(guide, with: .color(color.opacity(0.45)), style: .init(lineWidth: 1, dash: [2, 2]))
                 }
                 // Paint the focus after all segments, so a later day never overlaps the dot.
                 if let point = marker {
-                    let dot = Path(ellipseIn: CGRect(x: point.x - 3.9, y: point.y - 3.9, width: 7.8, height: 7.8))
-                    context.stroke(dot, with: .color(BrandPalette.sheet), lineWidth: 4)
+                    let dot = Path(ellipseIn: CGRect(x: point.x - 3.6, y: point.y - 3.6, width: 7.2, height: 7.2))
+                    context.stroke(dot, with: .color(BrandPalette.paper), lineWidth: 3.5)
                     context.fill(dot, with: .color(color))
                 }
             }
@@ -127,7 +127,10 @@ struct UsageTimeline: View {
         let change = OverviewChange(measure: metric.measure, days: trend.days.count, agent: trend.selected?.id)
         let current = trend.days.first { $0.id == (hovered ?? focusedDay) }
         let marked = current?.id ?? peak?.0
-        ContinuumCard(padding: 18, cornerRadius: 18) {
+        VStack(alignment: .leading, spacing: 14) {
+            Rectangle()
+                .fill(BrandPalette.hairline(increasedContrast: contrast == .increased))
+                .frame(height: 1)
             HStack {
                 Text(metric.isCost ? (trend.pricedDays == 0 ? "每日记录" : "每日 API 等值") : "每日用量").contentTransition(.opacity).font(ReadingType.section).foregroundStyle(BrandPalette.ink)
                 Spacer()
@@ -145,10 +148,10 @@ struct UsageTimeline: View {
             }.font(.callout).foregroundStyle(.secondary)
             // Reserve the same date column for all 90 days at desktop widths. Smaller
             // panes can scroll, with the most recent day anchored to the trailing edge.
-            let span = max(9, (width - 38) / CGFloat(max(trend.days.count, 1)))
+            let span = max(9, width / CGFloat(max(trend.days.count, 1)))
             ScrollViewReader { reader in
                 ScrollView(.horizontal) {
-                    HStack(alignment: .bottom,spacing: 0) {
+                    HStack(alignment: .bottom, spacing: 0) {
                         ForEach(Array(trend.days.enumerated()), id: \.element.id) { index, day in
                             let highlighted = current?.id == day.id
                             let stride = max(1, Int(ceil((trend.days.count > 31 ? 60 : 38) / span)))
@@ -167,7 +170,12 @@ struct UsageTimeline: View {
                             .onHover { inside in hovered = inside ? day.id : (hovered == day.id ? nil : hovered) }
                         }
                     }
-                    .background(alignment: .bottom) { Divider().padding(.bottom, 21) }
+                    .background(alignment: .bottom) {
+                        Rectangle()
+                            .fill(BrandPalette.hairline(increasedContrast: contrast == .increased))
+                            .frame(height: 1)
+                            .padding(.bottom, 21)
+                    }
                 }
                 .defaultScrollAnchor(.trailing)
                 .onChange(of: focusedDay) { _, value in
@@ -183,6 +191,7 @@ struct UsageTimeline: View {
                 .animation(FillMotion.page(reduceMotion: reduceMotion), value: change)
             }
         }
+        .padding(.top, 18)
     }
 
     private func leaderName(_ id: String?) -> String {
@@ -196,23 +205,24 @@ struct UsageTimeline: View {
         let ratio = min(1, max(0, (value ?? 0) / maximum))
         let partial = metric.isCost ? day.estimate.partial : day.partial
         let unpriced = metric.isCost && (day.tokens ?? 0) > 0 && value == nil
-        let tint = highlighted ? BrandPalette.accent : BrandPalette.tide
-        let strong = contrast == .increased || marked
+        let isToday = day.id == trend.days.last?.id
+        let active = highlighted || isToday || marked || contrast == .increased
+        let fill = active ? BrandPalette.meterFill : BrandPalette.meterSoft
         let compact = span < 22
-        let radius = min(4, span * 0.22)
+        let radius = min(4, span * 0.28)
         let bar = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
             if ratio > 0 {
-                bar.fill(tint.opacity(strong ? 1 : 0.5))
+                bar.fill(fill)
                     .overlay {
-                        if partial { bar.strokeBorder(tint, style: StrokeStyle(lineWidth: 1, dash: [2, 2])) }
+                        if partial { bar.strokeBorder(BrandPalette.meterFill, style: StrokeStyle(lineWidth: 1, dash: [2, 2])) }
                     }
-                    .frame(width: min(28, span * (compact ? 0.64 : 0.58)), height: max(2, CGFloat(ratio) * 68))
+                    .frame(width: min(28, span * (compact ? 0.64 : 0.56)), height: max(2, CGFloat(ratio) * 68))
             } else if unpriced {
-                Circle().strokeBorder(tint, lineWidth: 1.4).frame(width: min(8, span - 2), height: min(8, span - 2)).padding(.bottom, 4)
+                Circle().strokeBorder(BrandPalette.meterFill, lineWidth: 1.4).frame(width: min(8, span - 2), height: min(8, span - 2)).padding(.bottom, 4)
             } else if value != nil {
-                Capsule().fill(tint.opacity(0.65)).frame(width: 9, height: 2)
+                Capsule().fill(BrandPalette.meterSoft).frame(width: 9, height: 2)
             }
             Color.clear.frame(height: 22)
                 .overlay {
@@ -221,15 +231,15 @@ struct UsageTimeline: View {
                         Text(trend.days.count > 31
                              ? day.date.formatted(.dateTime.month(.defaultDigits).day())
                              : String(Calendar.current.component(.day, from: day.date)))
-                            .font(.caption.monospacedDigit().weight(marked ? .semibold : .regular))
-                            .foregroundStyle(marked ? tint : BrandPalette.readingLabel)
+                            .font(.caption.monospacedDigit().weight(marked || isToday ? .semibold : .regular))
+                            .foregroundStyle(marked || isToday ? BrandPalette.ink : BrandPalette.readingLabel)
                             .fixedSize()
                             .offset(x: edgeOffset(for: day, width: length, span: span))
                     }
                 }
         }
         .frame(width: span, height: 98)
-        .background(tint.opacity(highlighted ? 0.075 : 0), in: RoundedRectangle(cornerRadius: 7))
+        .background(Color.primary.opacity(highlighted ? 0.045 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
     }
 

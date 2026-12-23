@@ -117,7 +117,7 @@ struct SourceCloud: View {
 
     private func valueLabel(_ text: String, points: CGFloat) -> some View {
         Text(verbatim: text)
-            .font(.system(size: points, weight: .medium, design: .rounded))
+            .font(.system(size: points, weight: .medium, design: .default))
             .monospacedDigit().lineLimit(1).fixedSize()
     }
 

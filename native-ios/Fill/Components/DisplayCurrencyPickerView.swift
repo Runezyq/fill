@@ -201,7 +201,7 @@ struct CustomDisplayCurrencySheet: View {
                     onApply(candidateCurrency, parsedManualRate)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: nil))
                 .disabled(!canSave)
                 .keyboardShortcut(.defaultAction)
             }

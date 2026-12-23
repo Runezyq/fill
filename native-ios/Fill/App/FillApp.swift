@@ -9,7 +9,16 @@ enum FillLaunch {
 
 #if os(macOS)
 import AppKit
+import Darwin
+import Observation
 import QuartzCore
+
+@MainActor
+@Observable
+final class MainWindowMemoryGate {
+    var isMounted: Bool
+    init(initiallyMounted: Bool) { self.isMounted = initiallyMounted }
+}
 
 @MainActor
 private final class BackgroundMaintenanceCoordinator {
@@ -44,7 +53,9 @@ private final class BackgroundMaintenanceCoordinator {
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
             while !Task.isCancelled {
                 await self?.runCycle()
-                do { try await Task.sleep(for: .seconds(60)) } catch { break }
+                let activeSchedule = ModuleLibrary.shared.features.contains("cards.schedule") || ModuleLibrary.shared.spending
+                let interval: Duration = activeSchedule ? .seconds(120) : .seconds(300)
+                do { try await Task.sleep(for: interval) } catch { break }
             }
         }
     }
@@ -89,12 +100,20 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
     static var pendingBootstrap: ((FillApplicationDelegate) -> Void)?
 
     private var onEnsureMainWindow: (() -> Void)?
+    private var onWillShowMainWindow: (() -> Void)?
+    private var onMainWindowClosed: (() -> Void)?
+    private var windowCloseObserver: NSObjectProtocol?
     private var isBackgroundOnlyLaunch = false
     private var hasBootstrappedMonitors = false
     private var deferredBootstrap: (() -> Void)?
 
     func setMainWindowOpener(_ opener: @escaping () -> Void) {
         onEnsureMainWindow = opener
+    }
+
+    func setMainWindowLifecycle(onWillShow: @escaping () -> Void, onClosed: @escaping () -> Void) {
+        onWillShowMainWindow = onWillShow
+        onMainWindowClosed = onClosed
     }
 
     func registerBootstrap(_ action: @escaping () -> Void) {
@@ -107,6 +126,23 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         isBackgroundOnlyLaunch = MacLaunchAndDockManager.isSilentBackgroundLaunch()
         MacLaunchAndDockManager.shared.startDynamicDockPolicyMonitoring()
+        if windowCloseObserver == nil {
+            windowCloseObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] note in
+                guard let window = note.object as? NSWindow,
+                      window.canBecomeMain,
+                      !window.isSheet,
+                      !(window is NSPanel),
+                      Bundle.main.bundleIdentifier != "app.fill.quota.localrun" else { return }
+                Task { @MainActor [weak self] in
+                    NotificationCenter.default.post(name: .fillReleaseMainWindowResources, object: nil)
+                    self?.onMainWindowClosed?()
+                }
+            }
+        }
         Self.pendingBootstrap?(self)
         if !hasBootstrappedMonitors {
             deferredBootstrap?()
@@ -136,6 +172,7 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
 
     private func bringMainWindowToFront() {
         isBackgroundOnlyLaunch = false
+        onWillShowMainWindow?()
         MacLaunchAndDockManager.shared.ensureRegularPolicyForVisibleWindow()
         NSApp.activate(ignoringOtherApps: true)
         if let mainWin = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet && !($0 is NSPanel) }) {
@@ -482,6 +519,10 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let windowCloseObserver {
+            NotificationCenter.default.removeObserver(windowCloseObserver)
+            self.windowCloseObserver = nil
+        }
         backgroundMaintenance.stop()
         liveCapsule?.finish()
     }
@@ -531,9 +572,15 @@ struct FillApp: App {
     @State private var githubCard = GitHubCardPublisherStore()
     @State private var dataAudit = DataTransparencyAuditStore()
     @State private var multiAccount: MultiAccountStore
+    @State private var windowMemoryGate: MainWindowMemoryGate
     #endif
 
     init() {
+        #if os(macOS)
+        URLCache.shared = URLCache(memoryCapacity: 2 * 1024 * 1024, diskCapacity: 8 * 1024 * 1024, directory: nil)
+        let silentLaunch = MacLaunchAndDockManager.isSilentBackgroundLaunch()
+        _windowMemoryGate = State(initialValue: MainWindowMemoryGate(initiallyMounted: !silentLaunch))
+        #endif
         let notifications = NotificationService()
         _notifications = State(initialValue: notifications)
         let arguments = ProcessInfo.processInfo.arguments
@@ -811,17 +858,43 @@ struct FillApp: App {
     var body: some Scene {
         #if os(macOS)
         Window("盏 · Fill", id: "fill-main") {
-            #if DEBUG
-            if Bundle.main.bundleIdentifier == "app.fill.quota.localrun",
-               ProcessInfo.processInfo.environment["FILL_PREVIEW_SCREEN"] == "quota-trend" {
-                CodexQuotaTrendPreviewHost()
-            } else {
-                mainWindow
+            Group {
+                #if DEBUG
+                if Bundle.main.bundleIdentifier == "app.fill.quota.localrun",
+                   ProcessInfo.processInfo.environment["FILL_PREVIEW_SCREEN"] == "quota-trend" {
+                    CodexQuotaTrendPreviewHost()
+                } else if windowMemoryGate.isMounted {
+                    mainWindow
+                } else {
+                    Color.clear.frame(width: 1, height: 1)
+                }
+                #else
+                if windowMemoryGate.isMounted {
+                    mainWindow
+                } else {
+                    Color.clear.frame(width: 1, height: 1)
+                }
+                #endif
             }
-            #else
-            mainWindow
-            #endif
+            .task {
+                applicationDelegate.setMainWindowOpener {
+                    openWindow(id: "fill-main")
+                }
+                applicationDelegate.setMainWindowLifecycle(
+                    onWillShow: {
+                        windowMemoryGate.isMounted = true
+                    },
+                    onClosed: {
+                        windowMemoryGate.isMounted = false
+                        heatmapCache.purge()
+                        RecentUsageStore.shared.purgeTransient()
+                        URLCache.shared.removeAllCachedResponses()
+                        malloc_zone_pressure_relief(nil, 0)
+                    }
+                )
+            }
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1100, height: 780)
         .commands { DesktopCommands() }
         #else
@@ -883,6 +956,7 @@ struct FillApp: App {
                 .environment(agentVisibility)
                 .environment(updateService)
                 .environment(directAPIBalances)
+                .environment(\.locale, AppLocalization.locale(for: appLanguage))
                 #if os(macOS)
                 .environment(codexMonitor)
                 .environment(antigravityMonitor)
@@ -963,7 +1037,14 @@ struct FillApp: App {
                 #else
                 .tint(BrandPalette.control)
                 #endif
-                .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
+                .onChange(of: appLanguage) { _, next in
+                    AppLocalization.applyLanguagePreference(next)
+                    #if os(macOS)
+                    quotaMonitorChanged()
+                    codexMonitor.onStatusChange?()
+                    #endif
+                }
+                .preferredColorScheme(resolvedColorScheme)
                 .animation(.easeInOut(duration: 0.26), value: BrandThemeStore.shared.tone)
                 .animation(.easeInOut(duration: 0.22), value: BrandThemeStore.shared.customHex)
                 #if os(macOS)
@@ -971,6 +1052,19 @@ struct FillApp: App {
                     Self.animateWindowAppearanceCrossfade()
                 }
                 #endif
+    }
+
+    private var resolvedColorScheme: ColorScheme? {
+        #if DEBUG && os(macOS)
+        if Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+            switch ProcessInfo.processInfo.environment["FILL_PREVIEW_APPEARANCE"] {
+            case "dark": return .dark
+            case "light": return .light
+            default: break
+            }
+        }
+        #endif
+        return appearance == "light" ? .light : appearance == "dark" ? .dark : nil
     }
 
     #if os(macOS)

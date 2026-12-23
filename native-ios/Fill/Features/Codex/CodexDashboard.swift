@@ -39,18 +39,30 @@ struct CodexDashboard: View {
     @Environment(\.fillJumpToTab) private var jumpToTab
 
     var body: some View {
+        let phase = telemetryHub.progress.activeTaskState?.phase
+        let needsAttention = phase == .waitingForApproval || phase == .waitingForInput
         ScrollViewReader { proxy in
-            ContinuumPageShell(title: selectedPane == "trends" ? "额度趋势" : "任务进度") {
-                Button {
-                    selectedPane = selectedPane == "realtime" ? "trends" : "realtime"
-                } label: {
-                    Text(selectedPane == "realtime" ? "额度趋势" : "返回任务")
-                }.buttonStyle(ContinuumGlassButtonStyle()).accessibilityIdentifier("codex.pane")
-                if calendarEnabled {
-                    Button { jumpToTab?(5) } label: { Label("算力日历", systemImage: "calendar") }
-                        .buttonStyle(ContinuumGlassButtonStyle()).accessibilityIdentifier("sidebar.availability-calendar")
+            WorkspacePane {
+                WorkspacePageMasthead(
+                    page: 4,
+                    title: selectedPane == "trends" ? "额度趋势" : "实时活动",
+                    subtitle: selectedPane == "trends"
+                        ? "按周期回看各窗口剩余额度与消耗节律"
+                        : (telemetryHub.progress.isActive ? telemetryHub.progress.sourceHeadline + " · " + telemetryHub.progress.activityStepLabel : "正在执行的任务与审批提醒"),
+                    active: telemetryHub.progress.isActive,
+                    attention: needsAttention
+                ) {
+                    Button {
+                        selectedPane = selectedPane == "realtime" ? "trends" : "realtime"
+                    } label: {
+                        Text(selectedPane == "realtime" ? "额度趋势" : "返回任务")
+                    }.buttonStyle(ContinuumGlassButtonStyle(size: .small)).accessibilityIdentifier("codex.pane")
+                    if calendarEnabled {
+                        Button { jumpToTab?(5) } label: { Label("算力日历", systemImage: "calendar") }
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small)).accessibilityIdentifier("sidebar.availability-calendar")
+                    }
+                    headerActions
                 }
-                headerActions
             } content: { width in
                 VStack(alignment: .leading, spacing: 20) {
                     Color.clear.frame(height: 0).id("codex.top").padding(.bottom, -20)
@@ -98,7 +110,7 @@ struct CodexDashboard: View {
                 _ = await (codexLogs, agyLogs, claudeLogs, geminiLogs, cursorLogs, bridgeLogs)
             }
         } label: { Image(systemName: "arrow.clockwise").help("刷新").accessibilityLabel("刷新") }
-            .buttonStyle(ContinuumGlassButtonStyle())
+            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
             .disabled(monitor.isRefreshing && antigravity.isRefreshing && claudeCode.isRefreshing)
             .accessibilityIdentifier("codex.refresh")
 
@@ -113,7 +125,7 @@ struct CodexDashboard: View {
                     _ = await (a, c, cl, g, cu)
                 }
             } label: { Label("自动连接", systemImage: "bolt.horizontal") }
-                .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
+                .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
                 .disabled(monitor.isConnecting && antigravity.isConnecting && claudeCode.isConnecting)
                 .accessibilityIdentifier("codex.autoconnect")
         }
@@ -181,11 +193,15 @@ struct CodexDashboard: View {
                 connectionHint
             }
 
-            if !readout.historyItems.isEmpty {
-                collapsedHistorySection(readout.historyItems, now: now)
+            ContinuumCard(padding: 16, cornerRadius: 18) {
+                VStack(spacing: 0) {
+                    if !readout.historyItems.isEmpty {
+                        collapsedHistorySection(readout.historyItems, now: now)
+                        Divider().padding(.vertical, 10)
+                    }
+                    sourceConnections(readout.progress)
+                }
             }
-
-            sourceConnections(readout.progress)
             if !telemetryHub.thirdPartyReports.isEmpty {
                 DisclosureGroup("更多 Agent 用量", isExpanded: $showOtherUsage) {
                 PageTimeline(interval: 20) { date in
@@ -204,8 +220,9 @@ struct CodexDashboard: View {
 
     private var connectionHint: some View {
         let sources = DevTaskSource.allCases.filter { agentVisibility.isEnabled($0) }
-        return ContinuumCard {
-            HStack(alignment: .center, spacing: 24) {
+        return ContinuumCard(padding: 22, cornerRadius: 20) {
+            HStack(alignment: .center, spacing: 20) {
+                WorkspaceVesselEmblem(page: 4, active: false, attention: false, size: 36)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("连接本机开发软件").font(.headline).foregroundStyle(BrandPalette.ink)
                     Text("点「自动连接」查找本机记录，也可以展开「Agent 连接」逐个接入。")
@@ -233,23 +250,33 @@ struct CodexDashboard: View {
         let phase = item?.phase(at: readout.now)
         let stage = item?.recordedEvents.last?.kind.capsuleLabel
         let label = phase == .running ? (stage ?? "运行中") : DashboardTaskLabels.phase(phase ?? .quiet)
+        let isAttention = attention != nil
         let layout = width >= 692 && !typeSize.isAccessibilitySize
-            ? AnyLayout(HStackLayout(alignment: .center, spacing: 36))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 32))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
         return layout {
-            VStack(alignment: .leading, spacing: 12) {
-                if let item {
-                    HStack(spacing: 9) {
-                        ToolMark(id: item.source.rawValue, size: 24)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 9) {
+                    if let item {
+                        ToolMark(id: item.source.rawValue, size: 22)
                         Text(verbatim: item.source.displayName).font(.headline)
                         if active.count > 1 {
-                            Text("\(active.count) 项进行中").foregroundStyle(.secondary)
+                            Text("\(active.count) 项进行中").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 6)
+                        if !item.source.isThirdParty {
+                            Button {
+                                HostAppActivator.activate(source: item.source)
+                            } label: {
+                                Label(isAttention ? "立即处理" : "切到窗口", systemImage: "arrow.up.forward")
+                            }
+                            .buttonStyle(ContinuumGlassButtonStyle(prominent: isAttention, size: .small))
                         }
                     }
                 }
                 Text(verbatim: AppLocalization.localize(item == nil ? "当前空闲" : label))
-                    .font(.system(size: 34, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 30, weight: .semibold, design: .default))
+                    .foregroundStyle(isAttention ? BrandPalette.warning : .primary)
                     .contentTransition(.opacity)
                     .lineLimit(2)
                 if let item {
@@ -266,11 +293,18 @@ struct CodexDashboard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if readout.trace.total > 0 {
                 ActivityMatrix(trace: readout.trace, now: readout.now)
-                    .frame(width: width >= 692 && !typeSize.isAccessibilitySize ? min(width * 0.43, 414) : nil)
+                    .frame(width: width >= 692 && !typeSize.isAccessibilitySize ? min(width * 0.42, 400) : nil)
             }
         }
         .padding(WorkspaceMetrics.inset)
         .background { ReadingSurface(radius: WorkspaceMetrics.radius, emphasized: true) }
+        .overlay {
+            if isAttention {
+                RoundedRectangle(cornerRadius: WorkspaceMetrics.radius, style: .continuous)
+                    .strokeBorder(BrandPalette.warning.opacity(0.36), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityIdentifier("codex.quota")
     }
 
@@ -333,7 +367,7 @@ struct CodexDashboard: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Circle()
-                    .fill(connected ? BrandPalette.accent : Color.secondary.opacity(0.35))
+                    .fill(connected ? BrandPalette.ink : Color.secondary.opacity(0.35))
                     .frame(width: 6, height: 6)
                 if let symbol, AgentIdentity(source: name) == nil { Image(systemName: symbol) }
                 else { ToolMark(id: name, size: 20) }
@@ -343,10 +377,10 @@ struct CodexDashboard: View {
                 if count > 0 {
                     Text("\(count)")
                         .font(.caption2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(BrandPalette.pillActiveInk)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
-                        .background(BrandPalette.accent, in: Capsule())
+                        .background(BrandPalette.pillActiveFill, in: Capsule())
                 }
             }
             .foregroundStyle(.primary)
@@ -406,45 +440,43 @@ struct CodexDashboard: View {
     }
 
     private func collapsedHistorySection(_ items: [UnifiedTaskItem], now: Date) -> some View {
-        ContinuumCard(padding: 16, cornerRadius: 18) {
-            DisclosureGroup(isExpanded: $historyExpanded) {
-                VStack(spacing: 6) {
-                    ForEach(items) { item in
-                        HStack(spacing: 10) {
-                            Label { Text(verbatim: item.source.displayName) } icon: { ToolMark(id: item.source.rawValue, size: 18) }
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(item.source == .antigravity ? BrandPalette.accent : Color.secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Color.primary.opacity(0.055), in: Capsule())
-                            Text(item.title)
-                                .font(.caption.weight(.medium))
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(LocalizedStringKey(DashboardTaskLabels.phase(item.phase(at: now), source: item.source)))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            if let date = item.lastActivityAt {
-                                Text(date, style: .relative)
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                            }
+        DisclosureGroup(isExpanded: $historyExpanded) {
+            VStack(spacing: 6) {
+                ForEach(items) { item in
+                    HStack(spacing: 10) {
+                        ToolMark(id: item.source.rawValue, size: 17)
+                        Text(verbatim: item.source.displayName)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                        Text(item.title)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(BrandPalette.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(LocalizedStringKey(DashboardTaskLabels.phase(item.phase(at: now), source: item.source)))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        if let date = item.lastActivityAt {
+                            Text(date, style: .relative)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.tertiary)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .padding(.top, 8)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text("最近已完成记录（\(items.count)）")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
+            }
+            .padding(.top, 8)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text("最近已完成记录（\(items.count)）")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.primary)
             }
         }
     }

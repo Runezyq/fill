@@ -29,7 +29,16 @@ task_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$
 task_build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$task_product/Contents/Info.plist")
 task_temp_base="${TMPDIR:-/tmp}"
 task_staging=$(/usr/bin/mktemp -d "${task_temp_base%/}/fill-dmg.XXXXXX")
-trap '/bin/rm -rf "$task_staging"' EXIT
+task_mnt=""
+task_mnt_attached=0
+task_rw_dmg=""
+cleanup_dmg_staging() {
+    if [[ "$task_mnt_attached" -eq 1 && -n "$task_mnt" ]]; then
+        /usr/bin/hdiutil detach -force "$task_mnt" >/dev/null 2>&1 || true
+    fi
+    /bin/rm -rf "$task_staging"
+}
+trap cleanup_dmg_staging EXIT
 task_volume="$task_staging/volume"
 task_app="$task_volume/盏 · Fill.app"
 task_dmg="$task_release_dir/Fill-$task_version-macOS-arm64.dmg"
@@ -59,13 +68,19 @@ task_observer_executable="$task_app/Contents/Helpers/FillApprovalObserver.app/Co
 print '正在构建旧版本卸载助手…'
 /bin/zsh "$task_root/scripts/build-mac-uninstaller.zsh" "$task_volume" "$task_version" "$task_build"
 
-/bin/cat > "$task_volume/安装说明.txt" <<TEXT
+print '正在构建交互式安装器…'
+/bin/zsh "$task_root/scripts/build-mac-installer.zsh" "$task_volume" "$task_version" "$task_build"
+
+task_docs="$task_volume/使用说明"
+mkdir -p "$task_docs" "$task_volume/.background"
+
+/bin/cat > "$task_docs/安装说明.txt" <<TEXT
 盏 · Fill ${task_version} · Mac 版（Apple 芯片）
 
 安装方法
 1. 升级前请保留原应用和账本的独立副本。暂停同步、自动发布和接力后退出旧版。请先读《迁移与回退》。
 2. 此版已移除应用内备份与恢复。如需从旧 JSON 恢复账本，请先在支持该格式的旧版完成并核对。
-3. 首次安装可将「盏 · Fill.app」拖进「Applications」。已有同名应用请先单独保存。
+3. 你可以直接将「盏 · Fill.app」拖进右侧「Applications」，也可以打开下方的「安装 盏 · Fill.app」交互式安装器完成拖拽安装（自动校验签名并在升级时原子替换）。已有同名应用请先单独保存。
 4. 从「应用程序」打开「盏 · Fill」，即可开始使用。
 5. 安装后可以推出此磁盘映像，无需安装 Xcode。
 
@@ -90,17 +105,35 @@ macOS 14 或更新版本，仅支持 Apple 芯片（Apple Silicon / arm64）。
 账号助手只在本机处理凭据。切换 Codex 入口会修改本机登录状态和模型提供商配置。请不要分享配置文件、保险箱或账号助手目录。
 TEXT
 
-/bin/cp "$task_root/docs/MIGRATION.md" "$task_volume/迁移与回退.md"
-/bin/cp "$task_root/docs/ANTIGRAVITY.md" "$task_volume/Antigravity 额度说明.md"
-/bin/cp "$task_root/GITHUB-CARDS.md" "$task_volume/GitHub 主页卡片.md"
-/bin/cp "$task_root/docs/MODULES.md" "$task_volume/功能模块.md"
-/bin/cp "$task_root/docs/CODEX-API.md" "$task_volume/Codex 计费与提醒.md"
-/bin/cp "$task_root/docs/AGENT-BRIDGE.md" "$task_volume/第三方 Agent 接入.md"
-/usr/bin/ditto --noextattr --norsrc "$task_root/antigravity-plugin/fill-quota" "$task_volume/Antigravity 额度插件"
+/bin/cp "$task_root/docs/MIGRATION.md" "$task_docs/迁移与回退.md"
+/bin/cp "$task_root/docs/ANTIGRAVITY.md" "$task_docs/Antigravity 额度说明.md"
+/bin/cp "$task_root/GITHUB-CARDS.md" "$task_docs/GitHub 主页卡片.md"
+/bin/cp "$task_root/docs/MODULES.md" "$task_docs/功能模块.md"
+/bin/cp "$task_root/docs/CODEX-API.md" "$task_docs/Codex 计费与提醒.md"
+/bin/cp "$task_root/docs/AGENT-BRIDGE.md" "$task_docs/第三方 Agent 接入.md"
+/usr/bin/ditto --noextattr --norsrc "$task_root/antigravity-plugin/fill-quota" "$task_docs/Antigravity 额度插件"
+
+print '正在生成安装包背景图…'
+/usr/bin/xcrun swift "$task_root/scripts/render-dmg-background.swift" "$task_volume/.background/background.tiff"
 
 /usr/bin/python3 "$task_root/scripts/verify-release-privacy.py" "$task_volume" "$task_root" "$task_derived"
+
+task_rw_dmg="$task_staging/rw.dmg"
+task_mnt="$task_staging/mnt"
+mkdir -p "$task_mnt"
+
 /usr/bin/hdiutil create -volname '盏 · Fill' -srcfolder "$task_volume" \
-    -format UDZO -imagekey zlib-level=9 -ov "$task_dmg"
+    -fs HFS+ -format UDRW -ov "$task_rw_dmg"
+task_mnt_attached=1
+/usr/bin/hdiutil attach -nobrowse -noverify -noautoopen -readwrite \
+    -mountpoint "$task_mnt" "$task_rw_dmg"
+/usr/bin/python3 "$task_root/scripts/write-dmg-dsstore.py" \
+    "$task_mnt" '盏 · Fill' "$HOME" "$task_root" "$task_derived" "$task_staging"
+/usr/bin/SetFile -a V "$task_mnt/.background"
+/usr/bin/hdiutil detach "$task_mnt"
+task_mnt_attached=0
+task_mnt=""
+/usr/bin/hdiutil convert "$task_rw_dmg" -format UDZO -imagekey zlib-level=9 -ov -o "$task_dmg"
 /usr/bin/hdiutil verify "$task_dmg"
 (
     cd "$task_release_dir"

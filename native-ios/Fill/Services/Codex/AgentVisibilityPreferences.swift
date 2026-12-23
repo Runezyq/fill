@@ -26,7 +26,8 @@ final class AgentVisibilityPreferences {
     var monitorBridge: Bool { !usesExplicitMonitoring || enabledMap[Self.bridgeKey] == true }
 
     func shouldMonitor(_ source: DevTaskSource) -> Bool {
-        !usesExplicitMonitoring || isEnabled(source)
+        guard source != .cursor && source != .geminiCLI else { return false }
+        return !usesExplicitMonitoring || isEnabled(source)
     }
 
     func connect(_ source: DevTaskSource, startingEmpty: Bool) {
@@ -57,7 +58,8 @@ final class AgentVisibilityPreferences {
     }
 
     func isEnabled(_ source: DevTaskSource) -> Bool {
-        enabledMap[source.rawValue] ?? true
+        guard source != .cursor && source != .geminiCLI else { return false }
+        return enabledMap[source.rawValue] ?? true
     }
 
     func setEnabled(_ source: DevTaskSource, _ enabled: Bool) {

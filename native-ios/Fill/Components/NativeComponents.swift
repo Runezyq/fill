@@ -289,24 +289,7 @@ private struct NativeActionPresentation: ViewModifier {
             }
         } else { contentAction(content) }
         #else
-        if #available(macOS 26, *) {
-            if prominent {
-                content
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.regular)
-                    .font(.subheadline.weight(.medium))
-                    .tint(tint)
-            } else {
-                content
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.regular)
-                    .font(.subheadline.weight(.medium))
-            }
-        } else {
-            contentAction(content)
-        }
+        content.buttonStyle(ContinuumGlassButtonStyle(prominent: prominent, size: .regular))
         #endif
     }
 

@@ -37,14 +37,14 @@ struct BuiltInModuleList: View {
                 if item.id != library.entries.first?.id { Divider().padding(.leading, 38) }
                 HStack(spacing: 12) {
                     Image(systemName: item.symbol).font(.system(size: 17)).frame(width: 26)
-                        .foregroundStyle(library.enabled.contains(item.id) ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(library.enabled.contains(item.id) ? Color.primary : Color.secondary)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: item.title).font(.body.weight(.medium))
-                        Text(verbatim: item.detail).font(.callout).foregroundStyle(.secondary)
+                        Text(AppLocalization.tr(item.title)).font(.body.weight(.medium))
+                        Text(AppLocalization.tr(item.detail)).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)
-                    Toggle(item.title, isOn: Binding(
+                    Toggle(AppLocalization.tr(item.title), isOn: Binding(
                         get: { library.enabled.contains(item.id) },
                         set: { library.set(item.id, enabled: $0) }
                     )).labelsHidden().toggleStyle(.switch)

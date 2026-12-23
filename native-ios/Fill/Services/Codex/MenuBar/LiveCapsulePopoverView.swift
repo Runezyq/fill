@@ -96,6 +96,7 @@ struct LiveCapsulePopoverView: View {
         }
         .padding(14)
         .frame(width: 356)
+        .environment(\.locale, AppLocalization.locale(for: appLanguage))
     }
 
     // MARK: - Header
@@ -103,7 +104,7 @@ struct LiveCapsulePopoverView: View {
     private var headerBar: some View {
         let count = activeSessions.count
         let hasAlert = !attentionSessions.isEmpty
-        let tone: Color = hasAlert ? BrandPalette.warning : (count > 0 ? BrandPalette.accent : Color.secondary)
+        let tone: Color = hasAlert ? BrandPalette.warning : (count > 0 ? BrandPalette.ink : Color.secondary)
 
         return HStack(alignment: .center, spacing: 8) {
             ContinuumPulseDot(color: tone, active: count > 0, dotSize: 6.5)
@@ -125,10 +126,13 @@ struct LiveCapsulePopoverView: View {
             if count > 0 {
                 Text("\(count) 项")
                     .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(tone)
+                    .foregroundStyle(hasAlert ? BrandPalette.warning : BrandPalette.ink)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(tone.opacity(0.13), in: Capsule())
+                    .background(
+                        hasAlert ? BrandPalette.warning.opacity(0.14) : Color.primary.opacity(0.08),
+                        in: Capsule()
+                    )
             }
         }
     }
@@ -216,11 +220,11 @@ struct LiveCapsulePopoverView: View {
                 HStack(alignment: .center, spacing: 6) {
                     ToolMark(id: item.source.rawValue, size: 18)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandPalette.accent)
+                        .foregroundStyle(BrandPalette.ink)
 
                     Text(item.source.displayName)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandPalette.accent)
+                        .foregroundStyle(BrandPalette.ink)
 
                     if !item.source.isThirdParty {
                         Text("·")
@@ -243,7 +247,7 @@ struct LiveCapsulePopoverView: View {
                 }
 
                 HStack(alignment: .center, spacing: 8) {
-                    ContinuumWaveBars(color: BrandPalette.accent, active: true, barHeight: 10)
+                    ContinuumPulseDot(color: BrandPalette.ink, active: true, dotSize: 5.5)
 
                     Text(AppLocalization.localize(item.detail))
                         .font(.callout)
@@ -253,22 +257,22 @@ struct LiveCapsulePopoverView: View {
 
                     Spacer(minLength: 4)
 
-                    Image(systemName: "arrow.up.forward.circle.fill")
-                        .font(.body)
-                        .foregroundStyle(BrandPalette.accent.opacity(0.85))
+                    Image(systemName: "arrow.up.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Color.primary.opacity(scheme == .dark ? 0.08 : 0.045),
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                scheme == .dark ? Color.white.opacity(0.055) : Color.black.opacity(0.035),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.13 : 0.07), lineWidth: 0.75)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07), lineWidth: 0.75)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
         .help(item.source.isThirdParty ? AppLocalization.tr("打开实时进度") : "点击切回 \(item.source.displayName) 窗口")
@@ -278,18 +282,18 @@ struct LiveCapsulePopoverView: View {
         HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(BrandPalette.accent.opacity(0.12))
+                    .fill(Color.primary.opacity(0.07))
                     .frame(width: 28, height: 28)
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.body)
-                    .foregroundStyle(BrandPalette.accent)
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("当前没有运行中的任务")
-                    .font(.body.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
-                Text("有新任务或审批请求时会自动亮起提醒。")
-                    .font(.subheadline)
+                Text("有新任务或审批请求时会自动提醒。")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -297,8 +301,12 @@ struct LiveCapsulePopoverView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Color.primary.opacity(scheme == .dark ? 0.07 : 0.04),
-            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            scheme == .dark ? Color.white.opacity(0.045) : Color.black.opacity(0.03),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 0.75)
         )
     }
 
@@ -329,26 +337,35 @@ struct LiveCapsulePopoverView: View {
     }
 
     private func quotaChip(title: LocalizedStringKey, value: String, remaining: Double? = nil, warning: Bool) -> some View {
-        HStack(spacing: 8) {
-            FillMark(remaining: remaining)
-                .frame(width: 22, height: 22)
-                .foregroundStyle(warning ? BrandPalette.warning : .primary)
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Text(verbatim: value)
-                .font(.headline)
-                .monospacedDigit()
-                .foregroundStyle(warning ? BrandPalette.warning : .primary)
-                .fixedSize()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                FillMark(remaining: remaining)
+                    .frame(width: 20, height: 20)
+                    .foregroundStyle(warning ? BrandPalette.warning : .primary)
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Text(verbatim: value)
+                    .font(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(warning ? BrandPalette.warning : .primary)
+                    .fixedSize()
+            }
+            if let remaining {
+                CapsuleQuotaMeter(remaining: remaining, height: 4.5)
+            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
         .background(
-            Color.primary.opacity(scheme == .dark ? 0.08 : 0.045),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.035),
+            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 0.75)
         )
         .accessibilityElement(children: .combine)
     }
@@ -414,85 +431,45 @@ struct LiveCapsulePopoverView: View {
     // MARK: - Footer
 
     private var footerBar: some View {
-        Group {
-            if #available(macOS 26.0, *) {
-                GlassEffectContainer(spacing: 6) {
-                    HStack(spacing: 7) {
-                        Button(action: onOpenDashboard) {
-                            Label("打开主界面", systemImage: "house")
-                                .font(.subheadline.weight(.medium))
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.regular)
-
-                        Spacer()
-
-                        Button(action: onRefresh) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.subheadline)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .help("刷新状态与额度")
-
-                        Button(action: onOpenSettings) {
-                            Image(systemName: "gearshape")
-                                .font(.subheadline)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .help("设置")
-
-                        Button(action: onQuitApp) {
-                            Image(systemName: "power")
-                                .font(.subheadline)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .help("退出 盏 · Fill")
-                    }
+        HStack(spacing: 7) {
+            Button(action: onOpenDashboard) {
+                HStack(spacing: 5) {
+                    Image(systemName: "house")
+                        .font(.caption.weight(.semibold))
+                    Text("打开主界面")
+                        .font(.subheadline.weight(.semibold))
                 }
-            } else {
-                HStack(spacing: 7) {
-                    Button(action: onOpenDashboard) {
-                        Label("打开主界面", systemImage: "square.grid.2x2")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-
-                    Spacer()
-
-                    Button(action: onRefresh) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.subheadline)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .help("刷新状态与额度")
-
-                    Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape")
-                            .font(.subheadline)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .help("设置")
-
-                    Button(action: onQuitApp) {
-                        Image(systemName: "power")
-                            .font(.subheadline)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .help("退出 盏 · Fill")
-                }
+                .foregroundStyle(BrandPalette.pillActiveInk)
+                .padding(.horizontal, 13)
+                .frame(height: 29)
+                .background(BrandPalette.pillActiveFill, in: Capsule())
             }
+            .buttonStyle(WorkspacePressStyle())
+
+            Spacer()
+
+            popoverIconButton(symbol: "arrow.clockwise", help: "刷新状态与额度", action: onRefresh)
+            popoverIconButton(symbol: "gearshape", help: "设置", action: onOpenSettings)
+            popoverIconButton(symbol: "power", help: "退出 盏 · Fill", action: onQuitApp)
         }
+    }
+
+    private func popoverIconButton(symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.82))
+                .frame(width: 28, height: 28)
+                .background(
+                    scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.045),
+                    in: Circle()
+                )
+                .overlay(
+                    Circle().strokeBorder(scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07), lineWidth: 0.75)
+                )
+        }
+        .buttonStyle(WorkspacePressStyle())
+        .help(help)
     }
 
     // MARK: - Helpers

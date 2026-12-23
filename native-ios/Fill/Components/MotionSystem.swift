@@ -8,7 +8,7 @@ import QuartzCore
 enum FillMotion {
     static let cloud = Animation.spring(duration: 0.54, bounce: 0.12)
     static let pageSpring = Animation.spring(duration: 0.36, bounce: 0.08)
-    static let selectionSpring = Animation.spring(duration: 0.38, bounce: 0.24)
+    static let selectionSpring = Animation.spring(duration: 0.30, bounce: 0.06)
     static let islandSpring = Animation.spring(response: 0.38, dampingFraction: 0.74)
     static let interactiveSpring = Animation.spring(duration: 0.26, bounce: 0.13)
     static let pressSpring = Animation.spring(duration: 0.23, bounce: 0.22)
@@ -16,6 +16,8 @@ enum FillMotion {
     static let panelSpring = Animation.spring(response: 0.34, dampingFraction: 0.78)
     static let snappySpring = Animation.spring(response: 0.26, dampingFraction: 0.74)
     static let gentleFade = Animation.easeOut(duration: 0.16)
+    static let greetingTrace = Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.78)
+    static let greetingFill = Animation.easeOut(duration: 0.48)
 
     static func page(reduceMotion: Bool) -> Animation? {
         reduceMotion ? gentleFade : pageSpring
@@ -88,16 +90,16 @@ enum FillMotion {
 
 #if os(macOS)
 enum WorkspaceMetrics {
-    static let controlHeight: CGFloat = 44
+    static let controlHeight: CGFloat = 46
     static let selectorWidth: CGFloat = 270
-    static let inset: CGFloat = 20
-    static let radius: CGFloat = 20
-    static let rowGap: CGFloat = 18
+    static let inset: CGFloat = 22
+    static let radius: CGFloat = 18
+    static let rowGap: CGFloat = 20
 
-    // Use one content edge at all window sizes, including in nested ledger pages.
+    // Generous native macOS horizontal safe margins (34–44pt on each side) at all window sizes.
     static func width(_ available: CGFloat) -> CGFloat {
-        let margin = min(28, max(18, (available - 200) * 0.05))
-        return max(1, min(1044, available - 2 * margin))
+        let margin = min(44, max(34, available * 0.045))
+        return max(1, min(1040, available - 2 * margin))
     }
 }
 
@@ -257,6 +259,26 @@ struct ReadingSurface: View {
         let dark = scheme == .dark
         let strong = contrast == .increased || opaque
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        #if os(macOS)
+        let fill: Color = {
+            if strong { return Color.nativeCardBackground }
+            if dark { return emphasized ? Color.white.opacity(0.062) : Color.white.opacity(0.042) }
+            return BrandPalette.sheet
+        }()
+        let border: Color = {
+            if strong { return Color.primary.opacity(0.32) }
+            if dark { return Color.white.opacity(emphasized ? 0.085 : 0.055) }
+            return Color.black.opacity(0.055)
+        }()
+        shape.fill(fill)
+            .shadow(color: strong ? .clear : (dark ? .clear : BrandPalette.brandInk.opacity(0.042)),
+                    radius: emphasized ? 12 : 8, y: emphasized ? 4 : 2.5)
+            .overlay {
+                shape.strokeBorder(border, lineWidth: strong ? 1.2 : 0.65)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        #else
         shape.fill(strong ? Color.nativeCardBackground : BrandPalette.sheet)
             .shadow(color: .black.opacity(strong ? 0 : dark ? 0.12 : 0.035),
                     radius: emphasized ? 9 : 4, y: emphasized ? 4 : 1.5)
@@ -270,6 +292,7 @@ struct ReadingSurface: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        #endif
     }
 }
 
@@ -296,7 +319,7 @@ struct ContinuumCard<Content: View>: View {
             if interactive {
                 shape
                     .strokeBorder(
-                        BrandPalette.accent.opacity(isHovered ? 0.34 : 0),
+                        Color.primary.opacity(isHovered ? 0.16 : 0),
                         lineWidth: 1.0
                     )
                     .allowsHitTesting(false)
@@ -423,28 +446,73 @@ struct WorkspacePressStyle: ButtonStyle {
 struct ContinuumGlassButtonStyle: PrimitiveButtonStyle {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
     var prominent: Bool = false
     var size: ControlSize? = .large
     @Environment(\.controlSize) private var inheritedSize
 
     @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        #if os(macOS)
+        let resolvedSize = size ?? inheritedSize
+        let isSmall = resolvedSize == .small || resolvedSize == .mini
+        let hPad: CGFloat = isSmall ? 11 : 14
+        let height: CGFloat = isSmall ? 27 : 31
+        let font: Font = isSmall ? .callout.weight(prominent ? .semibold : .medium)
+                                 : .subheadline.weight(prominent ? .semibold : .medium)
+        let isDestructive = configuration.role == .destructive
+        let fg: Color = {
+            if isDestructive { return prominent ? Color.white : BrandPalette.critical }
+            if prominent { return BrandPalette.pillActiveInk }
+            return Color.primary
+        }()
+        let bg: Color = {
+            if isDestructive {
+                return prominent ? BrandPalette.critical : BrandPalette.critical.opacity(scheme == .dark ? 0.16 : 0.10)
+            }
+            if prominent { return BrandPalette.pillActiveFill }
+            if scheme == .dark { return Color.white.opacity(reduceTransparency ? 0.14 : 0.085) }
+            return Color.black.opacity(reduceTransparency ? 0.09 : 0.055)
+        }()
+        let border: Color = {
+            if isDestructive { return prominent ? .clear : BrandPalette.critical.opacity(0.32) }
+            if prominent { return .clear }
+            if contrast == .increased { return Color.primary.opacity(0.34) }
+            return scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.10)
+        }()
+
+        Button(action: configuration.trigger) {
+            configuration.label
+                .font(font)
+                .lineLimit(1)
+                .foregroundStyle(fg)
+                .padding(.horizontal, hPad)
+                .frame(minHeight: height)
+                .background(bg, in: Capsule(style: .continuous))
+                .overlay {
+                    if border != .clear {
+                        Capsule(style: .continuous)
+                            .strokeBorder(border, lineWidth: contrast == .increased ? 1.2 : 0.85)
+                    }
+                }
+                .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(WorkspacePressStyle())
+        #else
         let button = Button(configuration)
             .buttonBorderShape(.capsule)
             .font(.body.weight(.medium))
             .lineLimit(1)
             .controlSize(size ?? inheritedSize)
-        if #available(macOS 26.0, iOS 26.0, *), !reduceTransparency, contrast != .increased {
-            if prominent {
-                button.buttonStyle(.glassProminent).tint(BrandPalette.control)
-            } else {
-                button.foregroundStyle(.primary).buttonStyle(.glass).tint(nil as Color?)
-            }
+        if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
+            if prominent { button.buttonStyle(.glassProminent).tint(BrandPalette.control) }
+            else { button.buttonStyle(.glass).tint(nil as Color?) }
         } else if prominent {
             button.buttonStyle(.borderedProminent).tint(BrandPalette.control)
         } else {
             button.buttonStyle(.bordered).tint(nil as Color?)
         }
+        #endif
     }
 }
 
@@ -504,25 +572,65 @@ struct WorkspacePane<Header: View, Content: View>: View {
                 header()
                     .frame(width: width, alignment: .leading)
                     .frame(minHeight: WorkspaceMetrics.controlHeight, alignment: .leading)
-                    .padding(.top, 8).padding(.bottom, 12)
+                    .padding(.top, 18).padding(.bottom, 12)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .zIndex(1)
                 ScrollView {
                     content(width)
                         .frame(width: width, alignment: .topLeading)
-                        .padding(.top, 6).padding(.bottom, 38)
+                        .padding(.top, 8).padding(.bottom, 44)
                         .frame(maxWidth: .infinity, alignment: .top)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
-        .background(BrandPalette.paper)
+        .background(Color.clear)
     }
 }
 #endif
 
-// MARK: - Precision Circular Ring Gauge & Live Pulse Motifs
+// MARK: - Monochrome Capsule Quota Meter & Precision Circular Ring Gauge
+
+/// Quiet monochrome capsule rail for remaining quota percentages (Direction A: Liquid Paper).
+/// Switches to `BrandPalette.warning` only when remaining is at or below `warningThreshold`.
+struct CapsuleQuotaMeter: View {
+    let remaining: Double?
+    var height: CGFloat = 6
+    var warningThreshold: Double = 20
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var clamped: Double? {
+        guard let remaining, remaining.isFinite else { return nil }
+        return min(max(remaining, 0), 100)
+    }
+
+    var body: some View {
+        let highContrast = contrast == .increased
+        let isLow = (clamped ?? 100) <= warningThreshold
+        let fill = isLow ? BrandPalette.warning : BrandPalette.meterFill
+
+        GeometryReader { proxy in
+            let fraction = CGFloat((clamped ?? 0) / 100.0)
+            let rawWidth = proxy.size.width * fraction
+            let fillWidth = clamped == nil ? 0 : (fraction > 0 ? min(proxy.size.width, max(height, rawWidth)) : 0)
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(BrandPalette.meterTrack(increasedContrast: highContrast))
+                if clamped != nil && fillWidth > 0 {
+                    Capsule(style: .continuous)
+                        .fill(fill)
+                        .frame(width: fillWidth)
+                }
+            }
+            .animation(FillMotion.meter(reduceMotion: reduceMotion), value: clamped)
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
 
 struct ContinuumRingGauge: View {
     let progress: Double?
@@ -627,9 +735,9 @@ struct LiveExecutionStageStrip: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let tone: Color = needsAttention ? BrandPalette.warning : BrandPalette.accent
+        let tone: Color = needsAttention ? BrandPalette.warning : BrandPalette.ink
 
-        HStack(spacing: compact ? 6 : 7) {
+        HStack(spacing: compact ? 8 : 9) {
             if compact {
                 let label = (currentStage == .review && needsAttention) ? "待审批" : currentStage.title
                 let icon = (currentStage == .review && needsAttention) ? "exclamationmark.triangle.fill" : currentStage.symbol
@@ -637,16 +745,10 @@ struct LiveExecutionStageStrip: View {
                     Image(systemName: icon)
                         .font(.system(size: 10, weight: .semibold))
                     Text(LocalizedStringKey(label))
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.medium))
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .foregroundStyle(needsAttention ? Color.white : tone)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3.5)
-                .background(
-                    needsAttention ? BrandPalette.warning : tone.opacity(scheme == .dark ? 0.20 : 0.13),
-                    in: Capsule(style: .continuous)
-                )
+                .foregroundStyle(needsAttention ? BrandPalette.warning : .secondary)
             } else {
                 HStack(spacing: 4) {
                     ForEach(Stage.allCases, id: \.rawValue) { stage in
@@ -668,13 +770,15 @@ struct LiveExecutionStageStrip: View {
                                 .font(.caption2.weight(isCurrent ? .semibold : .medium))
                                 .fixedSize(horizontal: true, vertical: false)
                         }
-                        .foregroundStyle(isCurrent ? (needsAttention ? Color.white : tone) : (isPassed ? Color.secondary : Color.secondary.opacity(0.52)))
+                        .foregroundStyle(isCurrent ? tone : (isPassed ? Color.secondary : Color.secondary.opacity(0.52)))
                         .padding(.horizontal, isCurrent ? 7.5 : 3.5)
                         .padding(.vertical, isCurrent ? 3 : 2)
                         .background {
                             if isCurrent {
                                 Capsule(style: .continuous)
-                                    .fill(needsAttention ? BrandPalette.warning : tone.opacity(scheme == .dark ? 0.20 : 0.13))
+                                    .fill(needsAttention
+                                          ? BrandPalette.warning.opacity(scheme == .dark ? 0.14 : 0.11)
+                                          : Color.primary.opacity(scheme == .dark ? 0.08 : 0.06))
                             }
                         }
                     }
@@ -687,26 +791,20 @@ struct LiveExecutionStageStrip: View {
 
             if stepCount > 0 {
                 Text("\(stepCount) 步")
-                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .font(.caption.monospacedDigit())
                     .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3.5)
-                    .background(Color.primary.opacity(0.055), in: Capsule(style: .continuous))
             }
 
             if let startedAt = validLiveTimerStartDate(startedAt) {
                 HStack(spacing: 3.5) {
                     Image(systemName: "clock")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 9.5, weight: .medium))
                     Text(startedAt, style: .timer)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .font(.caption2.weight(.semibold).monospacedDigit())
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3.5)
-                .background(Color.primary.opacity(0.055), in: Capsule(style: .continuous))
                 .fixedSize(horizontal: true, vertical: false)
             }
 

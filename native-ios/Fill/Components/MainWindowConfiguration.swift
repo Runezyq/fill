@@ -17,13 +17,21 @@ struct MainWindowConfiguration: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
             guard let window else { return }
-            let minimum = NSSize(width: 760, height: 500)
+            let minimum = NSSize(width: 860, height: 620)
             if window.contentMinSize != minimum { window.contentMinSize = minimum }
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.styleMask.insert(.fullSizeContentView)
             #if DEBUG
             if !reported, Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+                switch ProcessInfo.processInfo.environment["FILL_PREVIEW_APPEARANCE"] {
+                case "dark": window.appearance = NSAppearance(named: .darkAqua)
+                case "light": window.appearance = NSAppearance(named: .aqua)
+                default: break
+                }
                 switch ProcessInfo.processInfo.environment["FILL_PREVIEW_SCREEN"] {
                 case "workspace-compact": window.setContentSize(minimum)
-                case "workspace-wide": window.setContentSize(NSSize(width: 1100, height: 780))
+                case "workspace-wide": window.setContentSize(NSSize(width: 1120, height: 720))
                 default: break
                 }
                 if let snapPath = ProcessInfo.processInfo.environment["FILL_SNAPSHOT_FILE"], !snapPath.isEmpty {
@@ -59,7 +67,11 @@ struct MainWindowConfiguration: NSViewRepresentable {
             guard bounds.width > 0, bounds.height > 0,
                   let rep = targetView.bitmapImageRepForCachingDisplay(in: bounds) else { return }
             targetView.cacheDisplay(in: bounds, to: rep)
-            guard let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.90]) else { return }
+            let isPNG = path.lowercased().hasSuffix(".png")
+            let data = isPNG
+                ? rep.representation(using: .png, properties: [:])
+                : rep.representation(using: .jpeg, properties: [.compressionFactor: 0.90])
+            guard let data else { return }
             try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
             NSApp.terminate(nil)
         }

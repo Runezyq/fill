@@ -13,6 +13,16 @@ final class CodexModelValueTests: XCTestCase {
             pricing: CodexUsagePricing.rate(for: item.model, in: rates), settings: .init())
     }
 
+    func testProjectCostsUseDailyRatesAndSkipUnpricedUsage() {
+        let rows = ["gpt-6.3-astra", "gpt-6.2-sol", "unknown"].map {
+            CodexDailyUsage(day: now, input: 100_000, cachedInput: 50_000, output: 10_000,
+                            total: 110_000, model: $0, hasCompleteBreakdown: true)
+        }
+        let costs = GitHubCardAggregator.projectCosts(rows, settings: .init())
+        XCTAssertEqual(costs.count, 2)
+        XCTAssertEqual(costs.reduce(0, +), 1.025, accuracy: 0.000001)
+    }
+
     func testRealModelIDsAndSeparateCachePrice() throws {
         for (id, usd) in [("gpt-6.3-astra", 0.82), ("GPT-6.2 Astra", 0.82), ("gpt-6.2-sol", 0.205)] {
             XCTAssertEqual(try XCTUnwrap(dollars(id), id), usd, accuracy: 0.000001)

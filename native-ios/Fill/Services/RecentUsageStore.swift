@@ -50,6 +50,11 @@ final class RecentUsageStore {
         }
     }
 
+    func purgeTransient() {
+        pending = nil
+        Task { await history.releaseInMemory() }
+    }
+
     /// Atomic, expendable, device-only aggregate cache. Missing or stale
     /// caches simply give less coverage. Keep QA and release data separate.
     private actor History {
@@ -62,6 +67,10 @@ final class RecentUsageStore {
                   let id = Bundle.main.bundleIdentifier else { return nil }
             return root.appendingPathComponent(id).appendingPathComponent("recent-usage-v1.plist")
         }()
+
+        func releaseInMemory() {
+            history = nil
+        }
 
         func record(_ input: GitHubCardAggregationInput, at now: Date) -> RecentUsage.Pair {
             if history == nil {

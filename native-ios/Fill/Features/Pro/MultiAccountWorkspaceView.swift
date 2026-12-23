@@ -19,23 +19,26 @@ struct MultiAccountWorkspaceView: View {
     var body: some View {
         @Bindable var store = multiAccount
         WorkspacePane {
-            HStack(spacing: 10) {
+            WorkspacePageMasthead(
+                page: 11,
+                title: "多账号",
+                subtitle: "查看各账号余量与切换接力"
+            ) {
                 AgentSegments(
                     items: [.init(value: ManagedAccountProvider.codex, label: "Codex", image: NSImage(named: codexLogo.asset)),
                             .init(value: .antigravity, label: "Antigravity", image: NSImage(named: AgentIdentity.antigravity.asset))],
                     selection: $store.selectedProvider)
                     .accessibilityLabel("账号类型")
-                    .frame(maxWidth: WorkspaceMetrics.selectorWidth)
+                    .frame(width: 224)
                     .accessibilityIdentifier("accounts.provider")
-                Spacer(minLength: 0)
                 Button {
                     multiAccount.refreshAllAccountQuotas()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .frame(width: 16)
+                        .frame(width: 14)
                         .symbolEffect(.pulse, isActive: multiAccount.isRefreshingQuotas)
                 }
-                .buttonStyle(ContinuumGlassButtonStyle(prominent: false))
+                .buttonStyle(ContinuumGlassButtonStyle(prominent: false, size: .small))
                 .disabled(multiAccount.isRefreshingQuotas || multiAccount.isSwitching)
                 .accessibilityLabel("刷新全部额度").help("刷新全部额度")
                 .accessibilityIdentifier("multi-account.refresh-all")
@@ -45,7 +48,7 @@ struct MultiAccountWorkspaceView: View {
                 } label: {
                     Label("切换设置", systemImage: "slider.horizontal.3")
                 }
-                .buttonStyle(ContinuumGlassButtonStyle(prominent: false))
+                .buttonStyle(ContinuumGlassButtonStyle(prominent: false, size: .small))
                 .accessibilityIdentifier("multi-account.open-preferences")
             }
         } content: { width in
@@ -103,15 +106,18 @@ struct MultiAccountWorkspaceView: View {
                     .padding(WorkspaceMetrics.inset)
                     .background { ReadingSurface(radius: WorkspaceMetrics.radius, emphasized: true) }
             } else if !isAPI {
-                HStack(spacing: 18) {
-                    ToolMark(id: provider == .codex ? "codex" : "antigravity", size: 47)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(accounts.isEmpty ? "连接 \(provider.displayName)" : "当前登录尚未确认")
-                            .font(.title2.weight(.semibold))
-                        Text("登录后查看邮箱、套餐与两段额度。").foregroundStyle(.secondary)
+                ContinuumCard(padding: 22, cornerRadius: 20) {
+                    HStack(spacing: 18) {
+                        WorkspaceVesselEmblem(page: 11, size: 36)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(accounts.isEmpty ? "连接 \(provider.displayName)" : "当前登录尚未确认")
+                                .font(.title3.weight(.semibold))
+                            Text("登录后查看邮箱、套餐与两段额度。").font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        ToolMark(id: provider == .codex ? "codex" : "antigravity", size: 36)
                     }
                 }
-                .padding(.vertical, 18)
             }
 
             if !others.isEmpty {

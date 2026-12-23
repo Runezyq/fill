@@ -252,17 +252,19 @@ final class ClaudeCodeTelemetryTests: XCTestCase {
 
         // Three streaming chunks sharing the same message.id must count only once (highest/final usage).
         let mainLines = [
-            #"{"type":"assistant","sessionId":"sess-main","requestId":"req-1","timestamp":"\#(ts)","message":{"id":"msg_dup_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":50000,"output_tokens":120},"content":[{"type":"thinking","thinking":"secret"}]}}"#,
-            #"{"type":"assistant","sessionId":"sess-main","requestId":"req-1","timestamp":"\#(ts)","message":{"id":"msg_dup_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":50000,"output_tokens":450},"content":[{"type":"text","text":"secret"}]}}"#,
-            #"{"type":"assistant","sessionId":"sess-main","requestId":"req-1","timestamp":"\#(ts)","message":{"id":"msg_dup_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":50000,"output_tokens":450},"content":[{"type":"tool_use","id":"tu-1","name":"Read","input":{}}]}}"#
+            #"{"type":"assistant","sessionId":"sess-main","cwd":"/a/Fill","requestId":"req-1","timestamp":"\#(ts)","message":{"id":"msg_dup_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":50000,"output_tokens":120},"content":[{"type":"thinking","thinking":"secret"}]}}"#,
+            #"{"type":"assistant","sessionId":"sess-main","cwd":"/a/Fill","requestId":"req-1","timestamp":"\#(ts)","message":{"id":"msg_dup_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":50000,"output_tokens":450},"content":[{"type":"text","text":"secret"}]}}"#,
+            #"{"type":"assistant","sessionId":"sess-main","cwd":"/a/Fill","requestId":"req-1","timestamp":"\#(ts)","message":{"id":"msg_dup_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":50000,"output_tokens":450},"content":[{"type":"tool_use","id":"tu-1","name":"Read","input":{}}]}}"#
         ].joined(separator: "\n") + "\n"
         try mainLines.write(to: projectDir.appendingPathComponent("sess-main.jsonl"), atomically: true, encoding: .utf8)
 
-        let subLine = #"{"type":"assistant","sessionId":"sess-sub","requestId":"req-2","timestamp":"\#(ts)","message":{"id":"msg_sub_1","model":"claude-sonnet-4-5","usage":{"input_tokens":500,"cache_creation_input_tokens":0,"cache_read_input_tokens":10000,"output_tokens":200},"content":[{"type":"text","text":"ok"}]}}"# + "\n"
+        let subLine = #"{"type":"assistant","sessionId":"sess-sub","cwd":"/b/Fill","requestId":"req-2","timestamp":"\#(ts)","message":{"id":"msg_sub_1","model":"claude-sonnet-4-5","usage":{"input_tokens":500,"cache_creation_input_tokens":0,"cache_read_input_tokens":10000,"output_tokens":200},"content":[{"type":"text","text":"ok"}]}}"# + "\n"
         try subLine.write(to: subagentDir.appendingPathComponent("agent-1.jsonl"), atomically: true, encoding: .utf8)
 
         let reader = ClaudeCodeLogReader(rootURL: root)
         let snapshot = try await reader.refresh(now: now)
+        XCTAssertEqual(snapshot.projectUsage["/a/Fill"]?.first?.effectiveTotalTokens, 53_450)
+        XCTAssertEqual(snapshot.projectUsage["/b/Fill"]?.first?.effectiveTotalTokens, 10_700)
         XCTAssertEqual(snapshot.dailyTokenUsage.count, 1)
         let dayUsage = try XCTUnwrap(snapshot.dailyTokenUsage.first)
         XCTAssertEqual(dayUsage.date, expectedDay)

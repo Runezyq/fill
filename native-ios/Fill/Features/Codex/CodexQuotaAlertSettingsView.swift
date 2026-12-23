@@ -125,7 +125,7 @@ struct CodexQuotaAlertSettingsView: View {
             .localizedNavigationTitle("额度低位与重置提醒")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }.tint(BrandPalette.control).accessibilityIdentifier("codex.alerts.done")
+                    Button("完成") { dismiss() }.workspaceAction(prominent: true).accessibilityIdentifier("codex.alerts.done")
                 }
             }
         }

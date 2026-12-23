@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftUI
 import FillCore
 #if os(macOS)
@@ -7,6 +8,15 @@ import AppKit
 
 enum AppLocalization {
     static let storageKey = "appLanguage"
+
+    @Observable
+    final class Observer: @unchecked Sendable {
+        var preference: String
+
+        init(_ preference: String) {
+            self.preference = preference
+        }
+    }
 
     private final class Cache: @unchecked Sendable {
         let lock = NSLock()
@@ -30,8 +40,16 @@ enum AppLocalization {
     }
 
     private static let cache = Cache()
+    private static let observer = Observer(cache.preference)
+
+    static var systemLanguageCode: String {
+        cache.systemLanguageCode
+    }
 
     static var currentPreference: String {
+        if Thread.isMainThread {
+            return observer.preference
+        }
         cache.lock.lock()
         defer { cache.lock.unlock() }
         return cache.preference
@@ -47,13 +65,45 @@ enum AppLocalization {
         cache.lock.unlock()
 
         let defaults = UserDefaults.standard
-        defaults.set(preference, forKey: storageKey)
+        if defaults.string(forKey: storageKey) != preference {
+            defaults.set(preference, forKey: storageKey)
+        }
         switch preference {
         case "zh-Hans", "en":
-            defaults.set([preference], forKey: "AppleLanguages")
+            if defaults.stringArray(forKey: "AppleLanguages") != [preference] {
+                defaults.set([preference], forKey: "AppleLanguages")
+            }
         default:
-            defaults.removeObject(forKey: "AppleLanguages")
+            if defaults.object(forKey: "AppleLanguages") != nil {
+                defaults.removeObject(forKey: "AppleLanguages")
+            }
         }
+
+        if Thread.isMainThread {
+            if observer.preference != preference {
+                observer.preference = preference
+            }
+        } else {
+            DispatchQueue.main.async {
+                if observer.preference != preference {
+                    observer.preference = preference
+                }
+            }
+        }
+    }
+
+    static func languageBinding(
+        for storage: Binding<String>,
+        onChanged: ((String) -> Void)? = nil
+    ) -> Binding<String> {
+        Binding(
+            get: { storage.wrappedValue },
+            set: { next in
+                applyLanguagePreference(next)
+                storage.wrappedValue = next
+                onChanged?(next)
+            }
+        )
     }
 
     static func needsRestart(for preference: String = currentPreference) -> Bool {

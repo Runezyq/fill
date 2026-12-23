@@ -16,6 +16,9 @@ private struct OpenAboutActionKey: FocusedValueKey {
 private struct OpenGuideActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
+private struct OpenWelcomeActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
 private struct CheckUpdatesActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
@@ -41,6 +44,10 @@ extension FocusedValues {
         get { self[OpenGuideActionKey.self] }
         set { self[OpenGuideActionKey.self] = newValue }
     }
+    var openWelcomeAction: (() -> Void)? {
+        get { self[OpenWelcomeActionKey.self] }
+        set { self[OpenWelcomeActionKey.self] = newValue }
+    }
     var checkUpdatesAction: (() -> Void)? {
         get { self[CheckUpdatesActionKey.self] }
         set { self[CheckUpdatesActionKey.self] = newValue }
@@ -48,54 +55,62 @@ extension FocusedValues {
 }
 
 struct DesktopCommands: Commands {
+    @AppStorage(AppLocalization.storageKey) private var appLanguage = "system"
     @FocusedValue(\.navigateDestination) private var navigate
     @FocusedValue(\.newAccountAction) private var addAccount
     @FocusedValue(\.refreshAllAgentsAction) private var refreshAllAgents
     @FocusedValue(\.openAboutAction) private var openAbout
     @FocusedValue(\.openGuideAction) private var openGuide
+    @FocusedValue(\.openWelcomeAction) private var openWelcome
     @FocusedValue(\.checkUpdatesAction) private var checkUpdates
     @Environment(\.openURL) private var openURL
 
+    private func t(_ key: String) -> String {
+        AppLocalization.tr(key, preference: appLanguage)
+    }
+
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("关于 盏 · Fill") { openAbout?() }
+            Button(t("关于 盏 · Fill")) { openAbout?() }
                 .disabled(openAbout == nil)
-            Button("检查更新…") { checkUpdates?() }
+            Button(t("检查更新…")) { checkUpdates?() }
                 .disabled(checkUpdates == nil)
         }
         CommandGroup(replacing: .appSettings) {
-            Button("设置…") { navigate?(3) }
+            Button(t("设置…")) { navigate?(3) }
                 .keyboardShortcut(",", modifiers: .command)
                 .disabled(navigate == nil)
         }
         CommandGroup(replacing: .newItem) {
-            Button("添加 AI 服务…") { addAccount?() }
+            Button(t("添加 AI 服务…")) { addAccount?() }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(addAccount == nil)
-            Button("立即刷新全部 Agent") { refreshAllAgents?() }
+            Button(t("立即刷新全部 Agent")) { refreshAllAgents?() }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(refreshAllAgents == nil)
         }
-        CommandMenu("前往") {
-            Button("概览") { navigate?(0) }.keyboardShortcut("1", modifiers: .command)
-            Button("活动") { navigate?(4) }.keyboardShortcut("2", modifiers: .command)
-            Button("算力日历") { navigate?(5) }.keyboardShortcut("3", modifiers: .command)
-            Button("账号") { navigate?(11) }.keyboardShortcut("6", modifiers: .command)
+        CommandMenu(t("前往")) {
+            Button(t("概览")) { navigate?(0) }.keyboardShortcut("1", modifiers: .command)
+            Button(t("活动")) { navigate?(4) }.keyboardShortcut("2", modifiers: .command)
+            Button(t("算力日历")) { navigate?(5) }.keyboardShortcut("3", modifiers: .command)
+            Button(t("账号")) { navigate?(11) }.keyboardShortcut("6", modifiers: .command)
             Divider()
-            Button("分享") { navigate?(10) }.keyboardShortcut("4", modifiers: .command)
-            Button("账本") { navigate?(1) }.keyboardShortcut("5", modifiers: .command)
+            Button(t("分享")) { navigate?(10) }.keyboardShortcut("4", modifiers: .command)
+            Button(t("账本")) { navigate?(1) }.keyboardShortcut("5", modifiers: .command)
         }
         SidebarCommands()
         CommandGroup(replacing: .help) {
-            Button("使用指南") { openGuide?() }
+            Button(t("使用指南")) { openGuide?() }
                 .disabled(openGuide == nil)
+            Button(t("欢迎引导…")) { openWelcome?() }
+                .disabled(openWelcome == nil)
             Divider()
-            Button("Fill 官网与文档") {
+            Button(t("Fill 官网与文档")) {
                 if let url = URL(string: "https://runezyq.github.io/fill/") {
                     openURL(url)
                 }
             }
-            Button("GitHub 开源仓库") {
+            Button(t("GitHub 开源仓库")) {
                 if let url = URL(string: "https://github.com/Runezyq/fill") {
                     openURL(url)
                 }

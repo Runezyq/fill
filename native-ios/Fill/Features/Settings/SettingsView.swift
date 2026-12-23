@@ -12,6 +12,7 @@ struct SettingsView: View {
     @Environment(AppUpdateService.self) private var updateService
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reopenWelcome) private var reopenWelcome
     #if os(macOS)
     @Environment(DynamicIslandPreferences.self) private var island
     @Environment(CodexMenuBarPreferences.self) private var menuBarPreferences
@@ -89,11 +90,16 @@ struct SettingsView: View {
         #endif
         .onChange(of: appLanguage) { _, next in
             AppLocalization.applyLanguagePreference(next)
-            let targetCurrency = SystemLocaleDefaults.defaultCurrency(forLanguagePreference: next)
-            if store.settings.displayCurrency != targetCurrency {
-                _ = store.setDisplayCurrency(targetCurrency)
-                editing.receive(store.settings)
-            }
+            syncDefaultCurrency(for: next)
+        }
+    }
+
+    private func syncDefaultCurrency(for preference: String) {
+        guard !store.settings.useCustomDisplayCurrency else { return }
+        let targetCurrency = SystemLocaleDefaults.defaultCurrency(forLanguagePreference: preference)
+        if store.settings.displayCurrency != targetCurrency {
+            _ = store.setDisplayCurrency(targetCurrency)
+            editing.receive(store.settings)
         }
     }
 
@@ -103,7 +109,7 @@ struct SettingsView: View {
     private enum PreferencePane: Int { case general, agents, menu }
     private enum GroupID { case appearance, system }
     @State private var preferencePane = PreferencePane.general
-    @State private var expanded: GroupID?
+    @State private var expanded: GroupID? = .appearance
     @State private var showAdvancedNotifications = false
 
     private var panes: [CohesiveSegmentedBar<PreferencePane>.Item] {
@@ -115,23 +121,26 @@ struct SettingsView: View {
 
     private var macStudioBody: some View {
         WorkspacePane {
-            HStack(spacing: 12) {
+            WorkspacePageMasthead(
+                page: 3,
+                title: "设置",
+                subtitle: "外观、语言、数据源与菜单栏"
+            ) {
+                if settingsChanged {
+                    Button("保存更改") { saveSettings() }
+                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
+                        .accessibilityIdentifier("settings.save")
+                        .transition(.opacity)
+                }
                 if panes.count > 1 {
                     CohesiveSegmentedBar(items: panes, selection: $preferencePane,
-                                         expandsHorizontally: true, label: "设置分类")
-                        .frame(width: 104 * CGFloat(panes.count))
+                                         expandsHorizontally: true, label: "设置分类", compact: true)
+                        .frame(width: 84 * CGFloat(panes.count))
                         .accessibilityIdentifier("settings.pane")
                 }
-                Spacer(minLength: 0)
-                Button("保存更改") { saveSettings() }
-                    .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                    .accessibilityIdentifier("settings.save")
-                    .disabled(!settingsChanged)
-                    .opacity(settingsChanged ? 1 : 0)
-                    .accessibilityHidden(!settingsChanged)
-                    .animation(FillMotion.selection(reduceMotion: reduceMotion), value: settingsChanged)
             }
-        } content: { _ in
+            .animation(FillMotion.selection(reduceMotion: reduceMotion), value: settingsChanged)
+        } content: { width in
             WorkspaceDestination(preferencePane) { pane in
                 VStack(alignment: .leading, spacing: 18) {
                     switch pane {
@@ -140,7 +149,7 @@ struct SettingsView: View {
                     case .general:
                         if FillLaunch.localReview {
                             Label("本次仅在本机核验，自动发布、远程推送与同步已暂停。正常重启后恢复原设置。", systemImage: "desktopcomputer")
-                                .font(.callout).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if ModuleLibrary.shared.activity || ModuleLibrary.shared.spending || billingPlanningEnabled {
@@ -150,6 +159,8 @@ struct SettingsView: View {
                         macCompactAboutBar
                     }
                 }
+                .frame(maxWidth: min(width, 760), alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .onChange(of: panes.map(\.value)) { _, updated in
@@ -237,6 +248,7 @@ struct SettingsView: View {
             Divider()
             ModuleLibraryButton(introduction: ModuleLibrary.shared.enabled.isEmpty)
         }
+        .accessibilityElement(children: .contain)
     }
 
     private func preferenceLabel(name: LocalizedStringKey, symbol: String, open: Bool) -> some View {
@@ -288,7 +300,6 @@ struct SettingsView: View {
         }
     }
 
-
     private var macLanguageAndCurrency: some View {
         Group {
             HStack {
@@ -324,19 +335,14 @@ struct SettingsView: View {
             HStack {
                 Label { Text("应用语言") } icon: { Image(systemName: "globe").frame(width: 20).foregroundStyle(.primary) }
                 Spacer()
-                Picker("应用语言", selection: $appLanguage) {
+                Picker("应用语言", selection: AppLocalization.languageBinding(for: $appLanguage) { next in
+                    syncDefaultCurrency(for: next)
+                }) {
                     Text("跟随系统").tag("system")
                     Text("简体中文").tag("zh-Hans")
                     Text(verbatim: "English").tag("en")
                 }.labelsHidden().pickerStyle(.menu).frame(width: 156)
                     .accessibilityIdentifier("settings.language")
-            }
-            if AppLocalization.needsRestart(for: appLanguage) {
-                HStack {
-                    Text("切换语言将在重启应用后生效").font(.callout).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("立即重启") { AppLocalization.relaunchApp() }
-                }
             }
             Divider()
             HStack {
@@ -351,12 +357,12 @@ struct SettingsView: View {
                 Spacer(minLength: 6)
                 if selectedDisplayCurrencyTab == .custom {
                     Button("更改币种…") { showingCustomCurrencySheet = true }
-                        .buttonStyle(.link)
+                        .workspaceAction()
                 }
                 Button {
                     Task { await exchangeRates.refreshAllRatesIfNeeded(force: true, apply: store.applyExchangeRateTable) }
                 } label: { Image(systemName: "arrow.clockwise").frame(width: 24, height: 24) }
-                    .buttonStyle(WorkspacePressStyle()).disabled(exchangeRates.isRefreshing)
+                    .workspaceAction().disabled(exchangeRates.isRefreshing)
                     .help("通过 Frankfurter (ECB) 更新参考汇率").accessibilityLabel("更新参考汇率")
                 Picker("默认显示币种", selection: Binding(
                     get: { selectedDisplayCurrencyTab },
@@ -445,7 +451,7 @@ struct SettingsView: View {
                 discovered.filter { agentVisibility.isEnabled($0.source) }.count
             HStack(spacing: 8) {
                 Text("已开启").foregroundStyle(.secondary)
-                Text(verbatim: String(enabledCount)).font(.system(size: 32, weight: .semibold, design: .rounded))
+                Text(verbatim: String(enabledCount)).font(.system(size: 32, weight: .semibold, design: .default))
                     .contentTransition(.numericText()).monospacedDigit()
                     .animation(FillMotion.selection(reduceMotion: reduceMotion), value: enabledCount)
                 Text("个 Agent").foregroundStyle(.secondary)
@@ -458,7 +464,7 @@ struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 10) {
-                ForEach(DevTaskSource.allCases, id: \.rawValue) { source in
+                ForEach([DevTaskSource.codex, .antigravity, .claudeCode], id: \.rawValue) { source in
                     HStack(spacing: 10) {
                         ToolMark(id: source.rawValue, size: 26)
                         VStack(alignment: .leading, spacing: 1) {
@@ -1072,6 +1078,14 @@ struct SettingsView: View {
                 Spacer(minLength: 12)
 
                 HStack(alignment: .center, spacing: 8) {
+                    Button("欢迎引导") {
+                        reopenWelcome?()
+                    }
+                    .buttonStyle(WorkspacePressStyle())
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("settings.replay-welcome")
+                    Text("·").font(.caption).foregroundStyle(.tertiary)
                     NavigationLink("使用指南", value: MacDetailRoute.gettingStartedGuide)
                         .buttonStyle(WorkspacePressStyle())
                         .font(.caption)
@@ -1115,6 +1129,12 @@ struct SettingsView: View {
             Section {
                 NavigationLink { GettingStartedGuide() } label: { Label("使用指南", systemImage: "book.closed") }
                     .accessibilityIdentifier("settings.guide")
+                Button {
+                    reopenWelcome?()
+                } label: {
+                    Label("欢迎引导", systemImage: "hand.wave")
+                }
+                .accessibilityIdentifier("settings.replay-welcome")
             }
 
             Section("外观与功能") {
@@ -1253,7 +1273,10 @@ struct SettingsView: View {
                                  selection: $appearance, expandsHorizontally: true, label: "显示模式")
                 .accessibilityIdentifier("settings.appearance")
             CohesiveSegmentedBar(items: [.init("system", "跟随系统"), .init("zh-Hans", "简体中文"), .init("en", "English")],
-                                 selection: $appLanguage, expandsHorizontally: true, label: "应用语言")
+                                 selection: AppLocalization.languageBinding(for: $appLanguage) { next in
+                                     syncDefaultCurrency(for: next)
+                                 },
+                                 expandsHorizontally: true, label: "应用语言")
                 .accessibilityIdentifier("settings.language")
         }
     }

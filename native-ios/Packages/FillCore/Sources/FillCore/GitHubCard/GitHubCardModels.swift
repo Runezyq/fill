@@ -242,6 +242,22 @@ public enum ShareCardTheme: String, Codable, CaseIterable, Identifiable, Sendabl
         }
     }
 
+    public func reportPalette(for variant: GitHubCardTheme) -> ShareCardPalette {
+        switch self {
+        case .dark, .christmas:
+            return .init("#121212","#121212","#1C1C1C","#363636","#F2F2F2","#ADADAD","#EAEAEA","#ABABAB",
+                         ["#252525","#474747","#777777","#BBBBBB","#EEEEEE"])
+        case .light, .pink:
+            return .init("#F5F2EB","#F5F2EB","#EDE9DF","#D6D0C4","#1E1C18","#645F54","#36332B","#797366",
+                         ["#E4E0D7","#C0BAAE","#928C80","#625C53","#26231E"])
+        case .blue:
+            return .init("#0D1B2A","#0D1B2A","#142639","#2F485F","#E2ECF7","#9DB6CF","#D4E6FA","#88A3BD",
+                         ["#1E354F","#385675","#6286AA","#A7C4E2","#E2ECF7"])
+        case .automatic:
+            return palette(for: variant, accent: .ocean)
+        }
+    }
+
     public func appearance(for variant: GitHubCardTheme) -> GitHubCardTheme {
         switch self {
         case .automatic: return variant

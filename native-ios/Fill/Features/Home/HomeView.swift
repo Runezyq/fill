@@ -120,26 +120,35 @@ struct HomeView: View {
                 ScrollView {
                     pageContent(now: now, width: width, ledger: nil)
                         .frame(width: width, alignment: .topLeading)
-                        .padding(.top, 12).padding(.bottom, 32)
+                        .padding(.top, 22).padding(.bottom, 44)
                         .frame(maxWidth: .infinity)
                 }
             }
         } else {
-            ContinuumPageShell(title: "订阅与余额") {
-                Button { sheet = .guide } label: { Image(systemName: "questionmark.circle") }
-                    .buttonStyle(.plain).help("使用指南").accessibilityIdentifier("home.guide")
-                if ledger?.focus != nil {
-                    Button { sheet = .account(.blank(catalog: store.catalog)) } label: {
-                        Label("添加服务", systemImage: "plus")
+            GeometryReader { proxy in
+                let width = WorkspaceMetrics.width(proxy.size.width)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack(spacing: 8) {
+                            Spacer(minLength: 0)
+                            Button { sheet = .guide } label: { Image(systemName: "questionmark.circle") }
+                                .buttonStyle(ContinuumGlassButtonStyle(size: .small)).help("使用指南").accessibilityIdentifier("home.guide")
+                            Button { sheet = .calendar } label: { Label("日历", systemImage: "calendar") }
+                                .buttonStyle(ContinuumGlassButtonStyle(size: .small)).accessibilityIdentifier("home.calendar")
+                            if ledger?.focus != nil {
+                                Button { sheet = .account(.blank(catalog: store.catalog)) } label: {
+                                    Label("添加服务", systemImage: "plus")
+                                }
+                                .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
+                                .accessibilityIdentifier("home.add-account")
+                            }
+                        }
+                        pageContent(now: now, width: width, ledger: ledger)
                     }
-                    .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                    .accessibilityIdentifier("home.add-account")
-                } else {
-                    Button { sheet = .calendar } label: { Label("日历", systemImage: "calendar") }
-                        .buttonStyle(ContinuumGlassButtonStyle()).accessibilityIdentifier("home.calendar")
+                    .frame(width: min(width, 820), alignment: .topLeading)
+                    .padding(.top, 6).padding(.bottom, 36)
+                    .frame(maxWidth: .infinity)
                 }
-            } content: { width in
-                pageContent(now: now, width: width, ledger: ledger)
             }
         }
         #else
@@ -280,10 +289,10 @@ struct HomeView: View {
                                     }
                                     .frame(height: 45).padding(.horizontal, 10)
                                     .foregroundStyle(selected ? BrandPalette.ink : Color.primary)
-                                    .background(BrandPalette.tide.opacity(selected ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 11))
+                                    .continuumGlass(in: RoundedRectangle(cornerRadius: 11), interactive: true, tint: selected ? Color.primary.opacity(0.10) : nil)
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 11)
-                                            .strokeBorder(BrandPalette.tide.opacity(selected ? 0.20 : 0), lineWidth: 1)
+                                            .strokeBorder(Color.primary.opacity(selected ? 0.24 : 0), lineWidth: 1)
                                             .allowsHitTesting(false)
                                     }
                                     .contentShape(Rectangle())
