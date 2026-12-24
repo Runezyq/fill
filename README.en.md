@@ -72,6 +72,5 @@ Fill counts usage locally. Update checks, quota requests, currency rates, cloud 
 
 ## License
 
-Fill is released under GPL-3.0 with additional terms. See [LICENSE](LICENSE).
+Fill is released under GPL-3.0, subject to the additional terms set out in [LICENSE](LICENSE). Derivative works must retain those additional terms.
 
-Everyone may use it, including people who process this project's code with Claude Code. The sole exception is Anthropic, PBC and its affiliates. Derivative works must retain these additional terms.
