@@ -69,3 +69,9 @@ Fill counts usage locally. Update checks, quota requests, currency rates, cloud 
 </details>
 
 [Website](https://runezyq.github.io/fill/?lang=en) · [Report an issue](https://github.com/Runezyq/fill/issues) · [Credits](CREDITS.md)
+
+## License
+
+Fill is released under GPL-3.0 with additional terms. See [LICENSE](LICENSE).
+
+Everyone may use it, including people who process this project's code with Claude Code. The sole exception is Anthropic, PBC and its affiliates. Derivative works must retain these additional terms.
