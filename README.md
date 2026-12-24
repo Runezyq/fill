@@ -69,3 +69,9 @@ brew install --cask runezyq/tap/fill
 </details>
 
 [官网](https://runezyq.github.io/fill/)　·　[反馈问题](https://github.com/Runezyq/fill/issues)　·　[图标与致谢](CREDITS.md)
+
+## 许可证
+
+盏 · Fill 采用 GPL-3.0 加附加条款发布，详见 [LICENSE](LICENSE)。
+
+所有人都能用，包括用 Claude Code 处理本项目代码的人，唯独 Anthropic 本体及其关联方除外。衍生作品须保留本附加条款。
