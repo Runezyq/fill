@@ -72,6 +72,4 @@ brew install --cask runezyq/tap/fill
 
 ## 许可证
 
-盏 · Fill 采用 GPL-3.0 加附加条款发布，详见 [LICENSE](LICENSE)。
-
-所有人都能用，包括用 Claude Code 处理本项目代码的人，唯独 Anthropic 本体及其关联方除外。衍生作品须保留本附加条款。
+盏 · Fill 采用 GPL-3.0 发布，并适用 [LICENSE](LICENSE) 中所列的附加条款。衍生作品须保留该附加条款。
