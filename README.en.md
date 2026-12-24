@@ -8,11 +8,49 @@
   <a href="README.md">简体中文</a>
 </p>
 
+<p align="center">
+  <img alt="Version" src="https://img.shields.io/github/v/release/Runezyq/fill?style=flat-square">
+  <img alt="License" src="https://img.shields.io/github/license/Runezyq/fill?style=flat-square">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black?style=flat-square">
+  <img alt="Free" src="https://img.shields.io/badge/price-free-brightgreen?style=flat-square">
+</p>
+
 # Fill
+
+**Track AI coding quota, reset times and estimated costs from your Mac menu bar. Free and open source.**
 
 You give a test run ten minutes. When you switch back, you find it spent nine of them waiting for approval.
 
 Fill shows what your AI coding tools are doing in the Mac menu bar. See when a task needs you, then check how much quota you have left and when it resets before starting another run.
+
+## Features
+
+- **Menu bar capsule**: see running tasks, approval waits and low quota at a glance
+- **Subscriptions**: five-hour and weekly windows, last good reading kept on failure
+- **API spending**: tracked by endpoint, with CC Switch import and spending alerts
+- **Project usage**: grouped by working directory across tools
+- **Share cards**: put usage snapshots on your GitHub profile, auto-updated
+
+## Install
+
+[1.0.3 Still · Build 50](https://github.com/Runezyq/fill/releases/tag/v1.0.3) is free for Apple silicon Macs running macOS 14 or later. Drag Fill from the [disk image](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg) into Applications, or use Homebrew.
+
+```sh
+brew install --cask runezyq/tap/fill
+```
+
+This build is ad hoc signed and **has not been notarized by Apple**. Check the [SHA-256 digest](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg.sha256). Keep a copy of your previous app and ledger. If you need to restore a JSON backup, do it in the older version before upgrading. [Migration and rollback](docs/MIGRATION.md#before-you-switch)
+
+<details>
+<summary>Menu bar, data and permissions</summary>
+
+In Settings → Menu Bar, enable the capsule and select “Show only agent activity”. Click it for details, including quotas and account information. Your system notifications stay as configured. The iPhone app builds from source and requires iOS 17 or later.
+
+Fill counts usage locally. Update checks, quota requests, currency rates, cloud sync and GitHub operations contact their respective services. The account helper can change a local login or API configuration at your request. Remove email addresses, credentials, conversations and local paths from bug reports.
+
+[Connect tools](docs/AGENT-BRIDGE.md) · [Custom cards](docs/MODULES.md) · [Build and test](docs/BUILD.en.md)
+
+</details>
 
 ## Read the water level
 
@@ -47,28 +85,12 @@ Pick the tools and dates, preview at phone width or save a PNG. If you’re sign
 
 Automatic publishing, cost and daily data files are off by default. Publishing updates all four SVGs, light and dark versions of both cards, even if you embed only one. Unrelated changes or unpushed commits stop the update. [Publishing checks and visibility](GITHUB-CARDS.md)
 
-## Install
-
-[1.0.3 Still · Build 50](https://github.com/Runezyq/fill/releases/tag/v1.0.3) is free for Apple silicon Macs running macOS 14 or later. Drag Fill from the [disk image](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg) into Applications, or use Homebrew.
-
-```sh
-brew install --cask runezyq/tap/fill
-```
-
-This build is ad hoc signed and **has not been notarized by Apple**. Check the [SHA-256 digest](https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg.sha256). Keep a copy of your previous app and ledger. If you need to restore a JSON backup, do it in the older version before upgrading. [Migration and rollback](docs/MIGRATION.md#before-you-switch)
-
-<details>
-<summary>Menu bar, data and permissions</summary>
-
-In Settings → Menu Bar, enable the capsule and select “Show only agent activity”. Click it for details, including quotas and account information. Your system notifications stay as configured. The iPhone app builds from source and requires iOS 17 or later.
-
-Fill counts usage locally. Update checks, quota requests, currency rates, cloud sync and GitHub operations contact their respective services. The account helper can change a local login or API configuration at your request. Remove email addresses, credentials, conversations and local paths from bug reports.
-
-[Connect tools](docs/AGENT-BRIDGE.md) · [Custom cards](docs/MODULES.md) · [Build and test](docs/BUILD.en.md)
-
-</details>
 
 [Website](https://runezyq.github.io/fill/?lang=en) · [Report an issue](https://github.com/Runezyq/fill/issues) · [Credits](CREDITS.md)
+
+## Feedback
+
+Questions and suggestions go to [GitHub Issues](https://github.com/Runezyq/fill/issues). Remove email addresses, credentials, conversations and local paths from bug reports.
 
 ## License
 
