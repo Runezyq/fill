@@ -116,8 +116,10 @@ public struct AntigravitySessionSnapshot: Codable, Equatable, Identifiable, Send
         self.recordedPhase = phase
     }
 
+    fileprivate static let runningLifetime: TimeInterval = 180
+
     public func phase(at now: Date) -> CodexTaskPhase {
-        if recordedPhase == .running, let lastActivityAt, now.timeIntervalSince(lastActivityAt) > 180 {
+        if recordedPhase == .running, let lastActivityAt, now.timeIntervalSince(lastActivityAt) > Self.runningLifetime {
             return .quiet
         }
         return recordedPhase
@@ -437,36 +439,68 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         var model: String?
     }
 
-    private struct TokenUsageCacheEntry {
+    private struct TranscriptFile: Equatable {
+        let url: URL
         let size: UInt64
-        let modified: Date?
+        let modified: Date
+    }
+
+    // Temporary metadata only, scoped to one mirrored conversation during a scan.
+    private struct ResponseKey: Hashable {
+        let time: Date?
+        let step: Int?
+        let model: String?
+        let input, output, cacheRead: Int64
+    }
+
+    private struct TokenUsageCacheEntry {
+        let files: [TranscriptFile]
         let perDay: [UsageKey: DailyTokenAccum]
     }
 
-    private let root: URL
+    private let roots: [URL]
+    private let extraQuotaDirectories: [URL]
     private let maxDBSize: UInt64 = 32 * 1024 * 1024
     private let maxBridgeSize: UInt64 = 2 * 1024 * 1024
     private let maxTranscriptTokenScanBytes: UInt64 = 64 * 1024 * 1024
     private let tailBytes: UInt64 = 131_072
     private let maxLineBytes = 262_144
-    private var cachedDBFingerprint: DBFingerprint?
-    private var cachedDBRows: [DBRow] = []
+    private var cachedDBByRoot: [String: (fingerprint: DBFingerprint, rows: [DBRow])] = [:]
     private var transcriptCache: [String: TranscriptCacheEntry] = [:]
     private var tokenUsageCache: [String: TokenUsageCacheEntry] = [:]
     private var lastReport: AntigravityQuotaReport?
 
-    private var pluginDirectory: URL {
-        root.appendingPathComponent("plugin_data", isDirectory: true)
+    private func pluginDirectory(in base: URL) -> URL {
+        base.appendingPathComponent("plugin_data", isDirectory: true)
             .appendingPathComponent(FillStorage.quotaPlugin, isDirectory: true)
     }
 
-    private var bridgeFile: URL { pluginDirectory.appendingPathComponent("quota-bridge.json") }
-    private var accountQuotaFile: URL { pluginDirectory.appendingPathComponent("account-quota.json") }
+    private func bridgeFile(in base: URL) -> URL { pluginDirectory(in: base).appendingPathComponent("quota-bridge.json") }
+    private func accountQuotaFile(in base: URL) -> URL { pluginDirectory(in: base).appendingPathComponent("account-quota.json") }
+    private func statusFile(in base: URL) -> URL { pluginDirectory(in: base).appendingPathComponent("account-quota-status.json") }
 
-    private var statusFile: URL { pluginDirectory.appendingPathComponent("account-quota-status.json") }
-
-    public init(rootURL: URL, previousQuota: AntigravityQuotaReport? = nil) {
-        self.root = rootURL.standardizedFileURL.resolvingSymlinksInPath()
+    public init(rootURL: URL, additionalRoots: [URL] = [], extraQuotaDirectories: [URL] = [], previousQuota: AntigravityQuotaReport? = nil) {
+        let primary = rootURL.standardizedFileURL.resolvingSymlinksInPath()
+        var seen: Set<String> = [primary.path]
+        var list: [URL] = [primary]
+        for extra in additionalRoots {
+            let clean = extra.standardizedFileURL.resolvingSymlinksInPath()
+            guard (try? extra.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else { continue }
+            if seen.insert(clean.path).inserted {
+                list.append(clean)
+            }
+        }
+        var seenQuota: Set<String> = []
+        var quotaDirs: [URL] = []
+        for dir in extraQuotaDirectories {
+            guard (try? dir.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else { continue }
+            let clean = dir.standardizedFileURL.resolvingSymlinksInPath()
+            if seenQuota.insert(clean.path).inserted {
+                quotaDirs.append(clean)
+            }
+        }
+        self.roots = list
+        self.extraQuotaDirectories = quotaDirs
         lastReport = previousQuota
     }
 
@@ -477,115 +511,222 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
     /// Returns database, WAL, brain root, and active transcript paths suitable for kqueue event watching.
     public func watchTargets() -> [URL] {
         let manager = FileManager.default
-        var targets: [URL] = [root]
-        let dbURL = root.appendingPathComponent("conversation_summaries.db")
-        let walURL = URL(fileURLWithPath: dbURL.path + "-wal")
-        let brainURL = root.appendingPathComponent("brain", isDirectory: true)
-        for url in [dbURL, walURL, brainURL, pluginDirectory, bridgeFile, accountQuotaFile, statusFile] where manager.fileExists(atPath: url.path) && !isLink(url) && allowed(url) {
-            targets.append(url)
+        var targets: [URL] = []
+        var seenPaths: Set<String> = []
+        func appendTarget(_ url: URL) {
+            if seenPaths.insert(url.path).inserted {
+                targets.append(url)
+            }
         }
-        var isBrainDir: ObjCBool = false
-        if manager.fileExists(atPath: brainURL.path, isDirectory: &isBrainDir), isBrainDir.boolValue,
-           !isLink(brainURL), allowed(brainURL) {
-            let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
-            if let items = try? manager.contentsOfDirectory(at: brainURL, includingPropertiesForKeys: keys) {
-                var logs: [(url: URL, modified: Date)] = []
-                for folder in items {
-                    guard !isLink(folder), allowed(folder),
-                          let values = try? folder.resourceValues(forKeys: Set(keys)),
-                          values.isDirectory == true else { continue }
-                    let logURL = folder
-                        .appendingPathComponent(".system_generated", isDirectory: true)
-                        .appendingPathComponent("logs", isDirectory: true)
-                        .appendingPathComponent("transcript.jsonl")
-                    guard !isLink(logURL), allowed(logURL), manager.fileExists(atPath: logURL.path) else { continue }
-                    let mod = (try? logURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                        ?? values.contentModificationDate ?? .distantPast
-                    logs.append((logURL, mod))
-                }
-                logs.sort { $0.modified > $1.modified }
-                for item in logs.prefix(3) {
-                    targets.append(item.url)
+        var logs: [(url: URL, modified: Date)] = []
+        for base in roots {
+            if manager.fileExists(atPath: base.path) {
+                appendTarget(base)
+            }
+            let dbURL = base.appendingPathComponent("conversation_summaries.db")
+            let walURL = URL(fileURLWithPath: dbURL.path + "-wal")
+            let brainURL = base.appendingPathComponent("brain", isDirectory: true)
+            let pDir = pluginDirectory(in: base)
+            for url in [dbURL, walURL, brainURL, pDir, bridgeFile(in: base), accountQuotaFile(in: base), statusFile(in: base)]
+                where manager.fileExists(atPath: url.path) && !isLink(url) && allowed(url) {
+                appendTarget(url)
+            }
+            var isBrainDir: ObjCBool = false
+            if manager.fileExists(atPath: brainURL.path, isDirectory: &isBrainDir), isBrainDir.boolValue,
+               !isLink(brainURL), allowed(brainURL) {
+                let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
+                if let items = try? manager.contentsOfDirectory(at: brainURL, includingPropertiesForKeys: keys) {
+                    for folder in items {
+                        guard !isLink(folder), allowed(folder),
+                              let values = try? folder.resourceValues(forKeys: Set(keys)),
+                              values.isDirectory == true else { continue }
+                        let logURL = folder
+                            .appendingPathComponent(".system_generated", isDirectory: true)
+                            .appendingPathComponent("logs", isDirectory: true)
+                            .appendingPathComponent("transcript.jsonl")
+                        guard !isLink(logURL), allowed(logURL), manager.fileExists(atPath: logURL.path) else { continue }
+                        let mod = (try? logURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                            ?? values.contentModificationDate ?? .distantPast
+                        logs.append((logURL, mod))
+                    }
                 }
             }
         }
+        logs.sort { $0.modified > $1.modified }
+        for item in logs.prefix(4) {
+            appendTarget(item.url)
+        }
+        for qDir in extraQuotaDirectories where !isLink(qDir) && allowed(qDir) {
+            for url in [
+                qDir,
+                qDir.appendingPathComponent("antigravity-account-quota.json"),
+                qDir.appendingPathComponent("antigravity-account-quota-status.json"),
+                qDir.appendingPathComponent("account-quota.json"),
+                qDir.appendingPathComponent("account-quota-status.json")
+            ] where manager.fileExists(atPath: url.path) && !isLink(url) && allowed(url) {
+                appendTarget(url)
+            }
+        }
         return targets
+    }
+
+    private static func phasePriority(_ phase: CodexTaskPhase) -> Int {
+        switch phase {
+        case .waitingForApproval: return 5
+        case .waitingForInput: return 4
+        case .running: return 3
+        case .stopped: return 2
+        case .completed: return 1
+        case .quiet, .unknown: return 0
+        }
+    }
+
+    private static func mergedDBRow(_ lhs: DBRow, _ rhs: DBRow, now: Date) -> DBRow {
+        // Never lend a stale RUNNING mirror the fresh timestamp of an idle peer.
+        func priority(_ row: DBRow, relativeTo peer: DBRow) -> Int {
+            if row.phase == .waitingForInput || row.phase == .waitingForApproval,
+               let waitingAt = row.lastModified, let advancedAt = peer.lastModified,
+               advancedAt > waitingAt, advancedAt <= now.addingTimeInterval(30),
+               peer.stepCount > row.stepCount || (peer.lastUserInputTime ?? .distantPast) > waitingAt,
+               peer.phase != .unknown {
+                return 0
+            }
+            if row.phase == .running, let stamp = row.lastModified,
+               now.timeIntervalSince(stamp) > AntigravitySessionSnapshot.runningLifetime { return 0 }
+            return phasePriority(row.phase)
+        }
+        let lp = priority(lhs, relativeTo: rhs)
+        let rp = priority(rhs, relativeTo: lhs)
+        let primary: DBRow
+        let secondary: DBRow
+        if lp != rp {
+            primary = lp > rp ? lhs : rhs
+            secondary = lp > rp ? rhs : lhs
+        } else if (lhs.lastModified ?? .distantPast) != (rhs.lastModified ?? .distantPast) {
+            let leftNewer = (lhs.lastModified ?? .distantPast) > (rhs.lastModified ?? .distantPast)
+            primary = leftNewer ? lhs : rhs
+            secondary = leftNewer ? rhs : lhs
+        } else {
+            primary = lhs.stepCount >= rhs.stepCount ? lhs : rhs
+            secondary = lhs.stepCount >= rhs.stepCount ? rhs : lhs
+        }
+        return DBRow(
+            id: primary.id,
+            title: primary.title.isEmpty ? secondary.title : primary.title,
+            stepCount: max(primary.stepCount, secondary.stepCount),
+            lastModified: primary.lastModified ?? secondary.lastModified,
+            lastUserInputTime: [primary.lastUserInputTime, secondary.lastUserInputTime].compactMap { $0 }.max(),
+            workspacePath: primary.workspacePath ?? secondary.workspacePath,
+            workspaceName: primary.workspaceName ?? secondary.workspaceName,
+            phase: primary.phase
+        )
     }
 
     public func refresh(now requestedNow: Date? = nil) throws -> AntigravityMonitorSnapshot {
         try Task.checkCancellation()
         let now = requestedNow ?? Date()
         let manager = FileManager.default
-        let dbURL = root.appendingPathComponent("conversation_summaries.db")
-        let brainURL = root.appendingPathComponent("brain", isDirectory: true)
-        let hasDB = manager.fileExists(atPath: dbURL.path) && !isLink(dbURL) && allowed(dbURL)
-        var isBrainDir: ObjCBool = false
-        let hasBrain = manager.fileExists(atPath: brainURL.path, isDirectory: &isBrainDir)
-            && isBrainDir.boolValue && !isLink(brainURL) && allowed(brainURL)
 
-        let hasQuotaFolder = manager.fileExists(atPath: pluginDirectory.path) && !isLink(pluginDirectory) && allowed(pluginDirectory)
-        let prior = lastReport?.lastObserved
-        let (report, quotaBridge) = readQuota(at: now)
-        guard hasDB || hasBrain || hasQuotaFolder || prior != nil else { throw AntigravityLogIssue.missingData }
-
+        var hasAnyDB = false
+        var hasAnyBrain = false
+        var hasAnyQuotaFolder = false
         var warnings = 0
         var rowsByID: [String: DBRow] = [:]
-        if hasDB {
-            do {
-                let rows = try readDatabaseCached(at: dbURL)
-                for row in rows { rowsByID[row.id] = row }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                warnings += 1
+        var activeDBRoots: Set<String> = []
+        var brainByID: [String: [TranscriptFile]] = [:]
+
+        for qDir in extraQuotaDirectories {
+            if manager.fileExists(atPath: qDir.path) && !isLink(qDir) && allowed(qDir) {
+                hasAnyQuotaFolder = true
             }
-        } else {
-            cachedDBFingerprint = nil
-            cachedDBRows = []
         }
 
-        // Discover recent conversation directories under brain/
-        var brainIDs: [(id: String, url: URL, modified: Date)] = []
-        if hasBrain {
-            let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
-            if let items = try? manager.contentsOfDirectory(at: brainURL, includingPropertiesForKeys: keys) {
-                for folder in items {
-                    guard !isLink(folder), allowed(folder),
-                          let values = try? folder.resourceValues(forKeys: Set(keys)),
-                          values.isDirectory == true else { continue }
-                    let logURL = folder
-                        .appendingPathComponent(".system_generated", isDirectory: true)
-                        .appendingPathComponent("logs", isDirectory: true)
-                        .appendingPathComponent("transcript.jsonl")
-                    guard !isLink(logURL), allowed(logURL), manager.fileExists(atPath: logURL.path) else { continue }
-                    let mod = (try? logURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                        ?? values.contentModificationDate ?? .distantPast
-                    brainIDs.append((folder.lastPathComponent, logURL, mod))
-                }
-            }
-            brainIDs.sort { $0.modified > $1.modified }
-        }
+        for base in roots {
+            let dbURL = base.appendingPathComponent("conversation_summaries.db")
+            let brainURL = base.appendingPathComponent("brain", isDirectory: true)
+            let pDir = pluginDirectory(in: base)
 
-        var transcripts: [String: TranscriptSummary] = [:]
-        var activeCacheKeys: Set<String> = []
-        for item in brainIDs.prefix(15) {
-            try Task.checkCancellation()
-            activeCacheKeys.insert(item.id)
-            if let attrs = try? manager.attributesOfItem(atPath: item.url.path),
-               let size = (attrs[.size] as? NSNumber)?.uint64Value {
-                let mod = attrs[.modificationDate] as? Date
-                if let cached = transcriptCache[item.id], cached.size == size, cached.modified == mod {
-                    transcripts[item.id] = cached.summary
-                    continue
-                }
-                if let parsed = readTranscriptMetadata(at: item.url, now: now) {
-                    transcriptCache[item.id] = TranscriptCacheEntry(size: size, modified: mod, summary: parsed)
-                    transcripts[item.id] = parsed
-                } else {
+            let hasDB = manager.fileExists(atPath: dbURL.path) && !isLink(dbURL) && allowed(dbURL)
+            var isBrainDir: ObjCBool = false
+            let hasBrain = manager.fileExists(atPath: brainURL.path, isDirectory: &isBrainDir)
+                && isBrainDir.boolValue && !isLink(brainURL) && allowed(brainURL)
+            let hasQuotaFolder = manager.fileExists(atPath: pDir.path) && !isLink(pDir) && allowed(pDir)
+
+            hasAnyDB = hasAnyDB || hasDB
+            hasAnyBrain = hasAnyBrain || hasBrain
+            hasAnyQuotaFolder = hasAnyQuotaFolder || hasQuotaFolder
+
+            if hasDB {
+                activeDBRoots.insert(dbURL.path)
+                do {
+                    let rows = try readDatabaseCached(at: dbURL)
+                    for row in rows {
+                        if let existing = rowsByID[row.id] {
+                            rowsByID[row.id] = Self.mergedDBRow(existing, row, now: now)
+                        } else {
+                            rowsByID[row.id] = row
+                        }
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
                     warnings += 1
                 }
-            } else {
-                warnings += 1
+            }
+
+            if hasBrain {
+                let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
+                if let items = try? manager.contentsOfDirectory(at: brainURL, includingPropertiesForKeys: keys) {
+                    for folder in items {
+                        guard !isLink(folder), allowed(folder),
+                              let values = try? folder.resourceValues(forKeys: Set(keys)),
+                              values.isDirectory == true else { continue }
+                        let logURL = folder
+                            .appendingPathComponent(".system_generated", isDirectory: true)
+                            .appendingPathComponent("logs", isDirectory: true)
+                            .appendingPathComponent("transcript.jsonl")
+                        guard !isLink(logURL), allowed(logURL), manager.fileExists(atPath: logURL.path) else { continue }
+                        guard let attrs = try? manager.attributesOfItem(atPath: logURL.path),
+                              attrs[.type] as? FileAttributeType == .typeRegular,
+                              let size = (attrs[.size] as? NSNumber)?.uint64Value, size > 0 else { continue }
+                        let mod = attrs[.modificationDate] as? Date ?? values.contentModificationDate ?? .distantPast
+                        brainByID[folder.lastPathComponent, default: []].append(
+                            TranscriptFile(url: logURL, size: size, modified: mod))
+                    }
+                }
+            }
+        }
+        cachedDBByRoot = cachedDBByRoot.filter { activeDBRoots.contains($0.key) }
+
+        let prior = lastReport?.lastObserved
+        let (report, quotaBridge) = readQuota(at: now)
+        guard hasAnyDB || hasAnyBrain || hasAnyQuotaFolder || prior != nil else { throw AntigravityLogIssue.missingData }
+
+        let recentIDs = brainByID.map { (id: $0.key, modified: $0.value.map(\.modified).max() ?? .distantPast) }
+            .sorted { $0.modified > $1.modified }
+        var transcripts: [String: TranscriptSummary] = [:]
+        var activeCacheKeys: Set<String> = []
+        for entry in recentIDs.prefix(15) {
+            for file in brainByID[entry.id] ?? [] {
+                try Task.checkCancellation()
+                let path = file.url.path
+                activeCacheKeys.insert(path)
+                let summary: TranscriptSummary
+                if let cached = transcriptCache[path], cached.size == file.size, cached.modified == file.modified {
+                    summary = cached.summary
+                } else if let parsed = readTranscriptMetadata(at: file.url, now: now) {
+                    transcriptCache[path] = TranscriptCacheEntry(size: file.size, modified: file.modified, summary: parsed)
+                    summary = parsed
+                } else {
+                    warnings += 1
+                    continue
+                }
+                // Copying a partial mirror updates mtime, not the last event in it.
+                if let old = transcripts[entry.id],
+                   (old.lastActivityAt ?? .distantPast, old.stepCount) >= (summary.lastActivityAt ?? .distantPast, summary.stepCount) {
+                    continue
+                }
+                transcripts[entry.id] = summary
             }
         }
         transcriptCache = transcriptCache.filter { activeCacheKeys.contains($0.key) }
@@ -653,11 +794,16 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
             ))
         }
 
-        sessions.sort { ($0.lastActivityAt ?? .distantPast) > ($1.lastActivityAt ?? .distantPast) }
+        sessions.sort {
+            let leftLive = Self.phasePriority($0.phase(at: now)) >= 3
+            let rightLive = Self.phasePriority($1.phase(at: now)) >= 3
+            if leftLive != rightLive { return leftLive }
+            return ($0.lastActivityAt ?? .distantPast) > ($1.lastActivityAt ?? .distantPast)
+        }
         if sessions.count > 30 { sessions = Array(sessions.prefix(30)) }
 
         var projects: [String: [AntigravityDailyTokenUsage]] = [:]
-        let dailyTokenUsage = try scanAllTranscriptDailyTokens(brainIDs: brainIDs, projects: &projects, rows: rowsByID)
+        let dailyTokenUsage = try scanAllTranscriptDailyTokens(brainByID: brainByID, projects: &projects, rows: rowsByID)
 
         return AntigravityMonitorSnapshot(
             sessions: sessions,
@@ -672,10 +818,9 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
     }
 
     private func scanAllTranscriptDailyTokens(
-        brainIDs: [(id: String, url: URL, modified: Date)],
+        brainByID: [String: [TranscriptFile]],
         projects: inout [String: [AntigravityDailyTokenUsage]], rows: [String: DBRow]
     ) throws -> [AntigravityDailyTokenUsage] {
-        let manager = FileManager.default
         let cal = DateCodec.gregorianCalendar(.current)
         func usage(_ day: String, _ acc: DailyTokenAccum) -> AntigravityDailyTokenUsage {
             let total = acc.inputTokens + acc.cacheReadTokens + acc.outputTokens
@@ -693,26 +838,35 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         var combined: [String: DailyTokenAccum] = [:]
         var activeKeys: Set<String> = []
 
-        for item in brainIDs {
+        for (id, candidates) in brainByID {
             try Task.checkCancellation()
-            activeKeys.insert(item.id)
-            guard let attrs = try? manager.attributesOfItem(atPath: item.url.path),
-                  let size = (attrs[.size] as? NSNumber)?.uint64Value,
-                  size > 0, size <= maxTranscriptTokenScanBytes else {
-                continue
-            }
-            let mod = attrs[.modificationDate] as? Date
+            let files = candidates.filter { $0.size <= maxTranscriptTokenScanBytes }
+            guard !files.isEmpty else { continue }
+            activeKeys.insert(id)
             let perDay: [UsageKey: DailyTokenAccum]
-            if let cached = tokenUsageCache[item.id], cached.size == size, cached.modified == mod {
+            if let cached = tokenUsageCache[id], cached.files == files {
                 perDay = cached.perDay
             } else {
-                let parsed = parseTranscriptDailyTokens(at: item.url, fallbackDate: mod ?? item.modified, calendar: cal)
-                tokenUsageCache[item.id] = TokenUsageCacheEntry(size: size, modified: mod, perDay: parsed)
+                var parsed: [UsageKey: DailyTokenAccum] = [:]
+                var seen: [ResponseKey: Int] = [:]
+                for file in files {
+                    try Task.checkCancellation()
+                    // Merge as multisets: a repeated response inside one log still counts.
+                    // Keep only per-day totals in the cache, never the event keys.
+                    var occurrences: [ResponseKey: Int] = [:]
+                    parseTranscriptDailyTokens(at: file.url, fallbackDate: file.modified, calendar: cal,
+                                               perDay: &parsed, include: files.count == 1 ? nil : { key in
+                        occurrences[key, default: 0] += 1
+                        return occurrences[key, default: 0] > seen[key, default: 0]
+                    })
+                    seen.merge(occurrences, uniquingKeysWith: max)
+                }
+                tokenUsageCache[id] = TokenUsageCacheEntry(files: files, perDay: parsed)
                 perDay = parsed
             }
             for (key, bucket) in perDay {
                 let day = key.day
-                let path = rows[item.id]?.workspacePath ?? ""
+                let path = rows[id]?.workspacePath ?? ""
                 projects[path, default: []].append(usage(day, bucket))
                 var acc = combined[day] ?? DailyTokenAccum()
                 acc.inputTokens += bucket.inputTokens
@@ -739,14 +893,15 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
     private func parseTranscriptDailyTokens(
         at url: URL,
         fallbackDate: Date,
-        calendar: Calendar
-    ) -> [UsageKey: DailyTokenAccum] {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return [:] }
+        calendar: Calendar,
+        perDay: inout [UsageKey: DailyTokenAccum],
+        include: ((ResponseKey) -> Bool)?
+    ) {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
         defer { try? handle.close() }
 
         let plannerMarker = Data("PLANNER_RESPONSE".utf8)
         let tokensMarker = Data("_tokens".utf8)
-        var perDay: [UsageKey: DailyTokenAccum] = [:]
         var buffer = Data()
         let chunkSize = 262_144
 
@@ -763,9 +918,14 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
             let cacheRead = Self.nonNegativeInt64(obj["cache_read_tokens"])
             guard input > 0 || output > 0 || cacheRead > 0 else { return }
 
-            let stamp = (obj["created_at"] as? String).flatMap(Self.parseTimestamp) ?? fallbackDate
-            let day = DateCodec.day(stamp, calendar: calendar)
+            let eventTime = (obj["created_at"] as? String).flatMap(Self.parseTimestamp)
             let model = (obj["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let include, !include(ResponseKey(time: eventTime, step: obj["step_index"] as? Int,
+                                                 model: model, input: input, output: output, cacheRead: cacheRead)) {
+                return
+            }
+            let stamp = eventTime ?? fallbackDate
+            let day = DateCodec.day(stamp, calendar: calendar)
 
             let key = UsageKey(day: day, model: model)
             var acc = perDay[key] ?? DailyTokenAccum()
@@ -801,7 +961,6 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         if !buffer.isEmpty {
             processLine(buffer)
         }
-        return perDay
     }
 
     private static func nonNegativeInt64(_ raw: Any?) -> Int64 {
@@ -825,29 +984,55 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
     /// An unreadable file and an unchanged successful file are different observations.
     /// Re-read the tiny account payload even when atomic replacements retain size and mtime.
     private func readQuota(at now: Date) -> (AntigravityQuotaReport, AntigravityQuotaBridgeSnapshot?) {
-        let account: Result<AntigravityAccountQuotaSnapshot, QuotaIssue> = readPluginFile(at: accountQuotaFile)
-        let status: Result<SidecarFailure, QuotaIssue> = readPluginFile(at: statusFile)
-        let bridge: Result<AntigravityQuotaBridgeSnapshot, QuotaIssue> = readPluginFile(at: bridgeFile)
-        let raw = try? account.get()
-        let usage = try? bridge.get()
-        var issue: QuotaIssue?
-        if case .failure(let problem) = account {
-            if problem == .missing && lastReport?.official != true {
-                if case .failure(let bridgeProblem) = bridge { issue = bridgeProblem }
-                if let usage, usage.schemaVersion != 1 { issue = .incompatible }
-            } else { issue = problem }
+        // A failure sidecar describes only the account file beside it. A CLI
+        // transcript bridge can still supply the active model for a desktop account.
+        var sources: [(account: Result<AntigravityAccountQuotaSnapshot, QuotaIssue>,
+                       status: Result<SidecarFailure, QuotaIssue>,
+                       bridge: Result<AntigravityQuotaBridgeSnapshot, QuotaIssue>)] = []
+        for qDir in extraQuotaDirectories {
+            let directAccount = qDir.appendingPathComponent("antigravity-account-quota.json")
+            let directStatus = qDir.appendingPathComponent("antigravity-account-quota-status.json")
+            sources.append((readPluginFile(at: directAccount, in: qDir),
+                            readPluginFile(at: directStatus, in: qDir),
+                            .failure(.missing)))
         }
-        if case .success(let failure) = status {
-            if failure.schemaVersion != 1 { issue = .incompatible }
-            else if failure.attemptedAt > now { issue = .future }
-            else if failure.attemptedAt >= (raw?.updatedAt ?? .distantPast) {
-                issue = failure.reason
+        for base in roots {
+            let dir = pluginDirectory(in: base)
+            sources.append((readPluginFile(at: accountQuotaFile(in: base), in: dir),
+                            readPluginFile(at: statusFile(in: base), in: dir),
+                            readPluginFile(at: bridgeFile(in: base), in: dir)))
+        }
+        let usage = sources.compactMap { try? $0.bridge.get() }
+            .filter { $0.schemaVersion == 1 && ($0.updatedAt ?? .distantPast) <= now }
+            .max { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }
+        var best: (rank: Int, time: Date, report: AntigravityQuotaReport)?
+        for source in sources {
+            let raw = try? source.account.get()
+            let localBridge = try? source.bridge.get()
+            var issue: QuotaIssue?
+            if case .failure(let problem) = source.account {
+                if problem == .missing && lastReport?.official != true {
+                    if case .failure(let bridgeProblem) = source.bridge { issue = bridgeProblem }
+                    if let localBridge, localBridge.schemaVersion != 1 { issue = .incompatible }
+                } else { issue = problem }
             }
-        } else if case .failure(let fault) = status, fault != .missing {
-            issue = fault
+            if case .success(let failure) = source.status {
+                if failure.schemaVersion != 1 { issue = .incompatible }
+                else if failure.attemptedAt > now { issue = .future }
+                else if failure.attemptedAt >= (raw?.updatedAt ?? .distantPast) { issue = failure.reason }
+            } else if case .failure(let fault) = source.status, fault != .missing {
+                issue = fault
+            }
+            // Preserve the official-source rule and evaluate freshness before ranking.
+            let bridge = raw != nil || lastReport?.official == true ? usage : localBridge
+            let candidate = AntigravityQuotaReport(account: raw, bridge: bridge, previous: lastReport, issue: issue, now: now)
+            let current = candidate.pools.contains { $0.fiveHour.current != nil || $0.weekly.current != nil }
+            let rank = raw != nil ? (current ? 4 : 3) : (current ? 2 : (issue == .missing ? 0 : 1))
+            let time = raw?.updatedAt ?? localBridge?.updatedAt ?? .distantPast
+            if let best, (best.rank, best.time) >= (rank, time) { continue }
+            best = (rank, time, candidate)
         }
-
-        let report = AntigravityQuotaReport(account: raw, bridge: usage, previous: lastReport, issue: issue, now: now)
+        let report = best?.report ?? AntigravityQuotaReport(account: nil, bridge: nil, issue: .missing, now: now)
         lastReport = report
         // Keep the legacy session rollup, but never feed history into an active quota.
         let requested = report.activeFamily
@@ -876,8 +1061,8 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
         return (report, combined)
     }
 
-    private func readPluginFile<Value: Decodable>(at url: URL) -> Result<Value, QuotaIssue> {
-        guard !isLink(url), !isLink(pluginDirectory), allowed(url) else { return .failure(.unreadable) }
+    private func readPluginFile<Value: Decodable>(at url: URL, in pDir: URL) -> Result<Value, QuotaIssue> {
+        guard !isLink(url), !isLink(pDir), allowed(url) else { return .failure(.unreadable) }
         do {
             let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
             guard attrs[.type] as? FileAttributeType == .typeRegular,
@@ -905,7 +1090,11 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
 
     private func allowed(_ url: URL) -> Bool {
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-        return path == root.path || path.hasPrefix(root.path + "/")
+        return roots.contains { base in
+            path == base.path || path.hasPrefix(base.path + "/")
+        } || extraQuotaDirectories.contains { base in
+            path == base.path || path.hasPrefix(base.path + "/")
+        }
     }
 
     private func isLink(_ url: URL) -> Bool {
@@ -926,12 +1115,11 @@ public actor AntigravityLogReader: AgentTelemetryProvider {
             walMod = walAttrs[.modificationDate] as? Date
         }
         let fingerprint = DBFingerprint(dbSize: dbSize, dbMod: dbMod, walSize: walSize, walMod: walMod)
-        if cachedDBFingerprint == fingerprint {
-            return cachedDBRows
+        if let cached = cachedDBByRoot[dbURL.path], cached.fingerprint == fingerprint {
+            return cached.rows
         }
         let rows = try readDatabase(at: dbURL)
-        cachedDBFingerprint = fingerprint
-        cachedDBRows = rows
+        cachedDBByRoot[dbURL.path] = (fingerprint, rows)
         return rows
     }
 

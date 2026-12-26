@@ -14,8 +14,8 @@ struct LiveSourceDetails: View {
         let hasGravity = visibility.isEnabled(.antigravity) && ModuleLibrary.shared.needsQuotas
         if hasCodex || hasGravity {
             // Redraw on expiry while this sheet is visible. No interaction with a provider.
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let now = context.date
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let now = Date()
                 VStack(alignment: .leading, spacing: 12) {
                     if hasCodex { codexDetails(at: now) }
                     if hasCodex && hasGravity { Divider() }
@@ -109,8 +109,8 @@ struct LiveSourceDetails: View {
     }
 
     private func gravityDetails(_ report: Report) -> some View {
-        let file = report.official ? "官方额度摘要 · account-quota.json" :
-            (report.samples.isEmpty ? "等待本机额度摘要" : "本机桥接 · quota-bridge.json")
+        let file = report.official ? "本机直读 · 官方额度" :
+            (report.samples.isEmpty ? "等待本机额度读取" : "本机直读 · 本地会话日志")
         return VStack(alignment: .leading, spacing: 8) {
             heading(.antigravity, detail: file)
             if report.samples.isEmpty, report.problems.count == 1, let issue = report.problems.first {

@@ -11,6 +11,81 @@ extension EnvironmentValues {
     }
 }
 
+/// Shared card surface for editor sheets and settings subpages on both platforms.
+struct EditorCard<Content: View>: View {
+    var title: String? = nil
+    var footer: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(LocalizedStringKey(title))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 4)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { ReadingSurface(radius: 16) }
+            if let footer {
+                Text(LocalizedStringKey(footer))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+struct EditorRow<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(LocalizedStringKey(title))
+                .font(.callout)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            content()
+        }
+    }
+}
+
+struct EditorScroll<Content: View>: View {
+    var maxWidth: CGFloat = 620
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                content()
+            }
+            .frame(maxWidth: maxWidth, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity)
+        }
+        .background { AppBackdrop() }
+    }
+}
+
+struct DetailBodyText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(LocalizedStringKey(text))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 #if os(macOS)
 extension EnvironmentValues {
     @Entry var workspaceProvidesMaterial = false
@@ -37,6 +112,72 @@ extension View {
             .padding(.bottom, 12)
     }
 }
+
+/// Shared surface for pushed detail screens. The floating back button sits in
+/// the top leading corner, so content starts below it and shares one width.
+struct DetailPageScaffold<Content: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var maxWidth: CGFloat = 780
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = min(maxWidth, WorkspaceMetrics.width(proxy.size.width))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(LocalizedStringKey(title))
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(BrandPalette.ink)
+                        if let subtitle {
+                            Text(LocalizedStringKey(subtitle))
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    content()
+                }
+                .frame(width: width, alignment: .leading)
+                .padding(.top, 56)
+                .padding(.bottom, 48)
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+    }
+}
+
+struct DetailSectionCard<Content: View>: View {
+    var title: String? = nil
+    var footer: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(LocalizedStringKey(title))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 4)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { ReadingSurface(radius: 16) }
+            if let footer {
+                Text(LocalizedStringKey(footer))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
 #endif
 
 /// One background for the sheet. Native sheets still own focus, dismissal,

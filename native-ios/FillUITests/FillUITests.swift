@@ -48,36 +48,18 @@ final class FillUITests: XCTestCase {
     }
 
     @MainActor
-    func testCodexLogoCanChangeAndSurvivesRelaunch() throws {
+    func testLegacySettingsRemovedAndCoreSectionsRemain() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--skip-onboarding", "--reset-ui-data"]
         app.launch()
         let settings = app.buttons["设置"]
         XCTAssertTrue(settings.waitForExistence(timeout: 12))
         settings.tap()
-        let picker = app.segmentedControls["settings.codex.logo.app"].firstMatch
-        let gpt = picker.buttons["GPT"]
-        let classic = picker.buttons["旧版 Codex"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 8))
-        guard gpt.waitForExistence(timeout: 4) else { return XCTFail("Missing GPT segment") }
-        if !gpt.isHittable { app.swipeUp() }
-        gpt.tap()
-        XCTAssertTrue(gpt.wait(for: \.isSelected, toEqual: true, timeout: 3))
-        app.terminate()
-        app.launchArguments = ["--ui-testing", "--skip-onboarding"]
-        app.launch()
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
-        settings.tap()
-        XCTAssertTrue(picker.waitForExistence(timeout: 8))
-        XCTAssertTrue(gpt.wait(for: \.isSelected, toEqual: true, timeout: 4))
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Fill iPhone Codex Logo"
-        shot.lifetime = .keepAlways
-        add(shot)
-        XCTAssertTrue(classic.waitForExistence(timeout: 4))
-        if !classic.isHittable { app.swipeUp() }
-        classic.tap()
-        XCTAssertTrue(classic.wait(for: \.isSelected, toEqual: true, timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.privacyDisclaimer"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.segmentedControls["settings.codex.logo.app"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["settings.guide"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["settings.accent-tone"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["settings.ai-services-usage"].exists)
     }
 
     @MainActor
@@ -94,7 +76,7 @@ final class FillUITests: XCTestCase {
         XCTAssertFalse(app.buttons["report.share"].isEnabled)
         app.buttons["设置"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["settings.guide"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.privacyDisclaimer"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["settings.backup-center"].firstMatch.exists)
     }
 

@@ -45,3 +45,16 @@ public struct QuotaLevel: Equatable, Sendable {
         return !a.weekly && b.weekly
     }
 }
+
+/// The overview's single water level is the tightest remaining primary window
+/// across every source that currently reports quota. Missing sources do not
+/// dilute the reading; one exhausted source brings the whole vessel down.
+public enum QuotaWaterLevel {
+    public static func remaining(_ levels: [Double?]) -> Double? {
+        let values = levels.compactMap { value -> Double? in
+            guard let value, value.isFinite else { return nil }
+            return min(max(value, 0), 100)
+        }
+        return values.min()
+    }
+}

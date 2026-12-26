@@ -7,6 +7,8 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import {
   createAccountHelper,
+  exportFillStatusToHome,
+  formatStatusText,
   subscriptionDisplay,
   extractAntigravityIdentity,
   parseCodexCredentialStoreMode,
@@ -835,4 +837,64 @@ test('mailboxes appear only in a one-time private response for an explicit accou
   assert.doesNotMatch(JSON.stringify(status), /@|sentinel|example\.invalid|sample\.invalid/);
   f.reopen();
   assert.deepEqual(list(), []);
+});
+
+test('exportFillStatusToHome merges app status and direct Antigravity quota with privacy safety', t => {
+  const root = mkdtempSync(join(tmpdir(), 'fill-status-export-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const stateDir = join(root, 'state');
+  const bridgeDir = join(root, '.fill', 'agent-bridge');
+  mkdirSync(stateDir, { recursive: true });
+  mkdirSync(bridgeDir, { recursive: true });
+
+  writeFileSync(join(stateDir, 'status.json'), JSON.stringify({
+    schemaVersion: 2,
+    updatedAt: '2026-12-25T10:00:00Z',
+    timezone: 'Asia/Shanghai',
+    liveSummary: 'Codex 正在修改文件（Fill）',
+    activeCount: 1,
+    needsAttentionCount: 0,
+    agents: [{
+      id: 'codex:1',
+      agent: 'Codex',
+      state: 'running',
+      stage: '正在修改文件',
+      taskTitle: '优化总览',
+      workspace: 'Fill',
+      needsAttention: false
+    }],
+    resets: [{
+      id: 'codex:default:7d',
+      agent: 'Codex',
+      pool: 'Default',
+      window: '7d',
+      remainingPercent: 4,
+      resetsAt: '2026-12-27T00:35:00Z'
+    }]
+  }));
+  writeFileSync(join(bridgeDir, 'antigravity-account-quota.json'), JSON.stringify({
+    schemaVersion: 1,
+    updatedAt: '2026-12-25T10:05:00Z',
+    pools: [{
+      id: '3p',
+      title: 'Claude / GPT',
+      weekly: { remainingPercent: 0, resetsAt: '2026-12-26T16:12:00Z', observedAt: '2026-12-25T10:05:00Z' }
+    }]
+  }));
+
+  const snap = exportFillStatusToHome({
+    home: root,
+    stateDir,
+    bridgeDir,
+    nowMs: Date.parse('2026-12-25T10:10:00Z')
+  });
+  assert.equal(snap.schemaVersion, 2);
+  assert.equal(snap.activeCount, 1);
+  assert.equal(snap.agents[0].agent, 'Codex');
+  assert.equal(snap.resets.length, 2);
+  assert.ok(existsSync(join(root, '.fill', 'status.json')));
+  assert.ok(existsSync(join(root, '.fill', 'resets.md')));
+  const text = formatStatusText(snap);
+  assert.match(text, /Codex/);
+  assert.match(text, /Claude \/ GPT/);
 });

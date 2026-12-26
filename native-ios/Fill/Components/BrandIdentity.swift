@@ -6,201 +6,33 @@ import AppKit
 import UIKit
 #endif
 
-/// Honors the existing accent preference and the platform color picker.
-enum AppAccentTone: String, CaseIterable, Identifiable {
-    static let storageKey = "appearance.accent-tone.v1"
-    static let customHexStorageKey = "appearance.custom-accent-hex.v1"
-    static let defaultCustomHex = "#2468BA"
+/// Canonical Design Tokens mirrored 1:1 from root `DESIGN.md`
+/// (Apple HIG ergonomics · IBM Carbon 2/4/8/12/16/24/32pt spacing scale · M3 breakpoints).
+enum FillDesignTokens {
+    static let space1: CGFloat = 2
+    static let space2: CGFloat = 4
+    static let space3: CGFloat = 8
+    static let space4: CGFloat = 12
+    static let space5: CGFloat = 16
+    static let space6: CGFloat = 24
+    static let space7: CGFloat = 32
 
-    case system = "system"
-    case calmBlue = "calm-blue"
-    case graphite = "graphite"
-    case custom = "custom"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .system: "跟随系统"
-        case .calmBlue: "静谧蓝"
-        case .graphite: "石墨钛"
-        case .custom: "自定义"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .system: "macwindow"
-        case .calmBlue: "drop.fill"
-        case .graphite: "circle.inset.filled"
-        case .custom: "paintpalette"
-        }
-    }
-
-    static func decode(_ raw: String?) -> AppAccentTone {
-        #if os(macOS)
-        let fallback: AppAccentTone = .graphite
-        #else
-        let fallback: AppAccentTone = .system
-        #endif
-        guard let raw else { return fallback }
-        if raw == "apple-blue" { return .calmBlue }
-        return AppAccentTone(rawValue: raw) ?? fallback
-    }
-
-    func resolvedAccent(customInk: Color) -> Color {
-        switch self {
-        case .calmBlue:
-            return Color("ContentAccent")
-        case .system:
-            #if os(macOS)
-            return Color(nsColor: .controlAccentColor)
-            #else
-            return Color.accentColor
-            #endif
-        case .graphite:
-            return Self.graphiteAdaptive
-        case .custom:
-            return customInk
-        }
-    }
-
-    func resolvedControl(customHex: String) -> Color {
-        switch self {
-        case .calmBlue:
-            return Color("AccentColor")
-        case .system:
-            #if os(macOS)
-            return Color(nsColor: .controlAccentColor)
-            #else
-            return Color.accentColor
-            #endif
-        case .graphite:
-            return Self.graphiteAdaptive
-        case .custom:
-            return Self.color(fromHex: customHex)
-        }
-    }
-
-    static func normalizeHex(_ raw: String) -> String {
-        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "#", with: "")
-            .uppercased()
-        guard cleaned.count == 6, UInt64(cleaned, radix: 16) != nil else {
-            return defaultCustomHex
-        }
-        return "#\(cleaned)"
-    }
-
-    static func color(fromHex hex: String) -> Color {
-        let normalized = normalizeHex(hex).replacingOccurrences(of: "#", with: "")
-        let value = UInt64(normalized, radix: 16) ?? 0x2468BA
-        let r = Double((value >> 16) & 0xFF) / 255.0
-        let g = Double((value >> 8) & 0xFF) / 255.0
-        let b = Double(value & 0xFF) / 255.0
-        return Color(.sRGB, red: r, green: g, blue: b, opacity: 1.0)
-    }
-
-    static func hex(from color: Color) -> String {
-        #if os(macOS)
-        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return defaultCustomHex }
-        let r = Int(round(min(max(rgb.redComponent, 0), 1) * 255))
-        let g = Int(round(min(max(rgb.greenComponent, 0), 1) * 255))
-        let b = Int(round(min(max(rgb.blueComponent, 0), 1) * 255))
-        return String(format: "#%02X%02X%02X", r, g, b)
-        #elseif canImport(UIKit)
-        var r: CGFloat = 0
-        var g: CGFloat = 0
-        var b: CGFloat = 0
-        var a: CGFloat = 0
-        guard UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) else { return defaultCustomHex }
-        return String(
-            format: "#%02X%02X%02X",
-            Int(round(min(max(r, 0), 1) * 255)),
-            Int(round(min(max(g, 0), 1) * 255)),
-            Int(round(min(max(b, 0), 1) * 255))
-        )
-        #else
-        return defaultCustomHex
-        #endif
-    }
-
-    private static var graphiteAdaptive: Color {
-        #if os(macOS)
-        return Color(nsColor: NSColor(name: NSColor.Name("FillGraphiteAccent")) { appearance in
-            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
-            let dark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
-            return dark
-                ? NSColor(srgbRed: 0.596, green: 0.596, blue: 0.616, alpha: 1.0)
-                : NSColor(srgbRed: 0.388, green: 0.388, blue: 0.400, alpha: 1.0)
-        })
-        #elseif canImport(UIKit)
-        return Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0.596, green: 0.596, blue: 0.616, alpha: 1.0)
-                : UIColor(red: 0.388, green: 0.388, blue: 0.400, alpha: 1.0)
-        })
-        #else
-        return Color.gray
-        #endif
-    }
-}
-
-@Observable
-final class BrandThemeStore {
-    static let shared = BrandThemeStore()
-
-    var tone: AppAccentTone {
-        didSet {
-            UserDefaults.standard.set(tone.rawValue, forKey: AppAccentTone.storageKey)
-        }
-    }
-
-    private(set) var customInk: Color
-    var customHex: String {
-        didSet {
-            let normalized = AppAccentTone.normalizeHex(customHex)
-            if normalized != customHex {
-                customHex = normalized
-                return
-            }
-            customInk = BrandPalette.readableAccent(hex: normalized)
-            UserDefaults.standard.set(normalized, forKey: AppAccentTone.customHexStorageKey)
-        }
-    }
-
-    var customColor: Color {
-        get { AppAccentTone.color(fromHex: customHex) }
-        set {
-            let hex = AppAccentTone.hex(from: newValue)
-            customHex = hex
-            if tone != .custom {
-                tone = .custom
-            }
-        }
-    }
-
-    private init() {
-        let rawTone = UserDefaults.standard.string(forKey: AppAccentTone.storageKey)
-        self.tone = AppAccentTone.decode(rawTone)
-        let savedHex = UserDefaults.standard.string(forKey: AppAccentTone.customHexStorageKey)
-        let hex = AppAccentTone.normalizeHex(savedHex ?? AppAccentTone.defaultCustomHex)
-        self.customHex = hex
-        self.customInk = BrandPalette.readableAccent(hex: hex)
-    }
+    static let radiusSM: CGFloat = 8
+    static let radiusMD: CGFloat = 12
+    static let radiusLG: CGFloat = 16
 }
 
 enum BrandPalette {
-    /// Active Apple HIG accent color (tracks `BrandThemeStore.shared` reactively in SwiftUI).
+    /// Fixed platform accent aligned with DESIGN.md celadon-indigo (#1D3A4C light / #ECE9E0 dark).
     static var accent: Color {
-        let store = BrandThemeStore.shared
-        return store.tone.resolvedAccent(customInk: store.customInk)
+        #if os(macOS)
+        brandInk
+        #else
+        Color.accentColor
+        #endif
     }
 
-    static var control: Color {
-        let store = BrandThemeStore.shared
-        return store.tone.resolvedControl(customHex: store.customHex)
-    }
+    static var control: Color { accent }
 
     /// DESIGN.md calibrated semantic status colors (shared across Website, Web App, Mac & iPhone).
     /// - Signal Pine: #087F6B (light) / #62DFC2 (dark) via Asset Catalog `SignalGreen`
@@ -237,11 +69,37 @@ enum BrandPalette {
         Color.primary.opacity(increasedContrast ? 0.24 : 0.085)
     }
 
-    /// Harmonized mineral-slate quota meter fill matched to the midnight-slate & warm-stone canvas.
+    /// Calibrated monochrome-first quota semantics (abundant=ink, tight=ochre, critical=cinnabar).
+    static var quotaAbundant: Color {
+        #if os(macOS)
+        ink.opacity(0.85)
+        #else
+        Color.primary.opacity(0.85)
+        #endif
+    }
+    static let quotaTight = adaptiveColor(
+        name: "FillQuotaOchre",
+        light: (0.659, 0.384, 0.118),
+        dark: (0.839, 0.588, 0.282)
+    )
+    static let quotaCritical = adaptiveColor(
+        name: "FillQuotaCinnabar",
+        light: (0.706, 0.243, 0.176),
+        dark: (0.878, 0.424, 0.345)
+    )
+
+    static func quotaColor(for remaining: Double?) -> Color {
+        guard let remaining, remaining.isFinite else { return Color.secondary }
+        if remaining < 15 { return quotaCritical }
+        if remaining < 40 { return quotaTight }
+        return quotaAbundant
+    }
+
+    /// Harmonized celadon-indigo quota meter fill matched to DESIGN.md.
     static let meterFill = adaptiveColor(
         name: "FillMeterFill",
-        light: (0.180, 0.400, 0.502),
-        dark: (0.690, 0.788, 0.855)
+        light: (0.114, 0.227, 0.298),
+        dark: (0.925, 0.914, 0.878)
     )
     static var meterSoft: Color { Color.primary.opacity(0.32) }
 
@@ -268,27 +126,28 @@ enum BrandPalette {
         dark: (0.557, 0.592, 0.671)
     )
 
-    /// Velvety Midnight Slate (Dark) and Warm Stone Paper (Light) — zero greenish tint, zero harsh wireframes.
+    /// DESIGN.md Flat Porcelain Paper (#FBFAF6 light) & Neutral Obsidian (#151514 dark)
+    /// paired with Fill's Celadon-Indigo accent (#1D3A4C light / #ECE9E0 dark).
     #if os(macOS)
     static let paper = adaptiveColor(name: "FillPaper",
-        light: (0.961, 0.961, 0.949), dark: (0.086, 0.098, 0.133))
+        light: (0.984, 0.980, 0.965), dark: (0.082, 0.082, 0.078))
     static let sheet = adaptiveColor(name: "FillSheet",
-        light: (1.0, 1.0, 1.0), dark: (0.114, 0.129, 0.173))
+        light: (1.0, 1.0, 1.0), dark: (0.110, 0.110, 0.102))
     static let surfaceTile = adaptiveColor(name: "FillSurfaceTile",
-        light: (1.0, 1.0, 1.0), dark: (0.129, 0.145, 0.192))
+        light: (1.0, 1.0, 1.0), dark: (0.110, 0.110, 0.102))
     static let brandInk = adaptiveColor(name: "FillBrandPorcelainInk",
-        light: (0.110, 0.125, 0.161), dark: (0.922, 0.933, 0.953))
+        light: (0.114, 0.227, 0.298), dark: (0.925, 0.914, 0.878))
     static let brandTileFill = adaptiveColor(name: "FillBrandTileFill",
-        light: (0.925, 0.929, 0.937), dark: (0.153, 0.173, 0.224))
+        light: (0.953, 0.941, 0.910), dark: (0.137, 0.137, 0.125))
     static let pillActiveFill = adaptiveColor(name: "FillPillActiveFill",
-        light: (0.110, 0.125, 0.161), dark: (0.957, 0.965, 0.976))
+        light: (0.114, 0.227, 0.298), dark: (0.925, 0.914, 0.878))
     static let pillActiveInk = adaptiveColor(name: "FillPillActiveInk",
-        light: (0.985, 0.988, 0.992), dark: (0.086, 0.098, 0.133))
+        light: (1.0, 1.0, 1.0), dark: (0.082, 0.082, 0.078))
     static let ink = adaptiveColor(name: "FillMacInk",
-        light: (0.110, 0.125, 0.161), dark: (0.937, 0.945, 0.961))
+        light: (0.098, 0.098, 0.094), dark: (0.957, 0.949, 0.922))
     static let tide = Color.primary.opacity(0.84)
     static let mist = adaptiveColor(name: "FillMist",
-        light: (0.863, 0.871, 0.886), dark: (0.212, 0.235, 0.294))
+        light: (0.890, 0.878, 0.847), dark: (0.212, 0.212, 0.196))
 
     /// Unified serene midnight-slate / warm-stone canvas across all workspaces.
     static func atmosphere(for page: Int) -> Color {
@@ -310,24 +169,6 @@ enum BrandPalette {
     static let mist = adaptiveColor(name: "FillMist",
         light: (0.711, 0.850, 0.943), dark: (0.117, 0.341, 0.494))
     #endif
-
-    /// Preserve the picked color for the swatch and system controls. Derive a pair for
-    /// text and small marks once when the choice changes, never on each chart redraw.
-    static func readableAccent(hex: String) -> Color {
-        let rgb = AppAccentTone.color(fromHex: hex).resolve(in: EnvironmentValues())
-        let r = Double(rgb.linearRed), g = Double(rgb.linearGreen), b = Double(rgb.linearBlue)
-        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        let onLight = luminance > 0.135 ? 0.135 / luminance : 1
-        let onDark = luminance < 0.42 ? (0.42 - luminance) / (1 - luminance) : 0
-        func encoded(_ x: Double) -> Double {
-            x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055
-        }
-        func light(_ value: Double) -> Double { encoded(value * onLight) }
-        func dark(_ value: Double) -> Double { encoded(value + (1 - value) * onDark) }
-        return adaptiveColor(name: "FillInk-" + hex,
-                             light: (light(r), light(g), light(b)),
-                             dark: (dark(r), dark(g), dark(b)))
-    }
 
     private static func adaptiveColor(
         name: String,
@@ -368,4 +209,39 @@ enum ReadingType {
 
     static let section = Font.system(.title3, weight: .semibold)
     static let amount = Font.system(.title2, design: .default, weight: .semibold)
+}
+
+/// Restrained porcelain-inspired subtitles and water-level phrases paired with
+/// plain-language operational labels. Never used for buttons, errors, or VoiceOver.
+enum PorcelainCopy {
+    enum Page { case overview, activity, accounts, share, ledger }
+
+    static func subtitle(for page: Page, english: Bool = false) -> String {
+        switch (page, english) {
+        case (.overview, false): "满盏有数，静候回流"
+        case (.overview, true):  "Measured to the rim, quiet till reset"
+        case (.activity, false): "炉火记下每一程"
+        case (.activity, true):  "Every turn kept in view"
+        case (.accounts, false): "诸窑釉色分明"
+        case (.accounts, true):  "Each account in its glaze"
+        case (.share, false):    "开片也可赠人"
+        case (.share, true):     "Shareable in fine crackle"
+        case (.ledger, false):   "一笔一笔入谱"
+        case (.ledger, true):    "Every charge on the scroll"
+        }
+    }
+
+    static func waterState(for remaining: Double?, english: Bool = false) -> String {
+        guard let remaining, remaining.isFinite else {
+            return english ? "Vessel awaiting fill" : "空盏待注"
+        }
+        if remaining < 15 { return english ? "Vessel nearly dry" : "盏已见底" }
+        if remaining < 40 { return english ? "Waterline ebbing" : "水线渐低" }
+        return english ? "Vessel still full" : "盏中尚满"
+    }
+
+    static func activityStandby(active: Bool, english: Bool = false) -> String {
+        if active { return english ? "Kiln warm" : "炉火正温" }
+        return english ? "Quiet, awaiting tea" : "静候添茶"
+    }
 }

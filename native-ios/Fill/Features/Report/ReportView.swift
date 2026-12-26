@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 #endif
 
 struct ReportView: View {
+    var ledgerSegment: Binding<Int>? = nil
     @Environment(AppStore.self) private var store
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
@@ -29,24 +30,29 @@ struct ReportView: View {
     var body: some View {
         Group {
             #if os(macOS)
-            ContinuumPageShell(
-                title: "月度账单",
-                subtitle: selectedStatement == nil ? "归档会保留此刻的账单，后续更改不影响已存档的月份。" : "正在查看 \(selectedStatement?.month ?? "") 已保存的历史月报"
-            ) {
-                Button(action: addHistory) {
-                    Label("补录月份", systemImage: "plus")
-                }
-                .buttonStyle(ContinuumGlassButtonStyle())
-                .accessibilityIdentifier("report.add-history")
+            FixedWorkspacePane(headerHeight: 34) {
+                WorkspaceActionStrip {
+                    if let ledgerSegment {
+                        CohesiveSegmentedBar(items: [.init(0, "我的订阅"), .init(1, "月度账单")],
+                                             selection: ledgerSegment, expandsHorizontally: false, label: "账本", compact: true)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                } trailing: {
+                    Button(action: addHistory) {
+                        Label("补录月份", systemImage: "plus")
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .accessibilityIdentifier("report.add-history")
 
-                Button(action: exportImage) {
-                    Label(rendering ? "正在生成…" : exportButtonTitle, systemImage: "square.and.arrow.up")
+                    Button(action: exportImage) {
+                        Label(rendering ? "正在生成…" : exportButtonTitle, systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
+                    .disabled(displayedBackup.accounts.isEmpty || rendering)
+                    .accessibilityIdentifier("report.share")
                 }
-                .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
-                .disabled(displayedBackup.accounts.isEmpty || rendering)
-                .accessibilityIdentifier("report.share")
-            } content: { width in
-                reportBody(width: width)
+            } content: { width, height in
+                macSingleScreenReport(width: width, height: height)
             }
             #else
             ExperiencePage(maximumWidth: 1120) { width in
@@ -90,6 +96,92 @@ struct ReportView: View {
             }
         }
     }
+
+    #if os(macOS)
+    private func macSingleScreenReport(width: CGFloat, height: CGFloat) -> some View {
+        let deckWidth = width
+        let usableW = max(1, deckWidth - 1)
+        let leftW = usableW * 0.34
+        let rightW = usableW - leftW
+
+        return HStack(alignment: .top, spacing: 0) {
+            // Left 34%: Month Archive List (fills full height cleanly)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("月份归档").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                    Spacer()
+                    Text(selectedStatement == nil ? "实时" : "已保存")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(selectedStatement == nil ? BrandPalette.ink : BrandPalette.signal)
+                        .padding(.horizontal, 8).padding(.vertical, 2.5)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .accessibilityIdentifier("report.save-status")
+                }
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    monthOptionRow(
+                        id: nil,
+                        title: "本月实时预览",
+                        subtitle: "随当前账本实时更新",
+                        symbol: "calendar"
+                    )
+                    ForEach(savedStatements.prefix(8)) { statement in
+                        monthOptionRow(
+                            id: statement.id,
+                            title: statement.month,
+                            subtitle: "\(statement.accounts.count) 个服务 · 已存档",
+                            symbol: "bookmark.fill"
+                        )
+                        .accessibilityIdentifier("report.month.\(statement.month)")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("report.month-picker")
+
+                if displayedBackup.accounts.isEmpty {
+                    Text(selectedStatement == nil ? "添加服务后会生成月报。" : "可点「编辑」补充这份月报的费用。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+                monthActions
+            }
+            .padding(FillDesignTokens.space5)
+            .frame(width: leftW, height: height, alignment: .topLeading)
+
+            Rectangle()
+                .fill(BrandPalette.hairline())
+                .frame(width: 1, height: height)
+
+            // Right 66%: ReportCard Preview Stage (fills full height cleanly)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("账单预览").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                    Spacer()
+                    Text(selectedStatement == nil ? "归档后保留此刻快照，不受后续编辑影响" : "已存档快照")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+                Spacer(minLength: 0)
+                TimelineView(.periodic(from: .now, by: 60)) { timeline in
+                    ReportCard(backup: displayedBackup, catalog: store.catalog,
+                               context: reportContext(liveDate: timeline.date))
+                }
+                .id(selectedStatementID ?? "live")
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .animation(FillMotion.page(reduceMotion: reduceMotion), value: selectedStatementID)
+                Spacer(minLength: 0)
+            }
+            .padding(FillDesignTokens.space5)
+            .frame(width: rightW, height: height, alignment: .topLeading)
+        }
+        .frame(width: deckWidth, height: height, alignment: .topLeading)
+        .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: true) }
+    }
+    #endif
 
     private func reportBody(width: CGFloat) -> some View {
         let wide = width >= 740 && !typeSize.isAccessibilitySize

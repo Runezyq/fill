@@ -117,10 +117,12 @@ test('privacy check rejects private paths without printing them, unexpected link
 
 test('Mac sidebar selection stays neutral when the window becomes key', () => {
   const sidebar = read(ios + 'Components/WorkspaceSidebar.swift');
+  const glass = read(ios + 'Components/GlassSelection.swift');
   assert.ok(!/List\(selection:|backgroundProminence|BrandPalette\.tide/.test(sidebar),
     'Focused list rows must not replace the glass highlight with the system selection fill');
-  assert.ok(sidebar.includes('SelectionLens(') && sidebar.includes('.isSelected'));
-  assert.ok(sidebar.includes('.symbolEffect(.bounce') && sidebar.includes('.onHover'));
+  assert.ok(sidebar.includes('GlassSelectionRail('), 'Top navigation must use GlassSelectionRail');
+  assert.ok(glass.includes('SelectionLens(') && glass.includes('.isSelected'));
+  assert.ok(glass.includes('mouseDownCanMoveWindow'), 'Top rail must block titlebar window drag');
 });
 
 test('Mac text and logo tabs share the same moving surface behind labels', () => {

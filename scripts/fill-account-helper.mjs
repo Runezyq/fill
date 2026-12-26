@@ -734,6 +734,357 @@ export function parseAntigravityUsageResponse(result, observedAtMs = Date.now())
   };
 }
 
+export function formatAntigravityAccountQuotaSnapshot(result, observedAtMs = Date.now()) {
+  const reading = parseAntigravityUsageResponse(result, observedAtMs);
+  if (!reading) return null;
+  const normalizedPools = [];
+  for (const pool of reading.pools) {
+    const family = pool.id === 'gemini' ? 'gemini' : (/^(3p|claude-gpt)$/i.test(pool.id) ? '3p' : null);
+    if (!family) continue;
+    const entry = { id: family };
+    if (pool.fiveHour) {
+      entry.fiveHour = {
+        remainingPercent: pool.fiveHour.remainingPercent,
+        usedPercent: Math.round((100 - pool.fiveHour.remainingPercent) * 100) / 100,
+        resetsAt: pool.fiveHour.resetsAt,
+        observedAt: pool.fiveHour.observedAt
+      };
+    }
+    if (pool.weekly) {
+      entry.weekly = {
+        remainingPercent: pool.weekly.remainingPercent,
+        usedPercent: Math.round((100 - pool.weekly.remainingPercent) * 100) / 100,
+        resetsAt: pool.weekly.resetsAt,
+        observedAt: pool.weekly.observedAt
+      };
+    }
+    if (entry.fiveHour || entry.weekly) normalizedPools.push(entry);
+  }
+  if (!normalizedPools.length) return null;
+  return {
+    schemaVersion: 1,
+    updatedAt: reading.updatedAt,
+    pools: ['gemini', '3p'].flatMap(id => normalizedPools.filter(p => p.id === id))
+  };
+}
+
+export function writeDirectAntigravityQuota(bridgeDir, result, errorCode = null, observedAtMs = Date.now()) {
+  const outputPath = join(bridgeDir, 'antigravity-account-quota.json');
+  const statusPath = join(bridgeDir, 'antigravity-account-quota-status.json');
+  mkdirSync(bridgeDir, { recursive: true, mode: 0o700 });
+  if (result) {
+    const snapshot = formatAntigravityAccountQuotaSnapshot(result, observedAtMs);
+    if (snapshot) {
+      atomicJSON(outputPath, snapshot);
+      try { unlinkSync(statusPath); } catch {}
+      return snapshot;
+    }
+    errorCode = errorCode || 'invalid';
+  }
+  if (errorCode) {
+    atomicJSON(statusPath, {
+      schemaVersion: 1,
+      attemptedAt: new Date(observedAtMs).toISOString(),
+      reason: errorCode
+    });
+  }
+  return null;
+}
+
+function classifyResetStatus(remainingPercent) {
+  if (typeof remainingPercent !== 'number' || !Number.isFinite(remainingPercent)) return 'pending_refresh';
+  if (remainingPercent <= 0.5) return 'exhausted';
+  if (remainingPercent < 15) return 'critical';
+  if (remainingPercent < 40) return 'tight';
+  return 'ok';
+}
+
+function makeResetEntry(id, agent, pool, windowCode, remainingPercent, resetsAtISO, nowMs) {
+  let countdownSeconds = null;
+  if (typeof resetsAtISO === 'string') {
+    const ms = Date.parse(resetsAtISO);
+    if (Number.isFinite(ms) && ms > nowMs) {
+      countdownSeconds = Math.max(0, Math.round((ms - nowMs) / 1000));
+    }
+  }
+  return {
+    id,
+    agent,
+    pool,
+    window: windowCode,
+    remainingPercent: typeof remainingPercent === 'number' && Number.isFinite(remainingPercent) ? remainingPercent : null,
+    status: classifyResetStatus(remainingPercent),
+    resetsAt: typeof resetsAtISO === 'string' ? resetsAtISO : null,
+    countdownSeconds
+  };
+}
+
+function findNewestAppStatus(home, explicitStateDir = null) {
+  const candidates = [];
+  if (explicitStateDir) candidates.push(join(explicitStateDir, 'status.json'));
+  const containersDir = join(home, 'Library', 'Containers');
+  if (existsSync(containersDir)) {
+    try {
+      for (const entry of readdirSync(containersDir)) {
+        const appSupport = join(containersDir, entry, 'Data', 'Library', 'Application Support');
+        if (!existsSync(appSupport)) continue;
+        try {
+          for (const storeDir of readdirSync(appSupport)) {
+            const candidate = join(appSupport, storeDir, 'status.json');
+            if (existsSync(candidate)) candidates.push(candidate);
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+  const directAppSupport = join(home, 'Library', 'Application Support', 'Fill', 'status.json');
+  if (existsSync(directAppSupport)) candidates.push(directAppSupport);
+
+  let best = null;
+  let bestMs = -1;
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue;
+    const parsed = readJSON(candidate);
+    if (!parsed || typeof parsed !== 'object') continue;
+    if (!Array.isArray(parsed.resets) || typeof parsed.updatedAt !== 'string') continue;
+    const ts = Date.parse(parsed.updatedAt);
+    const mtime = (() => { try { return statSync(candidate).mtimeMs; } catch { return 0; } })();
+    const score = Number.isFinite(ts) ? ts : mtime;
+    if (score > bestMs) {
+      bestMs = score;
+      best = parsed;
+    }
+  }
+  return best;
+}
+
+export function formatStatusMarkdown(snapshot) {
+  const tz = snapshot.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const fmt = iso => {
+    if (!iso) return '待上报';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('zh-CN', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+  };
+  const lines = [
+    '# 盏 · Fill · AI 实时进度与额度重置',
+    '',
+    `- 更新时间：${fmt(snapshot.updatedAt)}`,
+    `- 时区：${tz}`,
+    `- 当前概览：${snapshot.liveSummary || '当前暂无活跃中的本地编程 Agent。'}`,
+    '',
+    '## 当前 Agent 进度',
+    ''
+  ];
+  const agents = Array.isArray(snapshot.agents) ? snapshot.agents : [];
+  if (!agents.length) {
+    lines.push('当前暂无已接入的本地编程 Agent 活动记录。');
+  } else {
+    for (const item of agents) {
+      const ws = item.workspace ? ` [${item.workspace}]` : '';
+      const title = item.taskTitle ? ` · ${item.taskTitle}` : '';
+      const detail = item.latestDetail ? `（${item.latestDetail}）` : '';
+      lines.push(`- **${item.agent}**${ws}：${item.stage || item.state || '待命中'}${title}${detail}`);
+    }
+  }
+  lines.push('', '## 额度重置时间', '');
+  const resets = Array.isArray(snapshot.resets) ? snapshot.resets : [];
+  const nowMs = Date.now();
+  const futureResets = resets.filter(item => !item.resetsAt || Date.parse(item.resetsAt) > nowMs);
+  if (!futureResets.length) {
+    lines.push('当前暂无可核对的未来重置时间。');
+  } else {
+    for (const item of futureResets) {
+      const pct = typeof item.remainingPercent === 'number' ? `${Math.round(item.remainingPercent)}%` : '待更新';
+      const title = !item.pool || item.pool === 'Default'
+        ? `${item.agent} ${item.window} 额度重置`
+        : `${item.agent} ${item.pool} ${item.window} 额度重置`;
+      lines.push(`- **${title}**：剩余 ${pct} · 重置时间 ${fmt(item.resetsAt)}`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export function formatStatusText(snapshot) {
+  const agents = Array.isArray(snapshot.agents) ? snapshot.agents : [];
+  const resets = Array.isArray(snapshot.resets) ? snapshot.resets : [];
+  const lines = [`盏 · Fill 实时进度：${snapshot.liveSummary || '当前暂无活跃中的本地编程 Agent。'}`];
+  for (const item of agents.slice(0, 6)) {
+    const ws = item.workspace ? ` [${item.workspace}]` : '';
+    const title = item.taskTitle ? ` · ${item.taskTitle}` : '';
+    lines.push(`- ${item.agent}${ws}：${item.stage || item.state || '待命中'}${title}`);
+  }
+  const nowMs = Date.now();
+  const activeResets = resets.filter(r => r.resetsAt && Date.parse(r.resetsAt) > nowMs);
+  if (activeResets.length) {
+    lines.push('', '额度重置：');
+    const tz = snapshot.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    for (const r of activeResets) {
+      const pct = typeof r.remainingPercent === 'number' ? `${Math.round(r.remainingPercent)}%` : '待更新';
+      const t = new Date(r.resetsAt).toLocaleString('zh-CN', {
+        timeZone: tz,
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      });
+      const title = !r.pool || r.pool === 'Default' ? `${r.agent} ${r.window}` : `${r.agent} ${r.pool} ${r.window}`;
+      lines.push(`- ${title}：${t}（余 ${pct}）`);
+    }
+  }
+  return lines.join('\n');
+}
+
+export function exportFillStatusToHome({
+  home = homedir(),
+  stateDir = null,
+  bridgeDir = null,
+  nowMs = Date.now()
+} = {}) {
+  const resolvedBridge = bridgeDir || join(home, '.fill', 'agent-bridge');
+  const outDir = join(home, '.fill');
+  mkdirSync(outDir, { recursive: true, mode: 0o700 });
+
+  const appStatus = findNewestAppStatus(home, stateDir);
+  const agyDirect = readJSON(join(resolvedBridge, 'antigravity-account-quota.json'));
+  const timezone = appStatus?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';
+
+  const resetMap = new Map();
+  if (Array.isArray(appStatus?.resets)) {
+    for (const item of appStatus.resets) {
+      if (item && typeof item.id === 'string') {
+        resetMap.set(item.id, makeResetEntry(
+          item.id,
+          item.agent,
+          item.pool || 'Default',
+          item.window,
+          item.remainingPercent,
+          item.resetsAt,
+          nowMs
+        ));
+      }
+    }
+  }
+
+  // Merge direct Antigravity quota snapshot so resets are fresh even if the GUI app is closed.
+  if (agyDirect && Array.isArray(agyDirect.pools)) {
+    for (const pool of agyDirect.pools) {
+      const poolName = pool.id === 'gemini' ? 'Gemini' : 'Claude / GPT';
+      if (pool.fiveHour) {
+        const id = `antigravity:${pool.id}:5h`;
+        resetMap.set(id, makeResetEntry(id, 'Antigravity', poolName, '5h', pool.fiveHour.remainingPercent, pool.fiveHour.resetsAt, nowMs));
+      }
+      if (pool.weekly) {
+        const id = `antigravity:${pool.id}:7d`;
+        resetMap.set(id, makeResetEntry(id, 'Antigravity', poolName, '7d', pool.weekly.remainingPercent, pool.weekly.resetsAt, nowMs));
+      }
+    }
+  }
+
+  const agents = Array.isArray(appStatus?.agents) ? appStatus.agents : [];
+  const activeAgents = agents.filter(a => ['running', 'waiting_for_approval', 'waiting_for_input'].includes(a.state));
+  const needsAttentionCount = agents.filter(a => a.needsAttention === true || a.state === 'waiting_for_approval' || a.state === 'waiting_for_input').length;
+  const liveSummary = appStatus?.liveSummary || (
+    activeAgents.length
+      ? activeAgents.slice(0, 4).map(a => `${a.agent} ${a.stage || '进行中'}${a.workspace ? `（${a.workspace}）` : ''}`).join('；')
+      : (agents.length ? `${[...new Set(agents.map(a => a.agent))].sort().join('、')} 当前均在待命。` : '当前暂无活跃中的本地编程 Agent。')
+  );
+
+  const snapshot = {
+    schemaVersion: 2,
+    updatedAt: new Date(nowMs).toISOString(),
+    timezone,
+    autoSyncTarget: appStatus?.autoSyncTarget || 'off',
+    autoSyncScope: appStatus?.autoSyncScope || 'urgent_only',
+    liveSummary,
+    activeCount: activeAgents.length,
+    needsAttentionCount,
+    agents,
+    resets: [...resetMap.values()]
+  };
+
+  atomicWriteFile(join(outDir, 'status.json'), `${JSON.stringify(snapshot, null, 2)}\n`, 0o600);
+  atomicWriteFile(join(outDir, 'resets.md'), formatStatusMarkdown(snapshot), 0o600);
+  return snapshot;
+}
+
+async function createAppleReminder(entry) {
+  if (!entry || !entry.resetsAt) return false;
+  const resetDate = new Date(entry.resetsAt);
+  if (Number.isNaN(resetDate.getTime()) || resetDate.getTime() <= Date.now()) return false;
+  const title = !entry.pool || entry.pool === 'Default'
+    ? `${entry.agent} ${entry.window} 额度重置`
+    : `${entry.agent} ${entry.pool} ${entry.window} 额度重置`;
+  const pct = typeof entry.remainingPercent === 'number' ? `${Math.round(entry.remainingPercent)}%` : '待更新';
+  const body = `当前剩余 ${pct}，来源 盏 · Fill`;
+  const epochSeconds = Math.floor(resetDate.getTime() / 1000);
+  const script = [
+    'on run argv',
+    '  set rTitle to item 1 of argv',
+    '  set rBody to item 2 of argv',
+    '  set rEpoch to (item 3 of argv) as integer',
+    '  set baseDate to date "Thursday, January 1, 1970 at 00:00:00"',
+    '  set tzOffset to (time to GMT)',
+    '  set targetDate to baseDate + rEpoch + tzOffset',
+    '  tell application "Reminders"',
+    '    make new reminder with properties {name:rTitle, body:rBody, remind me date:targetDate}',
+    '  end tell',
+    'end run'
+  ].join('\n');
+  const res = await defaultRunCommand('/usr/bin/osascript', ['-e', script, title, body, String(epochSeconds)], { timeoutMs: 8000 });
+  return res.code === 0;
+}
+
+async function drainReminderSyncRequests({ home = homedir(), stateDir = null, snapshot = null } = {}) {
+  const dedupPath = join(home, '.fill', 'reminders-synced.json');
+  const seen = new Set(Array.isArray(readJSON(dedupPath)) ? readJSON(dedupPath) : []);
+  const pendingEntries = [];
+
+  if (stateDir) {
+    const reqPath = join(stateDir, 'reminder-sync-requests.json');
+    if (existsSync(reqPath)) {
+      const requested = readJSON(reqPath);
+      try { unlinkSync(reqPath); } catch {}
+      if (Array.isArray(requested)) {
+        for (const item of requested) pendingEntries.push({ entry: item, force: true });
+      }
+    }
+  }
+
+  if (snapshot && snapshot.autoSyncTarget === 'reminders' && Array.isArray(snapshot.resets)) {
+    const nowMs = Date.now();
+    for (const item of snapshot.resets) {
+      if (!item?.resetsAt) continue;
+      const ms = Date.parse(item.resetsAt);
+      if (!Number.isFinite(ms) || ms <= nowMs) continue;
+      if (snapshot.autoSyncScope !== 'all_windows' && (typeof item.remainingPercent !== 'number' || item.remainingPercent >= 20)) continue;
+      const key = `${item.id}|${Math.floor(ms / 60000)}`;
+      if (!seen.has(key)) pendingEntries.push({ entry: item, force: false, key });
+    }
+  }
+
+  let changed = false;
+  for (const job of pendingEntries) {
+    const ok = await createAppleReminder(job.entry);
+    if (ok && job.key) {
+      seen.add(job.key);
+      changed = true;
+    }
+  }
+  if (changed) {
+    atomicWriteFile(dedupPath, `${JSON.stringify([...seen].slice(-120))}\n`, 0o600);
+  }
+}
+
 export function saveCodexSnapshotMonotonic(codexVaultDir, fingerprint, rawAuthText, parsedAuth) {
   if (!fingerprintPattern.test(fingerprint)) return false;
   const targetPath = join(codexVaultDir, `${fingerprint}.json`);
@@ -1307,16 +1658,31 @@ export function createAccountHelper(stateDir, options = {}) {
     }
   }
 
+  const directBridgeDir = options.directBridgeDir || join(home, '.fill', 'agent-bridge');
+
+  function mirrorAntigravityQuota(result, errorCode = null) {
+    try { writeDirectAntigravityQuota(stateDir, result, errorCode); } catch {}
+    try { writeDirectAntigravityQuota(directBridgeDir, result, errorCode); } catch {}
+  }
+
   async function refreshActiveAntigravityQuota(activeFp) {
-    if (!activeFp) return null;
     const agyBin = findBinary('agy');
     if (!agyBin) return null;
     const res = await runCommand(agyBin, ['usage', '--json'], { timeoutMs: 10_000 });
-    if (res.code !== 0) return null;
+    if (res.code !== 0) {
+      const stderr = String(res.stderr || '');
+      const reason = /\b401\b|unauthenticated|sign in|login required/i.test(stderr) ? 'signedOut'
+        : /\b429\b|rate|resource_exhausted/i.test(stderr) ? 'rateLimited'
+        : /timeout|timed out/i.test(stderr) ? 'timeout'
+        : /ENOTFOUND|ECONN|offline|network/i.test(stderr) ? 'offline' : 'commandFailed';
+      mirrorAntigravityQuota(null, reason);
+      return null;
+    }
     try {
       const parsed = JSON.parse(res.stdout);
+      mirrorAntigravityQuota(parsed);
       const reading = parseAntigravityUsageResponse(parsed);
-      if (reading) {
+      if (reading && activeFp) {
         latestProbe.antigravityAccountQuotas = {
           ...latestProbe.antigravityAccountQuotas,
           [activeFp]: reading
@@ -1324,6 +1690,7 @@ export function createAccountHelper(stateDir, options = {}) {
       }
       return reading;
     } catch {
+      mirrorAntigravityQuota(null, 'invalid');
       return null;
     }
   }
@@ -1384,7 +1751,7 @@ export function createAccountHelper(stateDir, options = {}) {
     if (refreshCodexInProbe && (refreshQuotas || Date.now() - lastQuotaRefreshMs >= codexQuotaRefreshIntervalMs)) {
       await Promise.all([
         refreshAllCodexQuotas({ force: refreshQuotas }).then(() => publish()),
-        agyFingerprint ? refreshActiveAntigravityQuota(agyFingerprint).then(() => publish()) : Promise.resolve()
+        agyBin ? refreshActiveAntigravityQuota(agyFingerprint).then(() => publish()) : Promise.resolve()
       ]);
       publish();
     }
@@ -1918,6 +2285,10 @@ function startDaemon(stateDir) {
   process.once('exit', () => releaseDirLock(daemonLockPath));
   let helper;
   const check = () => {
+    try {
+      const snap = exportFillStatusToHome({ stateDir });
+      drainReminderSyncRequests({ stateDir, snapshot: snap }).catch(() => {});
+    } catch {}
     if (!allowsAccountWork(stateDir)) return;
     helper ??= createAccountHelper(stateDir);
     helper.drain().catch(() => {});
@@ -1938,7 +2309,7 @@ function startDaemon(stateDir) {
   let watcher = null;
   try {
     watcher = watch(stateDir, (_, filename) => {
-      if (!filename || filename === requestFileName || filename === modulePolicyName) trigger();
+      if (!filename || filename === requestFileName || filename === modulePolicyName || filename === 'status.json' || filename === 'reminder-sync-requests.json') trigger();
     });
     watcher.on('error', () => {});
   } catch {
@@ -1955,6 +2326,41 @@ function startDaemon(stateDir) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--refresh-antigravity-once')) {
+    const agyBin = locateBinary('agy', homedir());
+    if (!agyBin) {
+      process.stderr.write('agy binary not found\n');
+      process.exit(1);
+    }
+    const bridgeDir = process.env.FILL_ANTIGRAVITY_QUOTA_DIR || join(homedir(), '.fill', 'agent-bridge');
+    const containerDirs = [
+      join(homedir(), 'Library', 'Containers', 'com.eliomoss.tokenfield', 'Data', 'Library', 'Application Support', 'Tokenfield'),
+      join(homedir(), 'Library', 'Containers', 'app.fill.quota', 'Data', 'Library', 'Application Support', 'Fill')
+    ].filter(d => existsSync(d));
+    const res = await defaultRunCommand(agyBin, ['usage', '--json'], { timeoutMs: 10_000 });
+    if (res.code !== 0) {
+      writeDirectAntigravityQuota(bridgeDir, null, 'commandFailed');
+      for (const dir of containerDirs) { try { writeDirectAntigravityQuota(dir, null, 'commandFailed'); } catch {} }
+      process.exit(1);
+    }
+    const parsed = JSON.parse(res.stdout);
+    const snap = writeDirectAntigravityQuota(bridgeDir, parsed);
+    if (!snap) process.exit(1);
+    for (const dir of containerDirs) { try { writeDirectAntigravityQuota(dir, parsed); } catch {} }
+    try { exportFillStatusToHome({ bridgeDir }); } catch {}
+    process.stdout.write(JSON.stringify(snap) + '\n');
+    process.exit(0);
+  }
+  if (process.argv.includes('--export-status-once') || process.argv.includes('--status-text')) {
+    const bridgeDir = process.env.FILL_ANTIGRAVITY_QUOTA_DIR || join(homedir(), '.fill', 'agent-bridge');
+    const snap = exportFillStatusToHome({ bridgeDir });
+    if (process.argv.includes('--status-text')) {
+      process.stdout.write(formatStatusText(snap) + '\n');
+    } else {
+      process.stdout.write(JSON.stringify(snap, null, 2) + '\n');
+    }
+    process.exit(0);
+  }
   const stateDir = process.argv[2];
   if (!stateDir) {
     process.stderr.write('Usage: fill-account-helper.mjs <state-directory>\n');

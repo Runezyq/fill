@@ -1,175 +1,252 @@
 import SwiftUI
 import FillCore
+#if os(macOS)
+import UniformTypeIdentifiers
+#endif
 
 struct AboutView: View {
     @Environment(AppUpdateService.self) private var updateService
+    @Environment(AppStore.self) private var store
     @Environment(\.openURL) private var openURL
+    #if os(macOS)
+    @State private var launchAndDock = MacLaunchAndDockManager.shared
+    #endif
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
     }
-
     private var build: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
     }
 
     var body: some View {
-        Form {
-            Section("盏 · Fill") {
-                Text("查看编程助手的任务进度、剩余额度和 API 花费，记录订阅与续费。")
-                LabeledContent("版本", value: "\(version) (\(build))")
-                HStack {
-                    Button {
-                        Task { await updateService.checkNow() }
-                    } label: {
-                        Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+        #if os(macOS)
+        DetailPageScaffold(title: "关于", subtitle: "盏 · Fill \(version)（\(build)）") {
+            DetailSectionCard(title: "盏 · Fill") {
+                DetailBodyText("查看编程助手的任务进度、剩余额度和 API 花费，记录订阅与续费。")
+                Divider()
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("版本").font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: "\(version) (\(build))")
+                            .font(.callout.weight(.medium)).monospacedDigit()
                     }
-                    .disabled(updateService.state == .checking)
-
                     Spacer()
-
-                    switch updateService.state {
-                    case .idle:
-                        Text("点击检查官网最新版").font(.caption).foregroundStyle(.secondary)
-                    case .checking:
-                        ProgressView().controlSize(.small)
-                    case .upToDate(let v, _):
-                        Label("已是最新版 \(v)", systemImage: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(BrandPalette.signal)
-                    case .updateAvailable(let manifest):
-                        Button("下载 \(manifest.version) ↗") {
-                            if let url = URL(string: manifest.downloadURL) {
-                                openURL(url)
-                            }
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(BrandPalette.accent)
-                    case .failed(let message):
-                        Text(message).font(.caption).foregroundStyle(.secondary)
-                    }
+                    updateControl
                 }
                 if case .updateAvailable(let manifest) = updateService.state, !manifest.notes.isEmpty {
+                    Divider()
                     VStack(alignment: .leading, spacing: 4) {
                         Text("发现新版本 \(manifest.version)（Build \(manifest.build) · \(manifest.releasedAt)）")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(BrandPalette.accent)
+                            .foregroundStyle(BrandPalette.studioSky)
                         ForEach(manifest.notes, id: \.self) { note in
                             Text("· \(note)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.vertical, 2)
                 }
             }
-            Section("官网与源码") {
+            DetailSectionCard(title: "作者手记") {
+                VStack(alignment: .leading, spacing: 10) {
+                    DetailBodyText("做「盏」最初只是想把自己每天看 Agent 进度、查额度这件事打磨顺手。以前一直守着「如无必要，勿增实体」的底线，后来慢慢觉得，在克制之外给工具留一点生活里的温度和趣味，它才像摆在桌边的一只活的器物，而不是冷冰冰的代码。")
+                    DetailBodyText("如果你在日常使用里冒出什么有意思的点子，或者碰到任何小毛病，都很欢迎来一起聊。")
+                }
+                Divider()
+                Link(destination: URL(string: "https://github.com/Runezyq/fill/issues")!) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "ladybug").frame(width: 20)
+                        Text("反馈问题或提建议").font(.callout.weight(.medium))
+                        Spacer()
+                        Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(.primary)
+            }
+            DetailSectionCard(title: "官网与源码") {
+                linkRow("Fill 官网", url: "https://runezyq.github.io/fill/")
+                Divider()
+                linkRow("GitHub", url: "https://github.com/Runezyq/fill")
+            }
+            launchSection
+        }
+        .task { launchAndDock.refreshLaunchStatus() }
+        #else
+        EditorScroll(maxWidth: 660) {
+            EditorCard(title: "盏 · Fill") {
+                DetailBodyText("查看编程助手的任务进度、剩余额度和 API 花费，记录订阅与续费。")
+                Divider()
+                EditorRow(title: "版本") {
+                    Text(verbatim: "\(version) (\(build))").font(.callout.weight(.medium)).monospacedDigit()
+                }
+                Divider()
+                Button {
+                    Task { await updateService.checkNow() }
+                } label: {
+                    Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .disabled(updateService.state == .checking)
+                updateNotes
+            }
+            authorCard
+            EditorCard(title: "官网与源码") {
                 Link("Fill 官网", destination: URL(string: "https://runezyq.github.io/fill/")!)
+                Divider()
                 Link("GitHub", destination: URL(string: "https://github.com/Runezyq/fill")!)
             }
-        }
-        .nativeGroupedForm()
-        .scrollContentBackground(.hidden)
-        .background { AppBackdrop() }
-        .localizedNavigationTitle("关于应用").nativeInlineTitle()
-    }
-}
-
-struct DisclaimerView: View {
-    let catalog: Catalog
-
-    var body: some View {
-        Form {
-            Section("只读监测与估算说明") {
-                Text("实时任务进度、额度剩余百分比、重置倒计时与 12 周热力图均基于本机公开元数据、用户手动配置与参考汇率推算，仅供参考，不代表各 AI 服务商的官方账单或可用额度承诺。")
-                Text("价格来自本机价格目录，未保证与官网实时同步。服务商随时可能调整套餐、限额策略与定价，请以各服务商官方页面与实际扣款账单为准。")
-                #if os(macOS)
-                NavigationLink("查看价格来源", value: MacDetailRoute.pricingSources)
-                    .accessibilityIdentifier("disclaimer.sources")
-                #else
-                NavigationLink("查看价格来源") { PricingSourcesView(catalog: catalog) }
-                    .accessibilityIdentifier("disclaimer.sources")
-                #endif
-            }
-            Section("第三方工具兼容性") {
-                Text("本应用以只读方式兼容监测 Codex、Antigravity、Claude Code、Gemini CLI、Cursor 及用户自行配置的自定义插件目录。上述第三方工具升级后若改变本地日志结构或目录规范，可能导致部分指标暂时无法读取或显示偏差。")
-                Text("自定义插件路径与外部 Webhook 地址由用户自主填写与授权，请仅配置您信任的本机目录与接收端。")
-            }
-            Section("通知、手机推送与自动化钩子") {
-                Text("系统提醒、手机推送哨兵（Bark / 飞书 / 钉钉 / 企业微信 / 自定义 Webhook）与 Apple 快捷指令钩子受系统通知权限、网络状况、第三方平台限流及省电策略影响，不保证 100% 必达或实时送达，不构成生产环境告警 SLA，请勿将其作为唯一关键告警依赖。")
-            }
-            Section("本机数据与导出分享责任") {
-                Text("账本、设置和复盘记录默认保存在设备上。开发者无法查看或找回这些数据。")
-                Text("脱敏复盘支持导出 Markdown 与 PNG 图片；在对外分享前，请您再次核对其中包含的会话标题、工具分布与金额统计是否适合公开。")
-            }
-            Section("品牌归属与独立声明") {
-                Text("OpenAI、ChatGPT、Codex、Anthropic、Claude、Google、Gemini、Antigravity、Cursor 及其他服务商名称、商标与图标均归各自权利人所有，仅用于识别对应工具。盏 · Fill 是独立应用，与上述任何服务商无官方合作、背书或从属关系。")
-                Text("使用本应用不影响您与各服务商之间已签署的服务条款；如因不可抗力、第三方接口变更或使用方式不当导致的间接损失，本应用按「现状（AS IS）」提供，不承担超出法律强制规定范围的责任。")
-            }
-        }
-        .nativeGroupedForm()
-        .scrollContentBackground(.hidden)
-        .background { AppBackdrop() }
-        .localizedNavigationTitle("免责声明").nativeInlineTitle()
-    }
-}
-
-struct PrivacyView: View {
-    var body: some View {
-        Form {
-            Section("本机记录") {
-                Text("账号、金额、日期和用量保存在你的设备上。应用不收集这些记录，也没有开发者自建服务器。")
-            }
-            Section("自动汇率") {
-                Text("自动模式向 Frankfurter 请求 ECB 的公开参考汇率，不发送账号、金额、用量或 Codex 数据。可在设置中切换为手动或自定义币种；断网时继续使用上次汇率。")
-            }
-            #if os(macOS)
-            Section("Codex 额度趋势") {
-                Text("默认不保存额度历史。你开启趋势后，仅在本机保留额度比例、窗口与时间，最多 30 天；可暂停或清空。记录较密集时优先保留较近的观测。")
-                Text("不会保存聊天、任务标题、项目路径或登录凭据，趋势不经账本同步到 iCloud。目录摘要用于区分来源，不代表账号身份；切换 Codex 账号后需要重新确认。")
-            }
-            #endif
-            Section("iCloud 同步") {
-                Text("启用后，记录同步至你的 iCloud 私有数据库，供同一 Apple 账号的设备使用。离线时先保存在本机，重新联网并打开应用后继续同步。")
-                Text("外观和通知授权分别保留在各台设备。当前是否可用，请查看设置中的 iCloud 状态。")
-            }
-            Section("导出与分享") {
-                #if os(macOS)
-                Text("邮箱和套餐仅供本机账号页显示，不写入分享卡片。")
-                Text("打开主页卡片时，盏会通过已登录的 GitHub CLI 查询用户名和同名仓库。首次公开前可检查每个文件，确认后才会按设置更新。")
-                #else
-                Text("分享月报前可预览金额和署名。")
-                #endif
-            }
-        }
-        .nativeGroupedForm()
-        .scrollContentBackground(.hidden)
-        .background { AppBackdrop() }
-        .localizedNavigationTitle("数据隐私").nativeInlineTitle()
-    }
-}
-
-struct PricingSourcesView: View {
-    let catalog: Catalog
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(catalog.providers.filter { provider in
-                    catalog.plans.contains { $0.provider == provider.key } || catalog.models.contains { $0.provider == provider.key }
-                }) { provider in
-                    if let source = catalog.plans.first(where: { $0.provider == provider.key })?.source ?? catalog.models.first(where: { $0.provider == provider.key })?.source,
-                       let url = URL(string: source) {
-                        Link(destination: url) { Label(provider.name, systemImage: "arrow.up.right.square") }
+            EditorCard(title: "价格目录") {
+                NavigationLink {
+                    PricingCatalogSettingsView(service: store.pricing)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "tag").frame(width: 22)
+                        Text("价格目录").font(.callout.weight(.medium))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                     }
+                    .foregroundStyle(.primary)
+                    .contentShape(Rectangle())
                 }
-            } header: { Text("服务商官网") } footer: {
-                Text("最近核对：\(catalog.latestCheck)。")
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.pricing")
             }
         }
-        .nativeGroupedForm()
-        .scrollContentBackground(.hidden)
-        .background { AppBackdrop() }
-        .localizedNavigationTitle("价格来源").nativeInlineTitle()
+        .localizedNavigationTitle("关于应用").nativeInlineTitle()
+        #endif
+    }
+
+    #if os(macOS)
+    private var launchSection: some View {
+        DetailSectionCard(title: "启动") {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("隐藏程序坞图标").font(.subheadline.weight(.medium))
+                    Text("从菜单栏打开主窗口").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 10)
+                Toggle("", isOn: Binding(get: { launchAndDock.hideDockIcon }, set: { launchAndDock.hideDockIcon = $0 }))
+                    .labelsHidden().toggleStyle(.switch)
+                    .accessibilityIdentifier("settings.hide-dock-icon")
+            }
+            Divider()
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("登录时启动").font(.subheadline.weight(.medium))
+                    Text(verbatim: AppLocalization.localize(launchAndDock.launchStatusSummary))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 10)
+                Toggle("", isOn: Binding(get: { launchAndDock.isLaunchAtLoginEnabled }, set: { enabled in
+                    Task { await launchAndDock.setLaunchAtLogin(enabled) }
+                }))
+                .labelsHidden().toggleStyle(.switch)
+                .disabled(launchAndDock.isUpdatingLaunch)
+                .accessibilityIdentifier("settings.launch-at-login")
+            }
+            if launchAndDock.requiresSystemApproval {
+                HStack {
+                    Text("需要在系统登录项中允许开启").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("打开登录项设置") { launchAndDock.openSystemLoginItemsSettings() }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                }
+            }
+            if let launchIssue = launchAndDock.launchIssue {
+                Label(launchIssue, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+    #endif
+
+    @ViewBuilder private var updateControl: some View {
+        Button {
+            if let release = updateService.availableRelease, let url = URL(string: release.downloadURL) {
+                openURL(url)
+            } else {
+                Task { await updateService.checkNow() }
+            }
+        } label: {
+            switch updateService.state {
+            case .checking:
+                HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("检查中…") }
+            case .upToDate:
+                Label("已是最新", systemImage: "checkmark.circle.fill").foregroundStyle(BrandPalette.signal)
+            case .updateAvailable(let release):
+                Label("有新版 \(release.version) ↗", systemImage: "arrow.down.circle.fill").foregroundStyle(BrandPalette.studioSky)
+            case .failed:
+                Label("重试检查", systemImage: "arrow.clockwise").foregroundStyle(.secondary)
+            case .idle:
+                Label("检查更新", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(BrandPalette.studioSky)
+            }
+        }
+        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+    }
+
+    @ViewBuilder private var updateStatusText: some View {
+        switch updateService.state {
+        case .idle: Text("点击检查官网最新版").font(.caption).foregroundStyle(.secondary)
+        case .checking: ProgressView().controlSize(.small)
+        case .upToDate(let v, _):
+            Label("已是最新版 \(v)", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(BrandPalette.signal)
+        case .updateAvailable(let manifest):
+            Button("下载 \(manifest.version) ↗") {
+                if let url = URL(string: manifest.downloadURL) { openURL(url) }
+            }.font(.caption.weight(.semibold)).foregroundStyle(BrandPalette.accent)
+        case .failed(let message): Text(message).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var updateNotes: some View {
+        if case .updateAvailable(let manifest) = updateService.state, !manifest.notes.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("发现新版本 \(manifest.version)（Build \(manifest.build) · \(manifest.releasedAt)）")
+                    .font(.caption.weight(.semibold)).foregroundStyle(BrandPalette.accent)
+                ForEach(manifest.notes, id: \.self) { note in
+                    Text("· \(note)").font(.caption).foregroundStyle(.secondary)
+                }
+            }.padding(.vertical, 2)
+        }
+    }
+
+    private var authorCard: some View {
+        EditorCard(title: "作者手记") {
+            DetailBodyText("做「盏」最初只是想把自己每天看 Agent 进度、查额度这件事打磨顺手。以前一直守着「如无必要，勿增实体」的底线，后来慢慢觉得，在克制之外给工具留一点生活里的温度和趣味，它才像摆在桌边的一只活的器物，而不是冷冰冰的代码。")
+            DetailBodyText("如果你在日常使用里冒出什么有意思的点子，或者碰到任何小毛病，都很欢迎来一起聊。")
+            Divider()
+            Link(destination: URL(string: "https://github.com/Runezyq/fill/issues")!) {
+                Label("反馈问题或提建议", systemImage: "ladybug")
+            }
+        }
+    }
+
+    @ViewBuilder private var authorSection: some View {
+        Section("作者手记") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("做「盏」最初只是想把自己每天看 Agent 进度、查额度这件事打磨顺手。以前一直守着「如无必要，勿增实体」的底线，后来慢慢觉得，在克制之外给工具留一点生活里的温度和趣味，它才像摆在桌边的一只活的器物，而不是冷冰冰的代码。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("如果你在日常使用里冒出什么有意思的点子，或者碰到任何小毛病，都很欢迎来一起聊。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.padding(.vertical, 2)
+            Link(destination: URL(string: "https://github.com/Runezyq/fill/issues")!) {
+                Label("反馈问题或提建议", systemImage: "ladybug")
+            }
+        }
+    }
+
+    private func linkRow(_ title: String, url: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            HStack(spacing: 10) {
+                Image(systemName: "globe").frame(width: 20)
+                Text(LocalizedStringKey(title)).font(.callout.weight(.medium))
+                Spacer()
+                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(.primary)
     }
 }

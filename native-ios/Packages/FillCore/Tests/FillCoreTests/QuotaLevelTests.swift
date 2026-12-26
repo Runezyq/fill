@@ -66,4 +66,12 @@ final class QuotaLevelTests: XCTestCase {
         XCTAssertNil(selected(last))
         XCTAssertEqual(last.samples.first?.remaining, 31)
     }
+
+    func testWaterLevelUsesTightestSourceAcrossAllReportedAgents() {
+        XCTAssertEqual(QuotaWaterLevel.remaining([83, 100, 0]), 0)
+        XCTAssertEqual(QuotaWaterLevel.remaining([83, nil, 92]), 83)
+        XCTAssertNil(QuotaWaterLevel.remaining([nil, nil]))
+        XCTAssertNil(QuotaWaterLevel.remaining([]))
+        XCTAssertEqual(QuotaWaterLevel.remaining([.nan, .infinity, 120, -4]), 0)
+    }
 }

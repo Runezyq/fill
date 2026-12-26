@@ -90,16 +90,158 @@ enum FillMotion {
 
 #if os(macOS)
 enum WorkspaceMetrics {
-    static let controlHeight: CGFloat = 46
-    static let selectorWidth: CGFloat = 270
-    static let inset: CGFloat = 22
-    static let radius: CGFloat = 18
-    static let rowGap: CGFloat = 20
+    static let controlHeight: CGFloat = 40
+    static let selectorWidth: CGFloat = 272
+    static let inset: CGFloat = FillDesignTokens.space5
+    static let radius: CGFloat = FillDesignTokens.radiusLG
+    static let rowGap: CGFloat = FillDesignTokens.space5
 
-    // Generous native macOS horizontal safe margins (34–44pt on each side) at all window sizes.
+    /// DESIGN.md strict IBM Carbon horizontal safe margin (24pt on Medium/Expanded, 32pt on ultra-wide).
+    static func margin(_ available: CGFloat) -> CGFloat {
+        available >= 1280 ? FillDesignTokens.space7 : FillDesignTokens.space6
+    }
+
     static func width(_ available: CGFloat) -> CGFloat {
-        let margin = min(44, max(34, available * 0.045))
-        return max(1, min(1040, available - 2 * margin))
+        max(1, available - 2 * margin(available))
+    }
+
+    static func gutter(_ width: CGFloat) -> CGFloat {
+        FillDesignTokens.space5
+    }
+}
+
+/// 12-column responsive Bento grid matching Yado's full-viewport density.
+struct BentoGrid {
+    let width: CGFloat
+    var gutter: CGFloat { WorkspaceMetrics.gutter(width) }
+    var col: CGFloat { max(1, (width - 11 * gutter) / 12) }
+
+    func span(_ n: Int) -> CGFloat {
+        guard n > 0 else { return 0 }
+        return CGFloat(n) * col + CGFloat(n - 1) * gutter
+    }
+
+    static func clamp(_ value: CGFloat, min minVal: CGFloat, max maxVal: CGFloat) -> CGFloat {
+        Swift.min(maxVal, Swift.max(minVal, value))
+    }
+}
+
+/// DESIGN.md unified instrument metrics (strict Carbon 16pt split gap & 16/12pt radius scale).
+enum InstrumentMetrics {
+    static let splitGap: CGFloat = FillDesignTokens.space5
+    static let stageRadius: CGFloat = FillDesignTokens.radiusLG
+    static let insetRadius: CGFloat = FillDesignTokens.radiusMD
+    static let sheetMaxWidth: CGFloat = 768
+
+    static func splitWidths(total: CGFloat, inspectorFraction: CGFloat = 0.38, minInspector: CGFloat = 296, maxInspector: CGFloat = 448) -> (stage: CGFloat, inspector: CGFloat) {
+        let usable = max(1, total - splitGap)
+        let idealInspector = usable * inspectorFraction
+        let clampedInspector = BentoGrid.clamp(idealInspector, min: min(minInspector, usable * 0.44), max: min(maxInspector, usable * 0.44))
+        let stage = max(1, usable - clampedInspector)
+        return (stage, clampedInspector)
+    }
+}
+
+/// Recessed flat stone surface (--surface-muted: #F3F0E8 light / #232320 dark) with crisp 1px hairline.
+struct InspectorSurface: View {
+    var radius: CGFloat = InstrumentMetrics.stageRadius
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    var body: some View {
+        let dark = scheme == .dark
+        let strong = contrast == .increased || opaque
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let fill: Color = strong ? Color.nativeCardBackground.opacity(0.85) : BrandPalette.brandTileFill
+        let border: Color = {
+            if strong { return Color.primary.opacity(0.28) }
+            return dark ? Color.white.opacity(0.10) : Color.black.opacity(0.085)
+        }()
+        shape.fill(fill)
+            .overlay {
+                shape.strokeBorder(border, lineWidth: strong ? 1.2 : 1.0)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Crisp white inset card placed inside an `InspectorSurface`.
+struct InspectorInsetCard<Content: View>: View {
+    var padding: CGFloat = 14
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content()
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background { ReadingSurface(radius: InstrumentMetrics.insetRadius, emphasized: false) }
+    }
+}
+
+/// Distributes available vertical space evenly across rows when there are few items,
+/// preventing dead bottom voids inside Bento cards.
+struct FlexRowsLayout: Layout {
+    var minRow: CGFloat = 40
+    var maxRow: CGFloat = 64
+    var spacing: CGFloat = 0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let count = subviews.count
+        guard count > 0 else { return CGSize(width: proposal.width ?? 0, height: 0) }
+        let totalSpacing = spacing * CGFloat(max(0, count - 1))
+        let minTotal = CGFloat(count) * minRow + totalSpacing
+        let maxTotal = CGFloat(count) * maxRow + totalSpacing
+        let width = proposal.width ?? 0
+        guard let proposedHeight = proposal.height, proposedHeight.isFinite else {
+            return CGSize(width: width, height: minTotal)
+        }
+        let height = max(minTotal, min(proposedHeight, maxTotal))
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let count = subviews.count
+        guard count > 0 else { return }
+        let totalSpacing = spacing * CGFloat(max(0, count - 1))
+        let usable = max(0, bounds.height - totalSpacing)
+        let rowHeight = min(maxRow, max(minRow, usable / CGFloat(count)))
+        for (index, subview) in subviews.enumerated() {
+            let y = bounds.minY + CGFloat(index) * (rowHeight + spacing)
+            subview.place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: bounds.width, height: rowHeight)
+            )
+        }
+    }
+}
+
+/// Fits rows evenly with zero scroll when all items fit within available height;
+/// switches to a local `.basedOnSize` ScrollView only when items genuinely overflow.
+struct AdaptiveListBox<Content: View>: View {
+    var minRow: CGFloat = 40
+    var maxRow: CGFloat = 64
+    var spacing: CGFloat = 0
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            FlexRowsLayout(minRow: minRow, maxRow: maxRow, spacing: spacing) {
+                content()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: spacing) {
+                    content()
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 }
 
@@ -260,21 +402,15 @@ struct ReadingSurface: View {
         let strong = contrast == .increased || opaque
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if os(macOS)
-        let fill: Color = {
-            if strong { return Color.nativeCardBackground }
-            if dark { return emphasized ? Color.white.opacity(0.062) : Color.white.opacity(0.042) }
-            return BrandPalette.sheet
-        }()
+        let fill: Color = strong ? Color.nativeCardBackground : BrandPalette.sheet
         let border: Color = {
             if strong { return Color.primary.opacity(0.32) }
-            if dark { return Color.white.opacity(emphasized ? 0.085 : 0.055) }
-            return Color.black.opacity(0.055)
+            if dark { return Color.white.opacity(emphasized ? 0.11 : 0.09) }
+            return Color.black.opacity(emphasized ? 0.095 : 0.08)
         }()
         shape.fill(fill)
-            .shadow(color: strong ? .clear : (dark ? .clear : BrandPalette.brandInk.opacity(0.042)),
-                    radius: emphasized ? 12 : 8, y: emphasized ? 4 : 2.5)
             .overlay {
-                shape.strokeBorder(border, lineWidth: strong ? 1.2 : 0.65)
+                shape.strokeBorder(border, lineWidth: strong ? 1.2 : 1.0)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -406,7 +542,9 @@ struct CohesiveSegmentedBar<Option: Hashable>: View {
 
     private var segments: some View {
         #if os(macOS)
-        GlassSelectionRail(items: items, selection: choice, compact: compact,
+        // Pass raw selection binding directly so GlassSelectionRail drives the exact same
+        // bouncy Liquid Glass slide & drag-lift spring as the top navigation rail.
+        GlassSelectionRail(items: items, selection: $selection, compact: compact,
                            title: { Text(LocalizedStringKey($0.title)) }) { item in
             HStack(spacing: 6) {
                 if let symbol = item.symbol {
@@ -456,29 +594,28 @@ struct ContinuumGlassButtonStyle: PrimitiveButtonStyle {
         #if os(macOS)
         let resolvedSize = size ?? inheritedSize
         let isSmall = resolvedSize == .small || resolvedSize == .mini
-        let hPad: CGFloat = isSmall ? 11 : 14
-        let height: CGFloat = isSmall ? 27 : 31
+        let hPad: CGFloat = isSmall ? FillDesignTokens.space4 : FillDesignTokens.space5
+        let height: CGFloat = isSmall ? 28 : 32
         let font: Font = isSmall ? .callout.weight(prominent ? .semibold : .medium)
                                  : .subheadline.weight(prominent ? .semibold : .medium)
         let isDestructive = configuration.role == .destructive
         let fg: Color = {
             if isDestructive { return prominent ? Color.white : BrandPalette.critical }
             if prominent { return BrandPalette.pillActiveInk }
-            return Color.primary
+            return BrandPalette.ink
         }()
         let bg: Color = {
             if isDestructive {
                 return prominent ? BrandPalette.critical : BrandPalette.critical.opacity(scheme == .dark ? 0.16 : 0.10)
             }
             if prominent { return BrandPalette.pillActiveFill }
-            if scheme == .dark { return Color.white.opacity(reduceTransparency ? 0.14 : 0.085) }
-            return Color.black.opacity(reduceTransparency ? 0.09 : 0.055)
+            return BrandPalette.sheet
         }()
         let border: Color = {
             if isDestructive { return prominent ? .clear : BrandPalette.critical.opacity(0.32) }
             if prominent { return .clear }
             if contrast == .increased { return Color.primary.opacity(0.34) }
-            return scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.10)
+            return scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.14)
         }()
 
         Button(action: configuration.trigger) {
@@ -588,12 +725,59 @@ struct WorkspacePane<Header: View, Content: View>: View {
         .background(Color.clear)
     }
 }
+/// Single-screen, non-scrolling workspace container aligned to Apple HIG Deference & Carbon spacing.
+struct FixedWorkspacePane<Header: View, Content: View>: View {
+    var headerHeight: CGFloat = WorkspaceMetrics.controlHeight
+    @ViewBuilder var header: () -> Header
+    @ViewBuilder var content: (CGFloat, CGFloat) -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let margin = WorkspaceMetrics.margin(proxy.size.width)
+            let width = WorkspaceMetrics.width(proxy.size.width)
+            let topPad: CGFloat = 6
+            let headerGap: CGFloat = 12
+            let bodyHeight = max(200, proxy.size.height - topPad - headerHeight - headerGap - margin)
+            VStack(spacing: 0) {
+                header()
+                    .frame(width: width, height: headerHeight, alignment: .leading)
+                    .padding(.top, topPad)
+                    .padding(.bottom, headerGap)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .zIndex(1)
+                content(width, bodyHeight)
+                    .frame(width: width, height: bodyHeight, alignment: .topLeading)
+                    .padding(.bottom, margin)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+        }
+        .background(Color.clear)
+    }
+}
+
+/// Compact 34pt inline action bar without repeating the active top-bar tab name.
+struct WorkspaceActionStrip<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: () -> Leading
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            leading()
+                .frame(minWidth: 0, alignment: .leading)
+            Spacer(minLength: 8)
+            HStack(spacing: 8) { trailing() }
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
+    }
+}
 #endif
 
 // MARK: - Monochrome Capsule Quota Meter & Precision Circular Ring Gauge
 
-/// Quiet monochrome capsule rail for remaining quota percentages (Direction A: Liquid Paper).
-/// Switches to `BrandPalette.warning` only when remaining is at or below `warningThreshold`.
+/// Quiet monochrome capsule rail for remaining quota percentages.
+/// Abundant (>=40%) uses calm ink; tight (15-40%) ochre; critical (<15%) cinnabar; nil uses dashed standby border.
 struct CapsuleQuotaMeter: View {
     let remaining: Double?
     var height: CGFloat = 6
@@ -609,16 +793,23 @@ struct CapsuleQuotaMeter: View {
 
     var body: some View {
         let highContrast = contrast == .increased
-        let isLow = (clamped ?? 100) <= warningThreshold
-        let fill = isLow ? BrandPalette.warning : BrandPalette.meterFill
+        let fill = BrandPalette.quotaColor(for: clamped)
 
         GeometryReader { proxy in
             let fraction = CGFloat((clamped ?? 0) / 100.0)
             let rawWidth = proxy.size.width * fraction
             let fillWidth = clamped == nil ? 0 : (fraction > 0 ? min(proxy.size.width, max(height, rawWidth)) : 0)
             ZStack(alignment: .leading) {
-                Capsule(style: .continuous)
-                    .fill(BrandPalette.meterTrack(increasedContrast: highContrast))
+                if clamped == nil {
+                    Capsule(style: .continuous)
+                        .strokeBorder(
+                            Color.secondary.opacity(highContrast ? 0.45 : 0.28),
+                            style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                        )
+                } else {
+                    Capsule(style: .continuous)
+                        .fill(BrandPalette.meterTrack(increasedContrast: highContrast))
+                }
                 if clamped != nil && fillWidth > 0 {
                     Capsule(style: .continuous)
                         .fill(fill)

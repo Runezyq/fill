@@ -21,6 +21,9 @@ struct MainWindowConfiguration: NSViewRepresentable {
             if window.contentMinSize != minimum { window.contentMinSize = minimum }
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
+            window.toolbarStyle = .unified
+            window.toolbar?.showsBaselineSeparator = false
+            window.isMovableByWindowBackground = false
             window.styleMask.insert(.fullSizeContentView)
             #if DEBUG
             if !reported, Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
@@ -31,7 +34,10 @@ struct MainWindowConfiguration: NSViewRepresentable {
                 }
                 switch ProcessInfo.processInfo.environment["FILL_PREVIEW_SCREEN"] {
                 case "workspace-compact": window.setContentSize(minimum)
+                case "workspace-1000": window.setContentSize(NSSize(width: 1000, height: 660))
                 case "workspace-wide": window.setContentSize(NSSize(width: 1120, height: 720))
+                case "workspace-1440": window.setContentSize(NSSize(width: 1440, height: 900))
+                case "workspace-1920": window.setContentSize(NSSize(width: 1920, height: 1080))
                 default: break
                 }
                 if let snapPath = ProcessInfo.processInfo.environment["FILL_SNAPSHOT_FILE"], !snapPath.isEmpty {

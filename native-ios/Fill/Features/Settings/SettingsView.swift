@@ -15,23 +15,18 @@ struct SettingsView: View {
     @Environment(\.reopenWelcome) private var reopenWelcome
     #if os(macOS)
     @Environment(DynamicIslandPreferences.self) private var island
-    @Environment(CodexMenuBarPreferences.self) private var menuBarPreferences
     @Environment(AgentVisibilityPreferences.self) private var agentVisibility
     @Environment(AgentBridgeMonitorStore.self) private var agentBridge
     @Environment(ThirdPartyAgentPricingStore.self) private var thirdPartyPricing
-    @Environment(DataTransparencyAuditStore.self) private var dataAudit
-    @State private var selectingSyncFolder = false
-    @State private var candidateSyncFolder: URL?
-    @State private var confirmingSyncFolder = false
-    @State private var syncPickerIssue: String?
+    @Environment(\.fillOpenDetail) private var openDetail
     @State private var showingQuotaAlerts = false
     @State private var showingCustomCurrencySheet = false
-    @State private var showingDataAudit = false
     @State private var editingAgentSource: DevTaskSource?
     @State private var editingAgentDisplayName = ""
     @State private var editingAgentShortTag = ""
     @State private var editingPricingAgent: DiscoveredThirdPartyAgent?
-    @State private var launchAndDock = MacLaunchAndDockManager.shared
+    @State private var agentBridgeFeedback: String?
+    @State private var resetAutoSyncTarget: ResetAutoSyncTarget = QuotaResetAgentBridge.autoSyncTarget
 
     private enum DisplayCurrencyTab: Hashable {
         case cny, usd, custom
@@ -61,7 +56,6 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage(AppLocalization.storageKey) private var appLanguage = "system"
     @AppStorage("features.billing-planning.enabled.v1") private var billingPlanningEnabled = true
-    @AppStorage("features.pro-workspace.enabled.v1") private var proWorkspaceEnabled = true
     @State private var statusText: String?
     @Binding var editing: SettingsEditSession
     private var draft: AppSettings { editing.draft }
@@ -82,7 +76,6 @@ struct SettingsView: View {
             if let value { editing.receive(value) }
             else { editingSettings = nil }
         }
-        .task { launchAndDock.refreshLaunchStatus() }
         #else
         .localizedNavigationTitle("设置")
         .onAppear { editing.receive(store.settings) }
@@ -110,7 +103,6 @@ struct SettingsView: View {
     private enum GroupID { case appearance, system }
     @State private var preferencePane = PreferencePane.general
     @State private var expanded: GroupID? = .appearance
-    @State private var showAdvancedNotifications = false
 
     private var panes: [CohesiveSegmentedBar<PreferencePane>.Item] {
         var result: [CohesiveSegmentedBar<PreferencePane>.Item] = [.init(.general, "通用")]
@@ -120,7 +112,7 @@ struct SettingsView: View {
     }
 
     private var macStudioBody: some View {
-        WorkspacePane {
+        FixedWorkspacePane {
             WorkspacePageMasthead(
                 page: 3,
                 title: "设置",
@@ -134,60 +126,65 @@ struct SettingsView: View {
                 }
                 if panes.count > 1 {
                     CohesiveSegmentedBar(items: panes, selection: $preferencePane,
-                                         expandsHorizontally: true, label: "设置分类", compact: true)
-                        .frame(width: 84 * CGFloat(panes.count))
+                                         expandsHorizontally: false, label: "设置分类", compact: true)
+                        .fixedSize(horizontal: true, vertical: false)
                         .accessibilityIdentifier("settings.pane")
                 }
             }
             .animation(FillMotion.selection(reduceMotion: reduceMotion), value: settingsChanged)
-        } content: { width in
+        } content: { width, height in
+            let deckWidth = min(1020, width)
+            let gap: CGFloat = 12
+            let leftW = (deckWidth - gap) * 0.58
+            let rightW = (deckWidth - gap) - leftW
             WorkspaceDestination(preferencePane) { pane in
-                VStack(alignment: .leading, spacing: 18) {
+                Group {
                     switch pane {
-                    case .agents: macAgentVisibilityCard
-                    case .menu: macIslandAndMenuBarCard
                     case .general:
-                        if FillLaunch.localReview {
-                            Label("本次仅在本机核验，自动发布、远程推送与同步已暂停。正常重启后恢复原设置。", systemImage: "desktopcomputer")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        macGeneralSheet(width: width, height: height)
+                    case .agents:
+                        VStack(spacing: 0) {
+                            HStack(alignment: .top, spacing: gap) {
+                                macAgentVisibilityCard
+                                    .frame(width: leftW, alignment: .topLeading)
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Text("桥接与开放接口")
+                                        .font(.callout.weight(.semibold))
+                                        .foregroundStyle(BrandPalette.ink)
+                                    Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+                                    agentBridgeSettings
+                                }
+                                .padding(18)
+                                .frame(width: rightW, alignment: .topLeading)
+                                .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: false) }
+                            }
+                            .frame(width: deckWidth, alignment: .topLeading)
+                            Spacer(minLength: 0)
                         }
-                        if ModuleLibrary.shared.activity || ModuleLibrary.shared.spending || billingPlanningEnabled {
-                            macUsageAndAlertsCard
-                        }
-                        generalPreferences
-                        macCompactAboutBar
+                        .frame(width: width, height: height, alignment: .top)
+                    case .menu:
+                        macIslandAndMenuBarSheet(width: width, height: height)
                     }
                 }
-                .frame(maxWidth: min(width, 760), alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(width: width, height: height, alignment: .topLeading)
             }
         }
+        #if DEBUG
+        .onAppear {
+            if Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+                switch ProcessInfo.processInfo.environment["FILL_PREVIEW_SUBTAB"] {
+                case "agents": preferencePane = .agents
+                case "menu": preferencePane = .menu
+                default: break
+                }
+            }
+        }
+        #endif
         .onChange(of: panes.map(\.value)) { _, updated in
             if !updated.contains(preferencePane) { preferencePane = .general }
         }
-        .fileImporter(isPresented: $selectingSyncFolder, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            do {
-                syncPickerIssue = nil
-                candidateSyncFolder = try result.get().first
-                confirmingSyncFolder = candidateSyncFolder != nil
-            } catch { syncPickerIssue = "暂时无法选择同步文件夹。" }
-        }
-        .confirmationDialog("连接账本同步文件夹？", isPresented: $confirmingSyncFolder, titleVisibility: .visible) {
-            Button("连接并合并账本") {
-                guard let candidateSyncFolder else { return }
-                Task { await folderSync.connect(candidateSyncFolder, store: store) }
-                self.candidateSyncFolder = nil
-            }
-            Button("取消", role: .cancel) { candidateSyncFolder = nil }
-        } message: {
-            Text("Fill 会在「\(candidateSyncFolder?.lastPathComponent ?? "")」中合并账本与 Codex 额度摘要。请确认这是你自己的私有文件夹。")
-        }
         .workspaceSheet(isPresented: $showingQuotaAlerts) {
             CodexQuotaAlertSettingsView()
-        }
-        .workspaceSheet(isPresented: $showingDataAudit) {
-            DataTransparencyAuditSheet()
         }
         .workspaceSheet(isPresented: $showingCustomCurrencySheet) {
             CustomDisplayCurrencySheet(
@@ -218,37 +215,346 @@ struct SettingsView: View {
         }
     }
 
-    private var generalPreferences: some View {
-        ContinuumCard(padding: 20, cornerRadius: 20) {
-            preferenceGroup(.appearance, name: "外观、语言与货币", symbol: "circle.lefthalf.filled") {
-                macAppearance
-                macLanguageAndCurrency
-                if billingPlanningEnabled {
-                    Divider()
-                    LabeledContent("默认月报署名") {
-                        TextField("选填", text: $editing.draft.handle)
-                            .focused($editingSettings, equals: .handle)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 200)
+    /// Sparse-page Porcelain Sheet (方案 B · 居中静笺): centered up to 780pt so empty space rests on the canvas, never inside hollow boxes.
+    private func macGeneralSheet(width: CGFloat, height: CGFloat) -> some View {
+        let sheetWidth = min(InstrumentMetrics.sheetMaxWidth, width)
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+
+        return VStack(alignment: .center, spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
+                // Row 1: Appearance
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("显示外观").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                        Text("浅色宣纸与深色石板自动随系统切换").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 10)
+                    CohesiveSegmentedBar(items: [.init("system", "跟随系统"),
+                                                 .init("light", "浅色"),
+                                                 .init("dark", "深色")],
+                                         selection: $appearance, expandsHorizontally: false, label: "外观", compact: true)
+                        .fixedSize()
+                        .accessibilityIdentifier("settings.appearance")
+                }
+
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                // Row 2: Language & Default Currency
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("应用语言与默认币种").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                        Text(exchangeRateCaption)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 10)
+                    Picker("应用语言", selection: AppLocalization.languageBinding(for: $appLanguage) { next in
+                        syncDefaultCurrency(for: next)
+                    }) {
+                        Text("跟随系统").tag("system")
+                        Text("简体中文").tag("zh-Hans")
+                        Text(verbatim: "English").tag("en")
+                    }.labelsHidden().pickerStyle(.menu).frame(width: 112)
+                        .accessibilityIdentifier("settings.language")
+
+                    if selectedDisplayCurrencyTab == .custom {
+                        Button("更改…") { showingCustomCurrencySheet = true }
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    }
+                    Picker("默认显示币种", selection: Binding(
+                        get: { selectedDisplayCurrencyTab },
+                        set: { tab in
+                            switch tab {
+                            case .cny: _ = store.setDisplayCurrency(.cny)
+                            case .usd: _ = store.setDisplayCurrency(.usd)
+                            case .custom:
+                                if let existing = store.settings.customDisplayCurrency, !existing.isPrimaryBuiltIn {
+                                    _ = store.setCustomDisplayCurrency(existing)
+                                }
+                                showingCustomCurrencySheet = true
+                            }
+                            editing.receive(store.settings)
+                        }
+                    )) {
+                        Text("人民币 ¥").tag(DisplayCurrencyTab.cny)
+                        Text("美元 $").tag(DisplayCurrencyTab.usd)
+                        Text(store.settings.customDisplayCurrency.map { "自定义 · \($0.code)" } ?? "自定义")
+                            .tag(DisplayCurrencyTab.custom)
+                    }.labelsHidden().pickerStyle(.menu).frame(width: 118)
+                        .accessibilityIdentifier("settings.display-currency")
+
+                    Button {
+                        Task { await exchangeRates.refreshAllRatesIfNeeded(force: true, apply: store.applyExchangeRateTable) }
+                    } label: { Image(systemName: "arrow.clockwise").frame(width: 20, height: 20) }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        .disabled(exchangeRates.isRefreshing)
+                        .help("更新参考汇率")
+                }
+
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                // Row 3: Quota & Reset Notifications
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("额度低位与重置提醒").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                            Text(verbatim: AppLocalization.localize(notifications.macAlertSummary))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        if notifications.authorization == .notDetermined {
+                            Button("开启通知") { Task { await notifications.request(backup: store.backup) } }
+                                .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
+                                .accessibilityIdentifier("settings.notifications")
+                        } else if notifications.isEnabled {
+                            Button("测试通知") { Task { await notifications.sendMacQuotaResetTest() } }
+                                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                                .disabled(notifications.testing)
+                                .accessibilityIdentifier("settings.notifications.test")
+                        }
+                        if ModuleLibrary.shared.activity {
+                            Button("阈值配置") { showingQuotaAlerts = true }
+                                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                                .accessibilityIdentifier("settings.quota-alerts")
+                            Button("审批提醒") { openDetail?(.codexApprovalReminders) }
+                                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                                .accessibilityIdentifier("settings.codex-approval-reminders")
+                        }
+                    }
+                    .task { await notifications.checkMacPermission() }
+
+                    if billingPlanningEnabled {
+                        HStack(spacing: 14) {
+                            HStack(spacing: 6) {
+                                Text("续费提前提醒（小时）").font(.caption).foregroundStyle(.secondary)
+                                TextField("24", value: $editing.draft.remindHours, format: .number)
+                                    .focused($editingSettings, equals: .reminder)
+                                    .textFieldStyle(.roundedBorder)
+                                    .multilineTextAlignment(.trailing)
+                                    .frame(width: 58)
+                                    .accessibilityLabel("提前提醒小时数")
+                            }
+                            Spacer(minLength: 8)
+                            HStack(spacing: 6) {
+                                Text("月报署名").font(.caption).foregroundStyle(.secondary)
+                                TextField("选填", text: $editing.draft.handle)
+                                    .focused($editingSettings, equals: .handle)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 136)
+                            }
+                        }
                     }
                 }
+
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                // Row 4: Personal Agent Open Interface (Dots · Muse · Grok Bot · Things 3 · Shortcuts)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Text("Personal Agent 开放接口（Dots · Muse · Grok Bot）")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(BrandPalette.ink)
+                        Spacer(minLength: 4)
+                        Text(agentBridgeFeedback ?? "本机只读 · 零云端")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(agentBridgeFeedback != nil ? BrandPalette.ink : .secondary)
+                    }
+
+                    Text("自动原子输出 Codex、Antigravity、Claude Code 实时进度与精准重置时间，供本机 Agent、快捷指令与 Things 3 直连。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 10) {
+                        Text("默认同步重置时间")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 6)
+                        CohesiveSegmentedBar(
+                            items: ResetAutoSyncTarget.allCases.map { .init($0, $0.title) },
+                            selection: Binding(
+                                get: { resetAutoSyncTarget },
+                                set: { next in
+                                    resetAutoSyncTarget = next
+                                    QuotaResetAgentBridge.autoSyncTarget = next
+                                    agentBridgeFeedback = next == .off ? "已切为手动" : "默认同步：\(next.title)"
+                                    Task { @MainActor in
+                                        try? await Task.sleep(for: .seconds(2))
+                                        agentBridgeFeedback = nil
+                                    }
+                                }
+                            ),
+                            expandsHorizontally: false,
+                            label: "默认同步重置时间",
+                            compact: true
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    Text(verbatim: "~/.fill/status.json · ~/.fill/resets.md · 快捷指令「获取 AI 当前进度 / 额度重置时间」· things:///add")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background { ReadingSurface(radius: 8, emphasized: false) }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            NotificationCenter.default.post(name: .fillOpenAgentHub, object: nil)
+                        } label: {
+                            Label("打开联动面板", systemImage: "sparkles.rectangle.stack")
+                        }
+                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
+
+                        Button("复制实时进度") {
+                            if QuotaResetAgentBridge.copyLiveProgressForPersonalAgent() {
+                                agentBridgeFeedback = "已复制进度"
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .seconds(2))
+                                    agentBridgeFeedback = nil
+                                }
+                            }
+                        }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+
+                        Button("复制重置时间") {
+                            let resets = QuotaResetAgentBridge.latestSnapshot()?.resets ?? []
+                            if QuotaResetAgentBridge.copyAllForPersonalAgent(resets) {
+                                agentBridgeFeedback = "已复制重置"
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .seconds(2))
+                                    agentBridgeFeedback = nil
+                                }
+                            }
+                        }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(14)
+                .background { InspectorSurface(radius: 14) }
+
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                // Row 5: Compact Version & About Footer
+                HStack(spacing: 10) {
+                    FillMark(remaining: nil).frame(width: 16, height: 16).foregroundStyle(BrandPalette.ink)
+                    Text("盏 · Fill \(version)").font(.caption.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                    if FillLaunch.localReview {
+                        Text("· 核验模式").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 6)
+                    Button {
+                        if let release = updateService.availableRelease, let url = URL(string: release.downloadURL) {
+                            openURL(url)
+                        } else {
+                            Task { await updateService.checkNow() }
+                        }
+                    } label: {
+                        switch updateService.state {
+                        case .checking: Text("检查中…")
+                        case .upToDate: Text("已是最新")
+                        case .updateAvailable(let release): Text("新版 \(release.version) ↗")
+                        case .failed: Text("重试检查")
+                        case .idle: Text("检查更新")
+                        }
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .accessibilityIdentifier("settings.check-updates")
+
+                    Button("欢迎引导") { reopenWelcome?() }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        .accessibilityIdentifier("settings.replay-welcome")
+
+                    Button("关于") { openDetail?(.about) }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        .accessibilityIdentifier("settings.about")
+                }
             }
-            Divider()
-            preferenceGroup(.system, name: "启动与同步", symbol: "macwindow") {
-                macStartup
-                Divider()
-                macLedgerSync
-            }
-            Divider()
-            NavigationLink(value: MacDetailRoute.pricingCatalog) {
-                preferenceLabel(name: "价格目录", symbol: "tag", open: false)
-            }
-            .buttonStyle(WorkspacePressStyle())
-            .accessibilityIdentifier("settings.pricing")
-            Divider()
-            ModuleLibraryButton(introduction: ModuleLibrary.shared.enabled.isEmpty)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .frame(width: sheetWidth, alignment: .topLeading)
+            .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: true) }
+            Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .contain)
+        .frame(width: width, height: height, alignment: .top)
+    }
+
+    private var macAboutBentoCard: some View {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "17"
+        let readiness = AppDistributionReadiness(
+            version: version,
+            build: build,
+            isDeveloperIDSigned: false,
+            sparkleFeedConfigured: false
+        )
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                FillMark(remaining: nil).frame(width: 18, height: 18).foregroundStyle(BrandPalette.ink)
+                Text("盏 · Fill \(version)").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                    .help(readiness.channelSummary)
+                Spacer()
+                if FillLaunch.localReview {
+                    Text("仅本机核验")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                }
+            }
+            Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+            Text(FillLaunch.localReview
+                 ? "本机核验期间已暂停自动发布与远程同步，正常启动后恢复原设置。"
+                 : "本地只读监测各 AI 额度与活动，不上传对话正文与私人凭据。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 8) {
+                Button {
+                    if let release = updateService.availableRelease, let url = URL(string: release.downloadURL) {
+                        openURL(url)
+                    } else {
+                        Task { await updateService.checkNow() }
+                    }
+                } label: {
+                    switch updateService.state {
+                    case .checking:
+                        HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("检查中…") }
+                    case .upToDate:
+                        Label("已是最新", systemImage: "checkmark.circle.fill")
+                    case .updateAvailable(let release):
+                        Label("有新版 \(release.version) ↗", systemImage: "arrow.down.circle.fill")
+                    case .failed:
+                        Label("重试检查", systemImage: "arrow.clockwise")
+                    case .idle:
+                        Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .accessibilityIdentifier("settings.check-updates")
+
+                Spacer(minLength: 4)
+
+                Button("欢迎引导") { reopenWelcome?() }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .accessibilityIdentifier("settings.replay-welcome")
+
+                Button("关于") { openDetail?(.about) }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .accessibilityIdentifier("settings.about")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
     }
 
     private func preferenceLabel(name: LocalizedStringKey, symbol: String, open: Bool) -> some View {
@@ -295,43 +601,11 @@ struct SettingsView: View {
                     .frame(width: 262)
                     .accessibilityIdentifier("settings.appearance")
             }
-            Divider()
-            CodexLogoPicker()
         }
     }
 
     private var macLanguageAndCurrency: some View {
         Group {
-            HStack {
-                Label { Text("主题强调色") } icon: { Image(systemName: "paintpalette").frame(width: 20).foregroundStyle(.primary) }
-                Spacer()
-                Picker("主题强调色", selection: Binding(
-                    get: { BrandThemeStore.shared.tone },
-                    set: { BrandThemeStore.shared.tone = $0 }
-                )) {
-                    ForEach(AppAccentTone.allCases) { tone in Text(LocalizedStringKey(tone.title)).tag(tone) }
-                }.labelsHidden().pickerStyle(.menu).frame(width: 156)
-                    .accessibilityIdentifier("settings.accent-tone")
-            }
-            if BrandThemeStore.shared.tone == .custom {
-                HStack(spacing: 8) {
-                    Text(BrandThemeStore.shared.customHex).font(.callout.monospaced()).foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    ColorPicker(
-                        "自选颜色",
-                        selection: Binding(
-                            get: { BrandThemeStore.shared.customColor },
-                            set: { BrandThemeStore.shared.customColor = $0 }
-                        ),
-                        supportsOpacity: false
-                    )
-                    .labelsHidden()
-                    .help("打开系统取色器，自由选择任意强调色")
-                    .accessibilityIdentifier("settings.accent-custom-picker")
-                }
-                .padding(.top, 2)
-            }
-            Divider()
             HStack {
                 Label { Text("应用语言") } icon: { Image(systemName: "globe").frame(width: 20).foregroundStyle(.primary) }
                 Spacer()
@@ -389,88 +663,35 @@ struct SettingsView: View {
         }
     }
 
-    private var macStartup: some View {
-        Group {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("隐藏程序坞图标").font(.subheadline.weight(.medium))
-                    Text("从菜单栏打开主窗口")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 10)
-                Toggle("", isOn: Binding(get: {
-                    launchAndDock.hideDockIcon
-                }, set: { hidden in
-                    launchAndDock.hideDockIcon = hidden
-                }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .accessibilityIdentifier("settings.hide-dock-icon")
-            }
-
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("登录时启动").font(.subheadline.weight(.medium))
-                    Text(AppLocalization.localize(launchAndDock.launchStatusSummary))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 10)
-                Toggle("", isOn: Binding(get: {
-                    launchAndDock.isLaunchAtLoginEnabled
-                }, set: { enabled in
-                    Task { await launchAndDock.setLaunchAtLogin(enabled) }
-                }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .disabled(launchAndDock.isUpdatingLaunch)
-                .accessibilityIdentifier("settings.launch-at-login")
-            }
-
-            if launchAndDock.requiresSystemApproval {
-                HStack {
-                    Text("需要在系统登录项中允许开启").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("打开登录项设置") { launchAndDock.openSystemLoginItemsSettings() }
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                }
-            }
-            if let launchIssue = launchAndDock.launchIssue {
-                Label(launchIssue, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
-            }
-        }
-    }
-
     private var macAgentVisibilityCard: some View {
         let discovered = agentBridge.discoveredAgents
-        return ContinuumCard(padding: 18, cornerRadius: 18) {
-            let enabledCount = agentVisibility.enabledSources.count +
-                discovered.filter { agentVisibility.isEnabled($0.source) }.count
-            HStack(spacing: 8) {
-                Text("已开启").foregroundStyle(.secondary)
-                Text(verbatim: String(enabledCount)).font(.system(size: 32, weight: .semibold, design: .default))
-                    .contentTransition(.numericText()).monospacedDigit()
-                    .animation(FillMotion.selection(reduceMotion: reduceMotion), value: enabledCount)
-                Text("个 Agent").foregroundStyle(.secondary)
-            }.font(.headline).accessibilityElement(children: .combine)
-            Text(agentVisibility.usesExplicitMonitoring
-                 ? "关闭后暂停读取，保留已授权的目录。"
-                 : "选择在概览、活动、菜单栏和卡片中显示的工具。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        let enabledCount = agentVisibility.enabledSources.count +
+            discovered.filter { agentVisibility.isEnabled($0.source) }.count
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("监测来源")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
+                Text("已开启 \(enabledCount) 个 Agent")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Text(agentVisibility.usesExplicitMonitoring ? "关闭后暂停读取" : "控制概览与菜单栏显示")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
 
-            VStack(spacing: 10) {
+            // ONLY ScrollView in Settings (AdaptiveListBox with .basedOnSize)
+            AdaptiveListBox(minRow: 44, maxRow: 66, spacing: 6) {
                 ForEach([DevTaskSource.codex, .antigravity, .claudeCode], id: \.rawValue) { source in
                     HStack(spacing: 10) {
-                        ToolMark(id: source.rawValue, size: 26)
+                        ToolMark(id: source.rawValue, size: 24)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
                                 Text(agentVisibility.displayName(for: source))
-                                    .font(.subheadline.weight(.medium))
+                                    .font(.callout.weight(.medium))
                                     .lineLimit(1)
                                 Text(agentVisibility.shortTag(for: source))
                                     .font(.caption2.monospaced())
@@ -482,7 +703,7 @@ struct SettingsView: View {
                             Text(LocalizedStringKey(AgentVisibilityPreferences.subtitle(for: source)))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(1)
                         }
                         .layoutPriority(1)
                         Spacer(minLength: 8)
@@ -500,68 +721,21 @@ struct SettingsView: View {
                         Toggle("", isOn: agentVisibility.binding(for: source))
                             .labelsHidden()
                             .toggleStyle(.switch)
+                            .controlSize(.small)
                             .accessibilityIdentifier("settings.agent-visibility.\(source.rawValue)")
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
 
-                if !discovered.isEmpty {
-                    Divider()
-                        .padding(.vertical, 2)
-                    ForEach(discovered) { agent in
-                        discoveredThirdPartyAgentRow(agent)
-                    }
+                ForEach(discovered) { agent in
+                    discoveredThirdPartyAgentRow(agent)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
             }
-            Divider()
-            agentBridgeSettings
-            Divider()
-            dataTransparencyRow
         }
-    }
-
-    private var dataTransparencyRow: some View {
-        HStack(spacing: 10) {
-            Image(systemName: dataAudit.hasIssues ? "exclamationmark.shield.fill" : "checkmark.shield.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(dataAudit.hasIssues ? BrandPalette.warning : BrandPalette.signal)
-                .frame(width: 24, height: 24)
-                .background(
-                    (dataAudit.hasIssues ? BrandPalette.warning : BrandPalette.signal).opacity(0.11),
-                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                )
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("数据源体检与读取透明")
-                        .font(.subheadline.weight(.medium))
-                    if dataAudit.hasIssues {
-                        Text("\(dataAudit.issueCount) 项异常")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(BrandPalette.warning)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(BrandPalette.warning.opacity(0.12), in: Capsule())
-                    } else if let report = dataAudit.report {
-                        Text("\(report.activeNormalCount) 源就绪")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(BrandPalette.signal)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(BrandPalette.signal.opacity(0.10), in: Capsule())
-                    }
-                }
-                Text("核查每个数据源读取路径、字段白名单与 agent-bridge JSON 校验诊断")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            Button("查看清单") {
-                showingDataAudit = true
-            }
-            .buttonStyle(ContinuumGlassButtonStyle(prominent: dataAudit.hasIssues))
-            .controlSize(.small)
-            .accessibilityIdentifier("settings.data-transparency.open")
-        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
     }
 
     private func discoveredThirdPartyAgentRow(_ agent: DiscoveredThirdPartyAgent) -> some View {
@@ -838,109 +1012,126 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings.dynamic-island.\(id)")
     }
 
-    private var macIslandAndMenuBarCard: some View {
+    private func macIslandAndMenuBarSheet(width: CGFloat, height: CGFloat) -> some View {
         @Bindable var islandBind = island
-        @Bindable var menuBind = menuBarPreferences
-        return ContinuumCard(padding: 18, cornerRadius: 18) {
-            HStack(spacing: 16) {
-                Image(systemName: "menubar.rectangle")
-                    .font(.system(size: 30, weight: .light))
-                    .frame(width: 56, height: 56)
-                    .background(.primary.opacity(0.05), in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(island.isEnabled ? "菜单栏胶囊" : "菜单栏图标").font(.title2.weight(.semibold))
-                    Text(AppLocalization.localize(island.isEnabled ? island.statusText : "菜单栏只显示图标，点按可查看用量。"))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 4)
-                if island.isEnabled {
-                    Button("预览胶囊") { island.previewIsland() }
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                        .help("查看实际大小")
-                }
-            }
-            Divider()
-            menuBarOption("启用菜单栏胶囊", detail: "同时显示最多 4 个任务，点按可查看进度与额度。",
-                          isOn: $islandBind.isEnabled, id: "mode")
-            if island.isEnabled {
-                menuBarOption("只显示 Agent 活动", detail: "隐藏切号时间、额度和用量提醒。点按仍可查看详情，系统通知不受影响。",
-                              isOn: $islandBind.activityOnly, id: "activity-only")
-                menuBarOption("空闲时自动隐藏",
-                              detail: "已监测的 Agent 全部空闲 \(DynamicIslandPreferences.idleHideDelaySeconds) 秒后隐藏。有新任务、待审批或待回复时自动显示。",
-                              isOn: $islandBind.autoHideWhenIdle, id: "auto-hide")
-            } else {
-                HStack {
-                    Text("下拉面板布局").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    Spacer()
-                    CohesiveSegmentedBar(
-                        items: CodexMenuBarPreferences.Mode.allCases.map { .init($0, title: $0.title) },
-                        selection: $menuBind.mode
-                    )
-                    .accessibilityIdentifier("settings.menu-bar.mode")
+        @Bindable var sounds = VesselSoundService.shared
+        let sheetWidth = min(InstrumentMetrics.sheetMaxWidth, width)
+
+        return VStack(alignment: .center, spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 10) {
+                    Image(systemName: "menubar.rectangle")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(BrandPalette.ink)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(island.isEnabled ? "菜单栏胶囊" : "菜单栏图标").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                        Text(AppLocalization.localize(island.isEnabled ? island.statusText : "仅显示静态图标，点按查看用量"))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    if island.isEnabled {
+                        Button("预览胶囊") { island.previewIsland() }
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                            .help("查看实际大小")
+                    }
                 }
 
-                if menuBarPreferences.mode == .custom {
-                    VStack(spacing: 6) {
-                        ForEach(CodexMenuBarPreferences.Field.allCases, id: \.self) { field in
-                            Toggle(field.title, isOn: Binding(get: {
-                                menuBarPreferences.customFields.contains(field)
-                            }, set: {
-                                menuBarPreferences.set(field, visible: $0)
-                            }))
-                            .toggleStyle(.switch)
-                            .disabled(menuBarPreferences.customFields == [field])
-                            .accessibilityIdentifier("settings.menu-bar.\(field.rawValue)")
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                menuBarOption("启用菜单栏胶囊", detail: "同时显示最多 4 个任务，点按查看进度与额度。",
+                              isOn: $islandBind.isEnabled, id: "mode")
+
+                if island.isEnabled {
+                    Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+                    menuBarOption("只显示 Agent 活动", detail: "隐藏切号与额度提醒，点按仍可查看详情。",
+                                  isOn: $islandBind.activityOnly, id: "activity-only")
+                    Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("空闲时菜单栏形态").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                            Text(verbatim: AppLocalization.isEnglish() ? island.idleBehavior.englishSummary : island.idleBehavior.summary)
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
+                        Spacer(minLength: 10)
+                        CohesiveSegmentedBar(
+                            items: DynamicIslandPreferences.IdleBehavior.allCases.map {
+                                .init($0, title: AppLocalization.isEnglish() ? $0.englishTitle : $0.title)
+                            },
+                            selection: $islandBind.idleBehavior,
+                            expandsHorizontally: false,
+                            label: "空闲时菜单栏形态",
+                            compact: true
+                        )
+                        .fixedSize()
+                        .accessibilityIdentifier("settings.dynamic-island.idle-behavior")
+                    }
+                }
+
+                Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                menuBarOption("启用水声反馈", detail: "任务完成、等待审批或额度重置回满时播放，息屏与免打扰时静音。",
+                              isOn: $sounds.isEnabled, id: "vessel-sounds")
+
+                HStack(spacing: 10) {
+                    Text("试听提示音").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    ForEach(VesselSoundService.Cue.allCases) { cue in
+                        Button(AppLocalization.isEnglish() ? cue.englishTitle : cue.title) {
+                            sounds.play(cue, preview: true)
+                        }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        .accessibilityIdentifier("settings.preview." + cue.id)
                     }
                 }
             }
-            Divider()
-            CodexLogoPicker(menu: true)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .frame(width: sheetWidth, alignment: .topLeading)
+            .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: true) }
+            Spacer(minLength: 0)
         }
+        .frame(width: width, height: height, alignment: .top)
         .animation(FillMotion.selection(reduceMotion: reduceMotion), value: island.isEnabled)
     }
 
     private var macUsageAndAlertsCard: some View {
-        ContinuumCard(padding: 18, cornerRadius: 18) {
-            HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
                 Image(systemName: notifications.isEnabled ? "bell.badge" : "bell.slash")
-                    .font(.system(size: 30, weight: .light))
-                    .frame(width: 56, height: 56)
+                    .font(.system(size: 20, weight: .light))
+                    .frame(width: 38, height: 38)
                     .background(.primary.opacity(0.05), in: Circle())
                     .contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("用量与提醒").font(.title2.weight(.semibold))
-                    Text(verbatim: AppLocalization.localize(notifications.macAlertSummary)).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("用量与提醒").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                    Text(verbatim: AppLocalization.localize(notifications.macAlertSummary))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
                 if notifications.authorization == .notDetermined {
                     Button("开启通知") { Task { await notifications.request(backup: store.backup) } }
-                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true))
+                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
                         .accessibilityIdentifier("settings.notifications")
                 } else {
                     if notifications.isEnabled {
-                        Button("发送测试") { Task { await notifications.sendMacQuotaResetTest() } }
-                            .buttonStyle(ContinuumGlassButtonStyle())
+                        Button("测试") { Task { await notifications.sendMacQuotaResetTest() } }
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                             .disabled(notifications.testing)
                             .accessibilityIdentifier("settings.notifications.test")
                     }
                     Button("系统设置") { PlatformSettings.openNotifications(using: openURL) }
-                        .buttonStyle(ContinuumGlassButtonStyle())
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                 }
             }
             .task { await notifications.checkMacPermission() }
             if let status = notifications.testStatus {
-                Text(status).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             if let issue = notifications.usageDeliveryIssue {
-                Text(issue).font(.caption).foregroundStyle(.orange)
+                Text(issue).font(.caption).foregroundStyle(.orange).lineLimit(1)
             }
-            if let error = notifications.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
-            Divider()
+            if let error = notifications.errorMessage { Text(error).font(.caption).foregroundStyle(.red).lineLimit(1) }
+            Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
             VStack(spacing: 4) {
                 UsageBudgetButton()
                 if ModuleLibrary.shared.activity {
@@ -948,86 +1139,40 @@ struct SettingsView: View {
                         showingQuotaAlerts = true
                     } label: {
                         SettingsLinkRow(
-                            title: "额度与自动续跑",
+                            title: "额度与重置提醒",
                             subtitle: "余量不足或恢复时提醒",
                             symbol: "gauge.with.dots.needle.33percent"
                         )
                     }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.quota-alerts")
 
-                    NavigationLink(value: MacDetailRoute.codexApprovalReminders) {
+                    Button {
+                        openDetail?(.codexApprovalReminders)
+                    } label: {
                         SettingsLinkRow(title: "Codex 审批提醒", subtitle: "需要人工批准时发出 Mac 通知", symbol: "hand.raised")
                     }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.codex-approval-reminders")
-
-                    DisclosureGroup("手机推送与自动化",
-                                    isExpanded: $showAdvancedNotifications.animation(FillMotion.page(reduceMotion: reduceMotion))) {
-                        VStack(spacing: 2) {
-                            NavigationLink(value: MacDetailRoute.remoteSentinel) {
-                                SettingsLinkRow(
-                                    title: "手机推送",
-                                    subtitle: "审批、任务完成与额度恢复",
-                                    symbol: "antenna.radiowaves.left.and.right"
-                                )
-                            }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.pro-remote-sentinel")
-
-                            NavigationLink(value: MacDetailRoute.automationPlugins) {
-                                SettingsLinkRow(
-                                    title: "自动化与快捷指令",
-                                    subtitle: "Apple 快捷指令与提示音钩子",
-                                    symbol: "bolt.badge.automatic"
-                                )
-                            }.buttonStyle(WorkspacePressStyle()).accessibilityIdentifier("settings.pro-automation-plugins")
-                        }
-                        .padding(.top, 4)
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 6)
                 }
             }
             if billingPlanningEnabled {
+                Divider()
                 HStack {
-                    Text("订阅到期提前提醒（小时）").font(.subheadline)
+                    Text("订阅到期提前提醒（小时）").font(.callout)
                     Spacer()
                     TextField("24", value: $editing.draft.remindHours, format: .number)
                         .focused($editingSettings, equals: .reminder)
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 76)
+                        .frame(width: 72)
                         .accessibilityLabel("提前提醒小时数")
                 }
             }
+            Spacer(minLength: 0)
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
     }
 
-    private var macLedgerSync: some View {
-        Group {
-            if let folder = folderSync.folderName {
-                LabeledContent("同步文件夹", value: folder).font(.subheadline)
-            }
-            Label(AppLocalization.localize(folderSync.detail), systemImage: "folder.badge.gearshape")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("settings.folder-sync.status")
-            if let syncPickerIssue { Text(syncPickerIssue).font(.caption).foregroundStyle(.red) }
-
-            HStack(spacing: 8) {
-                Button(folderSync.folderName == nil ? "选择同步文件夹…" : "更换文件夹…") { selectingSyncFolder = true }
-                    .buttonStyle(ContinuumGlassButtonStyle())
-                    .disabled(folderSync.isSyncing)
-                    .accessibilityIdentifier("settings.folder-sync.select")
-                if folderSync.folderName != nil {
-                    Button("立即检查") { Task { await folderSync.sync(store: store) } }
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                        .disabled(folderSync.isSyncing)
-                    Button("断开") { folderSync.disconnect() }
-                        .buttonStyle(ContinuumGlassButtonStyle())
-                        .disabled(folderSync.isSyncing)
-                }
-            }
-        }
-    }
-
-    /// Clean aligned single-line footer (user-facing version omits internal Build number).
+    /// Clean aligned single-line footer (44pt bar, user-facing version omits internal Build number).
     private var macCompactAboutBar: some View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "17"
@@ -1037,138 +1182,100 @@ struct SettingsView: View {
             isDeveloperIDSigned: false,
             sparkleFeedConfigured: false
         )
-        return ContinuumCard(padding: 14, cornerRadius: 16) {
-            HStack(alignment: .center, spacing: 12) {
-                Text("盏 · Fill \(version)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .help(readiness.channelSummary)
+        return HStack(alignment: .center, spacing: 12) {
+            Text("盏 · Fill \(version)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .help(readiness.channelSummary)
 
-                Button {
-                    if let release = updateService.availableRelease, let url = URL(string: release.downloadURL) {
-                        openURL(url)
-                    } else {
-                        Task { await updateService.checkNow() }
+            Button {
+                if let release = updateService.availableRelease, let url = URL(string: release.downloadURL) {
+                    openURL(url)
+                } else {
+                    Task { await updateService.checkNow() }
+                }
+            } label: {
+                switch updateService.state {
+                case .checking:
+                    HStack(spacing: 4) {
+                        ProgressView().controlSize(.mini)
+                        Text("检查中…")
                     }
-                } label: {
-                    switch updateService.state {
-                    case .checking:
-                        HStack(spacing: 4) {
-                            ProgressView().controlSize(.mini)
-                            Text("检查中…")
-                        }
-                    case .upToDate:
-                        Label("已是最新", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(BrandPalette.signal)
-                    case .updateAvailable(let release):
-                        Label("有新版 \(release.version) ↗", systemImage: "arrow.down.circle.fill")
-                            .foregroundStyle(BrandPalette.accent)
-                    case .failed:
-                        Label("重试检查", systemImage: "arrow.clockwise")
-                            .foregroundStyle(.secondary)
-                    case .idle:
-                        Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
-                            .foregroundStyle(BrandPalette.accent)
-                    }
+                case .upToDate:
+                    Label("已是最新", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(BrandPalette.signal)
+                case .updateAvailable(let release):
+                    Label("有新版 \(release.version) ↗", systemImage: "arrow.down.circle.fill")
+                        .foregroundStyle(BrandPalette.accent)
+                case .failed:
+                    Label("重试检查", systemImage: "arrow.clockwise")
+                        .foregroundStyle(.secondary)
+                case .idle:
+                    Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                        .foregroundStyle(BrandPalette.accent)
+                }
+            }
+            .buttonStyle(WorkspacePressStyle())
+            .font(.caption.weight(.medium))
+            .accessibilityIdentifier("settings.check-updates")
+
+            if FillLaunch.localReview {
+                Text("· 仅本机核验（已暂停同步与发布）")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 12)
+
+            HStack(alignment: .center, spacing: 8) {
+                Button("欢迎引导") {
+                    reopenWelcome?()
                 }
                 .buttonStyle(WorkspacePressStyle())
-                .font(.caption.weight(.medium))
-                .accessibilityIdentifier("settings.check-updates")
-
-                Spacer(minLength: 12)
-
-                HStack(alignment: .center, spacing: 8) {
-                    Button("欢迎引导") {
-                        reopenWelcome?()
-                    }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("settings.replay-welcome")
+                Text("·").font(.caption).foregroundStyle(.tertiary)
+                Button("关于") { openDetail?(.about) }
                     .buttonStyle(WorkspacePressStyle())
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("settings.replay-welcome")
-                    Text("·").font(.caption).foregroundStyle(.tertiary)
-                    NavigationLink("使用指南", value: MacDetailRoute.gettingStartedGuide)
-                        .buttonStyle(WorkspacePressStyle())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("settings.guide")
-                    Text("·").font(.caption).foregroundStyle(.tertiary)
-                    NavigationLink("关于", value: MacDetailRoute.about)
-                        .buttonStyle(WorkspacePressStyle())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("settings.about")
-                    Text("·").font(.caption).foregroundStyle(.tertiary)
-                    NavigationLink("隐私", value: MacDetailRoute.privacy)
-                        .buttonStyle(WorkspacePressStyle())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("settings.privacy")
-                    Text("·").font(.caption).foregroundStyle(.tertiary)
-                    NavigationLink("免责声明", value: MacDetailRoute.disclaimer)
-                        .buttonStyle(WorkspacePressStyle())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("settings.disclaimer")
-                }
+                    .accessibilityIdentifier("settings.about")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background { ReadingSurface(radius: 14) }
     }
     #endif
 
     // MARK: - iOS Grouped Form Settings
 
     #if !os(macOS)
-    @AppStorage("features.api-budget.enabled.v1") private var mobileBudgets = true
-    @AppStorage("features.team-studio.enabled.v1") private var mobileTeam = false
-
-    @AppStorage(CodexLogo.appKey) private var mobileCodexLogo = CodexLogo.classic
 
     private var iosFormBody: some View {
-        Form {
-            Section {
-                NavigationLink { GettingStartedGuide() } label: { Label("使用指南", systemImage: "book.closed") }
-                    .accessibilityIdentifier("settings.guide")
+        EditorScroll(maxWidth: 660) {
+            EditorCard {
                 Button {
                     reopenWelcome?()
                 } label: {
-                    Label("欢迎引导", systemImage: "hand.wave")
+                    HStack(spacing: 12) {
+                        Image(systemName: "hand.wave").frame(width: 22)
+                        Text("欢迎引导").font(.callout.weight(.medium))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
                 .accessibilityIdentifier("settings.replay-welcome")
             }
 
-            Section("外观与功能") {
+            EditorCard(title: "外观与功能") {
                 appearancePicker
-                HStack(spacing: 10) {
-                    ToolMark(id: "codex", size: 24)
-                    Picker("Codex 图标", selection: $mobileCodexLogo) {
-                        ForEach(CodexLogo.allCases, id: \.self) { logo in
-                            Text(verbatim: logo.title).tag(logo)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("settings.codex.logo.app")
-                }
-                Picker("主题强调色", selection: Binding(
-                    get: { BrandThemeStore.shared.tone },
-                    set: { BrandThemeStore.shared.tone = $0 }
-                )) {
-                    ForEach(AppAccentTone.allCases) { tone in
-                        Text(tone.title).tag(tone)
-                    }
-                }
-                .accessibilityIdentifier("settings.accent-tone")
-                if BrandThemeStore.shared.tone == .custom {
-                    ColorPicker(
-                        "自选颜色",
-                        selection: Binding(
-                            get: { BrandThemeStore.shared.customColor },
-                            set: { BrandThemeStore.shared.customColor = $0 }
-                        ),
-                        supportsOpacity: false
-                    )
-                    .accessibilityIdentifier("settings.accent-custom-picker")
-                }
+                Divider()
                 Toggle(isOn: $billingPlanningEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("订阅账本与月报")
@@ -1177,30 +1284,27 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .toggleStyle(.switch)
                 .accessibilityIdentifier("settings.billing-planning.enabled")
-                Toggle("用量热力图", isOn: $proWorkspaceEnabled)
-                Toggle("API 预算", isOn: $mobileBudgets)
-                Toggle("团队用量摘要", isOn: $mobileTeam)
                 if billingPlanningEnabled {
-                    Picker("统一显示币种", selection: Binding(
-                        get: { store.settings.effectiveDisplayCurrency.code == "USD" ? Currency.usd : Currency.cny },
-                        set: { currency in
-                            _ = store.setDisplayCurrency(currency)
-                            editing.receive(store.settings)
+                    Divider()
+                    EditorRow(title: "统一显示币种") {
+                        Picker("统一显示币种", selection: Binding(
+                            get: { store.settings.effectiveDisplayCurrency.code == "USD" ? Currency.usd : Currency.cny },
+                            set: { currency in
+                                _ = store.setDisplayCurrency(currency)
+                                editing.receive(store.settings)
+                            }
+                        )) {
+                            Text(Currency.cny.shortLabel).tag(Currency.cny)
+                            Text(Currency.usd.shortLabel).tag(Currency.usd)
                         }
-                    )) {
-                        Text(Currency.cny.shortLabel).tag(Currency.cny)
-                        Text(Currency.usd.shortLabel).tag(Currency.usd)
+                        .labelsHidden()
+                        .accessibilityIdentifier("settings.display-currency")
                     }
-                    .accessibilityIdentifier("settings.display-currency")
                 }
             }
-            Section {
-                if billingPlanningEnabled {
-                    NavigationLink { AIServicesUsageView() } label: {
-                        Label("AI 组织账单", systemImage: "chart.bar.xaxis")
-                    }.accessibilityIdentifier("settings.ai-services-usage")
-                }
+            EditorCard(title: "额度与提醒") {
                 HStack {
                     Label("通知", systemImage: "bell.badge")
                     Spacer()
@@ -1208,22 +1312,22 @@ struct SettingsView: View {
                         Text("已开启").foregroundStyle(BrandPalette.accent)
                     } else if notifications.authorization == .denied {
                         Button("前往系统设置") { PlatformSettings.openNotifications(using: openURL) }
-                            .modifier(SecondaryActionStyle())
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                     } else {
                         Button("开启") { Task { await notifications.request(backup: store.backup) } }
-                            .modifier(SecondaryActionStyle())
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                             .accessibilityIdentifier("settings.notifications")
                     }
                 }
-                LabeledContent("提前提醒（小时）") {
+                Divider()
+                EditorRow(title: "提前提醒（小时）") {
                     TextField("24", value: $editing.draft.remindHours, format: .number)
+                        .textFieldStyle(.roundedBorder)
                         .focused($editingSettings, equals: .reminder)
-                        .nativeDecimalInput().labelsHidden().multilineTextAlignment(.trailing).frame(maxWidth: 100)
+                        .nativeDecimalInput().labelsHidden().multilineTextAlignment(.trailing).frame(width: 100)
                         .accessibilityLabel("提前提醒小时数")
                 }
                 if let error = notifications.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
-            } header: {
-                SettingsSectionHeader(title: "额度与提醒", symbol: "bell")
             }
 
             if CloudSyncService.signedForCloudKit && folderSync.folderName == nil {
@@ -1233,31 +1337,32 @@ struct SettingsView: View {
             }
 
             if billingPlanningEnabled {
-                Section {
-                    NavigationLink { PricingCatalogSettingsView(service: store.pricing) } label: {
-                        Label("价格目录", systemImage: "tag")
-                    }
-                    .accessibilityIdentifier("settings.pricing")
-                    TextField("月报署名（选填）", text: $editing.draft.handle).nativeNoCapitalization().focused($editingSettings, equals: .handle)
+                EditorCard(title: "目录与月报") {
+                    TextField("月报署名（选填）", text: $editing.draft.handle).textFieldStyle(.roundedBorder)
+                        .nativeNoCapitalization().focused($editingSettings, equals: .handle)
                     if settingsChanged {
                         Button("保存设置") { saveSettings() }
+                            .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
                             .accessibilityIdentifier("settings.save")
                     }
-                } header: {
-                    SettingsSectionHeader(title: "目录与月报", symbol: "chart.pie")
                 }
             }
 
-            Section("关于") {
-                NavigationLink { AboutView() } label: { Label("关于应用", systemImage: "info.circle") }
-                    .accessibilityIdentifier("settings.about")
-                NavigationLink { PrivacyView() } label: { Label("数据隐私", systemImage: "hand.raised") }
-                    .accessibilityIdentifier("settings.privacy")
+            EditorCard(title: "关于") {
+                NavigationLink { AboutView() } label: {
+                    aboutRow("关于应用", symbol: "info.circle")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.about")
+                Divider()
+                NavigationLink { PrivacyDisclaimerSettingsView() } label: {
+                    aboutRow("隐私与免责声明", symbol: "hand.raised")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.privacyDisclaimer")
             }
         }
-        .nativeGroupedForm()
-        .scrollContentBackground(.hidden)
-        .background { AppBackdrop() }
+        .nativeScrollDismissesKeyboard()
         .nativeEditingBar(isEditing: editingSettings != nil) {
             Button { editingSettings = nil } label: { Image(systemName: "keyboard.chevron.compact.down") }
                 .modifier(SecondaryActionStyle()).accessibilityLabel("收起键盘")
@@ -1265,6 +1370,17 @@ struct SettingsView: View {
             Button("完成") { editingSettings = nil; if settingsChanged { saveSettings() } }
                 .modifier(PrimaryActionStyle())
         }
+    }
+
+    private func aboutRow(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).frame(width: 22)
+            Text(LocalizedStringKey(title)).font(.callout.weight(.medium))
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
+        .foregroundStyle(.primary)
+        .contentShape(Rectangle())
     }
 
     private var appearancePicker: some View {

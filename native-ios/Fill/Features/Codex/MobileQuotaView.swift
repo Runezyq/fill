@@ -16,9 +16,6 @@ struct MobileQuotaView: View {
     @Environment(NotificationService.self) private var notifications
     @Environment(\.openURL) private var openURL
     @AppStorage("mobile-usage-reminders") private var remindersEnabled = false
-    @AppStorage("features.pro-workspace.enabled.v1") private var proWorkspaceEnabled = true
-    @AppStorage("features.api-budget.enabled.v1") private var apiBudgetEnabled = true
-    @AppStorage("features.team-studio.enabled.v1") private var teamStudioEnabled = false
     @AppStorage("api-budget.monthly-limit-cny.v1") private var monthlyLimitCNY: Double = 300
     @AppStorage("api-budget.manual-entries.v1") private var entriesJSON: String = "[]"
 
@@ -27,14 +24,12 @@ struct MobileQuotaView: View {
     @State private var showingQuickAddAPI = false
     @State private var draftProvider = "DeepSeek API"
     @State private var draftAmount = ""
+    @State private var waterPulse = 0
 
     let onShowSettings: () -> Void
 
     private var availableSections: [SectionMode] {
-        var list: [SectionMode] = [.quota]
-        if apiBudgetEnabled { list.append(.apiBudget) }
-        if proWorkspaceEnabled { list.append(.heatmap) }
-        return list
+        [.quota, .apiBudget, .heatmap]
     }
 
     private var manualEntries: [APIBudgetManualEntry] {
@@ -79,14 +74,18 @@ struct MobileQuotaView: View {
         }
         .refreshable { await refresh() }
         .background { AppBackdrop() }
+        .waterRipple(trigger: waterPulse, tint: BrandPalette.studioSky, cornerRadius: 0)
         .accessibilityIdentifier("mobile-usage")
         .localizedNavigationTitle("额度与效率")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await refresh() } } label: {
-                    if sync.isSyncing { ProgressView() }
-                    else { Label("刷新额度", systemImage: "arrow.clockwise") }
+                    Label {
+                        Text("刷新额度")
+                    } icon: {
+                        WaterRefreshGlyph(isRefreshing: sync.isSyncing, tint: BrandPalette.studioSky, fontSize: 13)
+                    }
                 }
                 .disabled(sync.folderName == nil || sync.isSyncing)
                 .accessibilityLabel(sync.isSyncing ? "正在刷新额度" : "刷新额度")
@@ -94,6 +93,8 @@ struct MobileQuotaView: View {
             }
         }
         .task { await refresh() }
+        .onChange(of: selectedSection) { _, _ in waterPulse &+= 1 }
+        .onChange(of: sync.isSyncing) { _, active in if active { waterPulse &+= 1 } }
         .onChange(of: remindersEnabled) { _, enabled in
             Task { await notifications.refreshMobileUsage(sync.sharedUsage, enabled: enabled, requestPermission: enabled) }
         }
@@ -146,12 +147,6 @@ struct MobileQuotaView: View {
             }
             reminders
             antigravitySchedule(now: now)
-
-            mobileInsightsCard(codexQuota: .init(syncedUsage: usage, now: now), now: now)
-
-            if teamStudioEnabled, let team = usage.team {
-                mobileTeamSummaryCard(team: team)
-            }
         }
     }
 

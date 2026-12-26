@@ -20,15 +20,10 @@ struct MacPageEnvironmentBundle {
     let cursorMonitor: CursorMonitorStore
     let agentBridge: AgentBridgeMonitorStore
     let thirdPartyPricing: ThirdPartyAgentPricingStore
-    let customPlugins: CustomAgentPluginStore
     let telemetryHub: TelemetryHub
     let quotaAlerts: CodexQuotaAlertStore
     let quotaResetReminders: CodexQuotaResetReminderStore
-    let quotaAutoResume: QuotaAutoResumeStore
     let quotaHistory: CodexQuotaHistoryStore
-    let quotaWasteGuard: CodexQuotaWasteGuardStore
-    let remoteSentinel: RemoteSentinelStore
-    let automationHooks: TaskAutomationHookStore
     let approvalReminders: CodexApprovalReminderStore
     let directAPIBalances: DirectAPIBalanceStore
     let agentVisibility: AgentVisibilityPreferences
@@ -36,7 +31,6 @@ struct MacPageEnvironmentBundle {
     let islandPreferences: DynamicIslandPreferences
     let githubCard: GitHubCardPublisherStore
     let heatmapCache: ActivityHeatmapCache
-    let dataAudit: DataTransparencyAuditStore
     let multiAccount: MultiAccountStore
 }
 
@@ -82,15 +76,10 @@ struct MacPageEnvironment: ViewModifier {
             .environment(env.cursorMonitor)
             .environment(env.agentBridge)
             .environment(env.thirdPartyPricing)
-            .environment(env.customPlugins)
             .environment(env.telemetryHub)
             .environment(env.quotaAlerts)
             .environment(env.quotaResetReminders)
-            .environment(env.quotaAutoResume)
             .environment(env.quotaHistory)
-            .environment(env.quotaWasteGuard)
-            .environment(env.remoteSentinel)
-            .environment(env.automationHooks)
             .environment(env.approvalReminders)
             .environment(env.directAPIBalances)
             .environment(env.agentVisibility)
@@ -98,7 +87,6 @@ struct MacPageEnvironment: ViewModifier {
             .environment(env.islandPreferences)
             .environment(env.githubCard)
             .environment(env.heatmapCache)
-            .environment(env.dataAudit)
             .environment(env.multiAccount)
     }
 }

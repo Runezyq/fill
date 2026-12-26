@@ -41,6 +41,8 @@ struct RootView: View {
     @AppStorage("features.pro-workspace.enabled.v1") private var proWorkspaceEnabled = true
     @State private var checkedWelcome = false
     @State private var showingWelcome = false
+    @State private var showingModuleLibrary = false
+    @State private var showingAgentHub = false
     @State private var addAfterWelcome = false
     #if os(iOS)
     @AppStorage("mobile-usage-reminders") private var mobileUsageReminders = false
@@ -51,10 +53,16 @@ struct RootView: View {
         .task { prepareWelcome() }
         #if DEBUG && os(macOS)
         .onAppear {
-            if Bundle.main.bundleIdentifier == "app.fill.quota.localrun",
-               let raw = ProcessInfo.processInfo.environment["FILL_PREVIEW_TAB"],
-               let initialTab = Int(raw) {
-                navigateTo(initialTab)
+            if Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+                if let raw = ProcessInfo.processInfo.environment["FILL_PREVIEW_TAB"],
+                   let initialTab = Int(raw) {
+                    navigateTo(initialTab)
+                }
+                if ProcessInfo.processInfo.environment["FILL_PREVIEW_SUBTAB"] == "agent-hub" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        showingAgentHub = true
+                    }
+                }
             }
         }
         #endif
@@ -115,6 +123,14 @@ struct RootView: View {
             WelcomeView(onAddAccount: { finishWelcome(addAccount: true) }, onDismiss: { finishWelcome(addAccount: false) })
         }
         .workspaceSheet(item: $newAccount) { AccountEditor(account: $0) }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: .fillOpenAgentHub)) { _ in
+            showingAgentHub = true
+        }
+        .workspaceSheet(isPresented: $showingAgentHub) {
+            AgentBridgeHubSheet()
+        }
+        #endif
         .task {
             guard !FillLaunch.localReview else { return }
             if CloudSyncService.signedForCloudKit && folderSync.folderName == nil { await cloud.start(store: store) }
@@ -181,23 +197,41 @@ struct RootView: View {
 
     @ViewBuilder private var navigation: some View {
         #if os(macOS)
-        VStack(spacing: 0) {
-            Sidebar(selection: workspace, showLedger: billingPlanningEnabled, navigate: navigateTo)
-            MacPageStack(
-                selection: workspace,
-                allowedPages: Set(allowedMacTabs),
-                reduceMotion: reduceMotion,
-                onJumpToTab: { target in navigateTo(target) },
-                pageBuilder: { pageID in AnyView(macPage(pageID).modifier(MacPageEnvironment(env: macEnvironmentBundle, reopenWelcome: { showingWelcome = true }))) },
-                detailBuilder: { route in AnyView(macDetailDestination(route).workspaceDetail().modifier(MacPageEnvironment(env: macEnvironmentBundle, reopenWelcome: { showingWelcome = true }))) }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(TransparentWindowToolbarModifier())
+        MacPageStack(
+            selection: workspace,
+            allowedPages: Set(allowedMacTabs),
+            reduceMotion: reduceMotion,
+            onJumpToTab: { target in navigateTo(target) },
+            pageBuilder: { pageID in AnyView(macPage(pageID).modifier(MacPageEnvironment(env: macEnvironmentBundle, reopenWelcome: { showingWelcome = true }))) },
+            detailBuilder: { route in AnyView(macDetailDestination(route).workspaceDetail().modifier(MacPageEnvironment(env: macEnvironmentBundle, reopenWelcome: { showingWelcome = true }))) }
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar {
+            if #available(macOS 26.0, *) {
+                ToolbarItem(placement: .principal) {
+                    WorkspaceToolbarRail(page: workspace.page, showLedger: billingPlanningEnabled, navigate: navigateTo)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .primaryAction) {
+                    WorkspaceAttentionPill(page: workspace.page, navigate: navigateTo)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .principal) {
+                    WorkspaceToolbarRail(page: workspace.page, showLedger: billingPlanningEnabled, navigate: navigateTo)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    WorkspaceAttentionPill(page: workspace.page, navigate: navigateTo)
+                }
+            }
         }
-        .ignoresSafeArea(.container, edges: .top)
+        .modifier(TransparentWindowToolbarModifier())
         .background { WorkspaceAtmosphereBackdrop(page: workspace.page) }
         .modifier(WorkspaceTitle(selection: workspace))
         .background { MainWindowConfiguration().frame(width: 0, height: 0).accessibilityHidden(true) }
+        .overlay(alignment: .bottom) {
+            WaterPageWash(trigger: workspace.page * 10 + workspace.path.routes.count)
+        }
         .focusedSceneValue(\.navigateDestination, { navigateTo($0) })
         .focusedSceneValue(\.newAccountAction, billingPlanningEnabled ? { newAccount = .blank(catalog: store.catalog) } : nil)
         .focusedSceneValue(\.refreshAllAgentsAction, {
@@ -216,13 +250,25 @@ struct RootView: View {
             navigateTo(3)
             workspace.path.routes = [.about]
         })
-        .focusedSceneValue(\.openGuideAction, {
-            navigateTo(3)
-            workspace.path.routes = [.gettingStartedGuide]
-        })
         .focusedSceneValue(\.openWelcomeAction, {
             showingWelcome = true
         })
+        .focusedSceneValue(\.openPrivacyDisclaimerAction, {
+            navigateTo(3)
+            workspace.path.routes = [.privacyAndDisclaimer]
+        })
+        .focusedSceneValue(\.openSyncFolderAction, {
+            navigateTo(3)
+            workspace.path.routes = [.syncFolder]
+        })
+        .focusedSceneValue(\.openPricingCatalogAction, {
+            navigateTo(3)
+            workspace.path.routes = [.pricingCatalog]
+        })
+        .focusedSceneValue(\.openModulesAction, {
+            showingModuleLibrary = true
+        })
+        .workspaceSheet(isPresented: $showingModuleLibrary) { ModuleLibraryView() }
         .focusedSceneValue(\.checkUpdatesAction, {
             navigateTo(3)
             Task { await updateService.checkNow() }
@@ -245,6 +291,7 @@ struct RootView: View {
         .environment(\.fillJumpToTab, { target in
             if [0, 3, 4].contains(target) || (target == 1 && billingPlanningEnabled) { tab = target }
         })
+        .overlay(alignment: .bottom) { WaterPageWash(trigger: tab) }
         .environment(\.reopenWelcome, {
             showingWelcome = true
         })
@@ -258,7 +305,7 @@ struct RootView: View {
         switch raw {
         case 6: migrated = 10   // 效率与体检 → GitHub 卡片
         case 2: migrated = 1    // 月度账单 → 合并后的订阅账本
-        case 7, 8, 9: migrated = 0 // 已移除的 API 预算 / 协同专注 / 团队成本 → 概览
+        case 5, 7, 8, 9: migrated = 0 // 已移除的算力日历 / 旧团队与协作页 → 概览
         default: migrated = raw
         }
         return allowedMacTabs.contains(migrated) ? migrated : 0
@@ -268,7 +315,6 @@ struct RootView: View {
         let modules = ModuleLibrary.shared
         var allowed = [0]
         if modules.activity { allowed.append(4) }
-        if modules.features.contains("calendar") { allowed.append(5) }
         if modules.accounts { allowed.append(11) }
         if modules.sharing { allowed.append(10) }
         if billingPlanningEnabled { allowed.append(1) }
@@ -316,8 +362,6 @@ struct RootView: View {
             SettingsView(editing: $settingsEditing)
         case 4:
             CodexDashboard()
-        case 5:
-            AvailabilityTimelineView()
         case 10:
             GitHubCardSettingsView()
         case 11:
@@ -340,26 +384,16 @@ struct RootView: View {
     @ViewBuilder
     private func macDetailDestination(_ route: MacDetailRoute) -> some View {
         switch route {
-        case .remoteSentinel:
-            RemoteSentinelSettingsView()
-        case .automationPlugins:
-            AutomationAndPluginsView()
         case .codexApprovalReminders:
             CodexApprovalReminderSettings()
-        case .aiServicesUsage:
-            AIServicesUsageView()
+        case .syncFolder:
+            SyncFolderSettingsView()
         case .pricingCatalog:
             PricingCatalogSettingsView(service: store.pricing)
-        case .pricingSources:
-            PricingSourcesView(catalog: store.catalog)
-        case .gettingStartedGuide:
-            GettingStartedGuide()
         case .about:
             AboutView()
-        case .privacy:
-            PrivacyView()
-        case .disclaimer:
-            DisclaimerView(catalog: store.catalog)
+        case .privacyAndDisclaimer:
+            PrivacyDisclaimerSettingsView()
         }
     }
 
@@ -510,29 +544,21 @@ struct MacSubscriptionLedgerView: View {
     @State private var segment = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            GeometryReader { proxy in
-                WorkspacePageMasthead(
-                    page: 1,
-                    title: "订阅账本",
-                    subtitle: segment == 1 ? "按月复盘固定订阅与按量支出" : "管理 AI 订阅、余额与下次续费日期"
-                ) {
-                    CohesiveSegmentedBar(items: [.init(0, "我的订阅"), .init(1, "月度账单")],
-                                         selection: $segment, expandsHorizontally: true, label: "账本", compact: true)
-                        .frame(width: 196)
-                }
-                .frame(width: WorkspaceMetrics.width(proxy.size.width), alignment: .leading)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .frame(height: 54).padding(.top, 18).padding(.bottom, 6)
-            WorkspaceDestination(segment) { section in
-                if section == 1 {
-                    ReportView()
-                } else {
-                    HomeView(onShowReport: { segment = 1 })
-                }
+        WorkspaceDestination(segment) { section in
+            if section == 1 {
+                ReportView(ledgerSegment: $segment)
+            } else {
+                HomeView(onShowReport: { segment = 1 }, ledgerSegment: $segment)
             }
         }
+        #if DEBUG
+        .onAppear {
+            if Bundle.main.bundleIdentifier == "app.fill.quota.localrun",
+               ProcessInfo.processInfo.environment["FILL_PREVIEW_SUBTAB"] == "report" {
+                segment = 1
+            }
+        }
+        #endif
     }
 }
 #endif

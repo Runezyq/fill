@@ -298,6 +298,12 @@ public actor AgentBridgeReader {
         self.rootURL = rootURL
     }
 
+    /// Reserved internal quota snapshots that share `~/.fill/agent-bridge/` for sandbox-safe direct reading.
+    private static let reservedInternalFilenames: Set<String> = [
+        "antigravity-account-quota",
+        "antigravity-account-quota-status"
+    ]
+
     public func refresh(now: Date = Date()) throws -> Snapshot {
         let files = try FileManager.default.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -306,7 +312,7 @@ public actor AgentBridgeReader {
         for url in files where url.pathExtension == "json" {
             try Task.checkCancellation()
             let id = url.deletingPathExtension().lastPathComponent
-            guard AgentBridgeReport.isAgentID(id) else { continue }
+            guard !Self.reservedInternalFilenames.contains(id), AgentBridgeReport.isAgentID(id) else { continue }
             do {
                 let data = try Self.readReport(at: url)
                 reports.append(try AgentBridgeReport.decode(data, expectedID: id, now: now))

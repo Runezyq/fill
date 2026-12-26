@@ -84,6 +84,8 @@ final class AgentBridgeReportTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: nested.appendingPathComponent("linked.json"))
 
         let reader = AgentBridgeReader(rootURL: directory)
+        try Data(#"{"schemaVersion":1,"pools":[]}"#.utf8)
+            .write(to: directory.appendingPathComponent("antigravity-account-quota.json"))
         let initial = try await reader.refresh(now: now)
         XCTAssertEqual(initial.reports.map(\.id), ["another", "example"])
         XCTAssertEqual(initial.rejectedAgentIDs, ["linked", "wrong-id"])

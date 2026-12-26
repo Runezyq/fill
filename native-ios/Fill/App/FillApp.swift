@@ -203,9 +203,6 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
         agentBridge: AgentBridgeMonitorStore,
         thirdPartyPricing: ThirdPartyAgentPricingStore,
         telemetryHub: TelemetryHub,
-        wasteGuard: CodexQuotaWasteGuardStore,
-        remoteSentinel: RemoteSentinelStore,
-        automationHooks: TaskAutomationHookStore,
         agentVisibility: AgentVisibilityPreferences,
         folderSync: FolderSyncService,
         statusBar: CodexStatusBarController,
@@ -264,10 +261,14 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
                 publishStatus: { [weak islandPreferences] text in
                     guard let islandPreferences, islandPreferences.isEnabled else { return }
                     if islandPreferences.statusText != text { islandPreferences.statusText = text }
+                },
+                onChangeIdleBehavior: { [weak islandPreferences] behavior in
+                    guard let islandPreferences, islandPreferences.idleBehavior != behavior else { return }
+                    islandPreferences.idleBehavior = behavior
                 }
             )
             capsule.setMode(ModuleLibrary.shared.activity ? islandPreferences.mode : .disabled,
-                            autoHideWhenIdle: islandPreferences.autoHideWhenIdle,
+                            idleBehavior: islandPreferences.idleBehavior,
                             display: CapsuleDisplay(activityOnly: islandPreferences.activityOnly))
             capsule.codexSpeed = { [weak monitor] session, date in
                 monitor?.speed(for: session, at: date)?.label
@@ -280,7 +281,7 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
             self?.liveCapsule?.triggerPreview()
         }
 
-        let syncAll: @MainActor () -> Void = { [weak self, weak statusBar, weak store, weak monitor, weak antigravity, weak claudeCode, weak geminiCLI, weak cursorMonitor, weak agentBridge, weak thirdPartyPricing, weak telemetryHub, weak wasteGuard, weak remoteSentinel, weak automationHooks, weak agentVisibility, weak folderSync, weak islandPreferences, weak multiAccount] in
+        let syncAll: @MainActor () -> Void = { [weak self, weak statusBar, weak store, weak monitor, weak antigravity, weak claudeCode, weak geminiCLI, weak cursorMonitor, weak agentBridge, weak thirdPartyPricing, weak telemetryHub, weak agentVisibility, weak folderSync, weak islandPreferences, weak multiAccount] in
             guard let monitor else { return }
             let now = Date()
             let showCodex = agentVisibility?.isEnabled(.codex) ?? true
@@ -370,25 +371,6 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
             let level = QuotaLevel.select(summary: progress.statusSummary, usingAPI: monitor.billing.route != nil,
                                           report: report, active: progress.activeSources, now: now)
             telemetryHub?.showLevel(ModuleLibrary.shared.needsQuotas ? level : nil)
-            if showCodex && ModuleLibrary.shared.activity {
-                wasteGuard?.evaluate(summary: progress.statusSummary)
-            }
-            remoteSentinel?.evaluate(
-                codexSnapshot: codexSnap,
-                antigravitySnapshot: agySnap,
-                claudeCodeSnapshot: claudeSnap,
-                statusSummary: progress.statusSummary,
-                activityEnabled: ModuleLibrary.shared.activity && !FillLaunch.localReview,
-                now: now
-            )
-            automationHooks?.evaluate(
-                codexSnapshot: codexSnap,
-                antigravitySnapshot: agySnap,
-                claudeCodeSnapshot: claudeSnap,
-                statusSummary: progress.statusSummary,
-                activityEnabled: ModuleLibrary.shared.activity && !FillLaunch.localReview,
-                now: now
-            )
             let connectedLabel = telemetryHub?.connectedSourcesLabel ?? ""
 
             let thirdPartyTodaySpendLabels: [String: String] = {
@@ -410,7 +392,7 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
             let currentMode: DynamicIslandPreferences.Mode = ModuleLibrary.shared.activity ? (islandPreferences?.mode ?? .menuBarCapsule) : .disabled
             statusBar?.setLiveCapsuleActive(currentMode == .menuBarCapsule)
             let display = CapsuleDisplay(activityOnly: islandPreferences?.activityOnly == true)
-            self?.liveCapsule?.setMode(currentMode, autoHideWhenIdle: islandPreferences?.autoHideWhenIdle ?? true, display: display)
+            self?.liveCapsule?.setMode(currentMode, idleBehavior: islandPreferences?.idleBehavior ?? .compactVessel, display: display)
             let multiAccountGroups: [LiveIslandStatusItemController.MultiAccountGroup] = {
                 guard ModuleLibrary.shared.accounts, let multiAccount else { return [] }
                 return ManagedAccountProvider.allCases.compactMap { provider in
@@ -448,6 +430,38 @@ private final class FillApplicationDelegate: NSObject, NSApplicationDelegate {
                     agentVisibility?.shortTag(for: source) ?? AgentVisibilityPreferences.defaultShortTag(for: source)
                 }
             )
+
+            if !FillLaunch.localReview && !ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+                let stateKey = "\(progress.totalActiveCount)|\(progress.activeTaskState?.phase.rawValue ?? "")|\(progress.latestActivityKind?.rawValue ?? "")"
+                let shouldPublish = QuotaResetAgentBridge.shouldRebuild(stateKey: stateKey, now: now)
+                if shouldPublish {
+                    let codexLogForExport = codexHealthy ? codexSnap?.quota : nil
+                    let codexExportQuota = showCodex ? CodexWorkspaceQuota(
+                        report: codexLogForExport,
+                        accountUsage: codexUsage,
+                        now: now
+                    ) : nil
+                    let exportSnapshot = QuotaResetExportSnapshot.build(
+                        codexQuota: codexExportQuota,
+                        antigravityReport: agyHealthy ? report : nil,
+                        codexSnapshot: codexSnap,
+                        codexConnected: codexHealthy,
+                        antigravitySnapshot: agySnap,
+                        antigravityConnected: agyHealthy,
+                        claudeCodeSnapshot: claudeSnap,
+                        claudeCodeConnected: claudeHealthy,
+                        geminiCLISnapshot: geminiSnap,
+                        geminiCLIConnected: geminiHealthy,
+                        cursorSnapshot: cursorSnap,
+                        cursorConnected: cursorHealthy,
+                        thirdPartyReports: thirdPartyReports,
+                        autoSyncTarget: QuotaResetAgentBridge.autoSyncTarget,
+                        autoSyncScope: QuotaResetAgentBridge.autoSyncScope,
+                        now: now
+                    )
+                    QuotaResetAgentBridge.publish(exportSnapshot)
+                }
+            }
 
         }
 
@@ -558,19 +572,13 @@ struct FillApp: App {
     @State private var telemetryHub = TelemetryHub()
     @State private var quotaAlerts: CodexQuotaAlertStore
     @State private var quotaResetReminders: CodexQuotaResetReminderStore
-    @State private var quotaAutoResume: QuotaAutoResumeStore
     @State private var quotaMonitorChanged: @MainActor () -> Void = {}
-    @State private var quotaWasteGuard: CodexQuotaWasteGuardStore
-    @State private var remoteSentinel = RemoteSentinelStore()
-    @State private var automationHooks = TaskAutomationHookStore()
-    @State private var customPlugins = CustomAgentPluginStore()
     @State private var approvalReminders: CodexApprovalReminderStore
     @State private var quotaHistory: CodexQuotaHistoryStore
     @State private var heatmapCache = ActivityHeatmapCache()
     @State private var codexStatusBar: CodexStatusBarController
     @State private var islandPreferences = DynamicIslandPreferences()
     @State private var githubCard = GitHubCardPublisherStore()
-    @State private var dataAudit = DataTransparencyAuditStore()
     @State private var multiAccount: MultiAccountStore
     @State private var windowMemoryGate: MainWindowMemoryGate
     #endif
@@ -589,17 +597,11 @@ struct FillApp: App {
         #if os(macOS)
         let alerts = CodexQuotaAlertStore(transport: notifications.quotaTransport())
         let resets = CodexQuotaResetReminderStore(transport: notifications.quotaTransport())
-        let resume = QuotaAutoResumeStore(directory: testing ? directory.appendingPathComponent("UI-Test-AutoResume") : directory,
-                                        isDisplayAwake: NotificationService.isAnyDisplayAwake,
-                                        onManualPrompt: { [weak notifications] job in notifications?.offerManualResume(job) })
-        _quotaAutoResume = State(initialValue: resume)
         let multiAccountStore = MultiAccountStore(directory: testing ? directory.appendingPathComponent("UI-Test-MultiAccount") : directory)
         _multiAccount = State(initialValue: multiAccountStore)
-        _quotaWasteGuard = State(initialValue: CodexQuotaWasteGuardStore(transport: notifications.quotaTransport()))
         _approvalReminders = State(initialValue: CodexApprovalReminderStore(transport: notifications.quotaTransport()))
         let history = CodexQuotaHistoryStore(transport: notifications.quotaTransport())
-        alerts.onSourceReconfirmed = { [weak history, weak resets, weak resume] in
-            resume?.setSource(nil, for: .codex)
+        alerts.onSourceReconfirmed = { [weak history, weak resets] in
             await resets?.reconfirmSource()
             if let history, history.currentScope != nil { _ = await history.reconfirmSource() }
         }
@@ -649,9 +651,6 @@ struct FillApp: App {
         let bridge = _agentBridge.wrappedValue
         let pricingStore = _thirdPartyPricing.wrappedValue
         let hub = _telemetryHub.wrappedValue
-        let wasteGuard = _quotaWasteGuard.wrappedValue
-        let sentinel = _remoteSentinel.wrappedValue
-        let hooks = _automationHooks.wrappedValue
         let visibility = _agentVisibility.wrappedValue
         let sync = _folderSync.wrappedValue
         let rates = _exchangeRates.wrappedValue
@@ -670,7 +669,7 @@ struct FillApp: App {
                 folderSync: sync
             )
         }
-        let quotaMonitorChanged: @MainActor () -> Void = { [weak monitor, weak antigravity, weak resume, weak resets, weak notifications, weak appStore, weak multiAccountStore] in
+        let quotaMonitorChanged: @MainActor () -> Void = { [weak monitor, weak antigravity, weak resets, weak notifications, weak appStore, weak multiAccountStore] in
             guard let monitor, let antigravity, let resets, let notifications, let appStore, !testing else { return }
             let now = Date()
             let codexDirectory = monitor.directory
@@ -692,41 +691,6 @@ struct FillApp: App {
             notifications.updateLiveQuotaSchedules(codex: QuotaUsabilityResolver.resolve(codex.usabilityReadings(at: now), at: now),
                                                     codexReminderOwnsSchedule: resets.ownsLiveResetSchedule,
                                                     antigravity: agy, backup: appStore.backup, now: now)
-            if modules.activity, !monitor.isConnecting {
-                let directory = monitor.isExplicitlyDisconnected || monitor.billing.route != nil ? nil : (codexDirectory ?? defaultCodex)
-                let scope = directory.map { "codex/" + CodexQuotaAlertStore.sourceID(for: $0) }
-                resume?.setSource(scope, for: .codex)
-                if let scope {
-                    let session = monitor.hasHealthyLog ? monitor.snapshot?.sessions.max(by: {
-                        ($0.lastActivityAt ?? .distantPast) < ($1.lastActivityAt ?? .distantPast)
-                    }) : nil
-                    resume?.observe(.codex, scope: scope, readings: codex.usabilityReadings(at: now),
-                                    target: .init(sessionID: session?.id, workingDirectory: session?.project))
-                }
-            }
-            if modules.activity, !antigravity.isConnecting {
-                let group = antigravity.directory.map { "antigravity/" + CodexQuotaAlertStore.sourceID(for: $0) }
-                resume?.setSource(group, for: .antigravity)
-                if let group {
-                    let armed = resume?.armedScope(for: .antigravity)
-                    let pool: AntigravityLiveQuota.Pool?
-                    if let armed {
-                        pool = agy.pools.first { armed == group + "/" + $0.id }
-                    } else {
-                        pool = agy.pools.first { $0.id == agy.activePoolID }
-                    }
-                    let bridgeSession = pool.flatMap { $0.id == agy.activePoolID ? snapshot?.quotaBridge?.currentSession?.conversationId : nil }
-                    let session = bridgeSession.flatMap { id in snapshot?.sessions.first { $0.id == id } }
-                    let cwd = session?.workspaceName.flatMap { $0.hasPrefix("/") ? $0 : nil }
-                    let allPoolsAvailable = agy.pools.count == AntigravityQuotaReport.Family.allCases.count && agy.pools.allSatisfy {
-                        QuotaUsabilityResolver.resolve($0.readings.fresh(at: now), at: now).isTrulyUsable
-                    }
-                    resume?.observe(.antigravity, scope: group + "/" + (pool?.id ?? "pending"),
-                                    readings: pool?.readings ?? .init(),
-                                    target: .init(sessionID: bridgeSession ?? session?.id, workingDirectory: cwd),
-                                    canResume: resume?.hasPinnedSession(for: .antigravity) == true || allPoolsAvailable)
-                }
-            }
         }
         multiAccountStore.pinnedSnapshot = { [weak monitor] id in
             guard let monitor, monitor.hasHealthyLog, monitor.billing.route == nil,
@@ -748,13 +712,6 @@ struct FillApp: App {
                 }
             }
         }
-        multiAccountStore.canQueueHandoff = { [weak resume] in
-            modules.accounts && modules.activity && resume?.canQueueHandoff == true
-        }
-        multiAccountStore.holdRecovery = { [weak resume] on in resume?.holdCodexRecovery(on) }
-        multiAccountStore.queueHandoff = { [weak resume] plan, receipt, account in
-            resume?.enqueueHandoff(plan, receipt: receipt, account: account) == true
-        }
         _quotaMonitorChanged = State(initialValue: quotaMonitorChanged)
         resets.onCoverageChange = { Task { @MainActor in quotaMonitorChanged() } }
         FillApplicationDelegate.pendingBootstrap = { delegate in
@@ -772,9 +729,6 @@ struct FillApp: App {
                 agentBridge: bridge,
                 thirdPartyPricing: pricingStore,
                 telemetryHub: hub,
-                wasteGuard: wasteGuard,
-                remoteSentinel: sentinel,
-                automationHooks: hooks,
                 agentVisibility: visibility,
                 folderSync: sync,
                 statusBar: statusBar,
@@ -820,8 +774,6 @@ struct FillApp: App {
                 modules.updateHelpers(in: directory, accountAccess: multiAccountStore.preferences.helperEnabled)
                 if modules.accounts { multiAccountStore.start() }
                 else { multiAccountStore.stop(); monitor.billing.setHelper(nil, subscription: false) }
-                if modules.activity { resume.start() }
-                else { multiAccountStore.stopHandoff(); resume.stop() }
                 quotaMonitorChanged()
             }
             monitor.onStatusChange?()
@@ -857,6 +809,12 @@ struct FillApp: App {
 
     var body: some Scene {
         #if os(macOS)
+        // An accessory launch can start with only the menu bar item. Register
+        // its opener at scene creation, before any main-window task can run.
+        let _ = applicationDelegate.setMainWindowOpener { [openWindow, windowMemoryGate] in
+            windowMemoryGate.isMounted = true
+            openWindow(id: "fill-main")
+        }
         Window("盏 · Fill", id: "fill-main") {
             Group {
                 #if DEBUG
@@ -877,9 +835,6 @@ struct FillApp: App {
                 #endif
             }
             .task {
-                applicationDelegate.setMainWindowOpener {
-                    openWindow(id: "fill-main")
-                }
                 applicationDelegate.setMainWindowLifecycle(
                     onWillShow: {
                         windowMemoryGate.isMounted = true
@@ -894,7 +849,8 @@ struct FillApp: App {
                 )
             }
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowStyle(.titleBar)
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1100, height: 780)
         .commands { DesktopCommands() }
         #else
@@ -921,15 +877,10 @@ struct FillApp: App {
                 cursorMonitor: cursorMonitor,
                 agentBridge: agentBridge,
                 thirdPartyPricing: thirdPartyPricing,
-                customPlugins: customPlugins,
                 telemetryHub: telemetryHub,
                 quotaAlerts: quotaAlerts,
                 quotaResetReminders: quotaResetReminders,
-                quotaAutoResume: quotaAutoResume,
                 quotaHistory: quotaHistory,
-                quotaWasteGuard: quotaWasteGuard,
-                remoteSentinel: remoteSentinel,
-                automationHooks: automationHooks,
                 approvalReminders: approvalReminders,
                 directAPIBalances: directAPIBalances,
                 agentVisibility: agentVisibility,
@@ -937,7 +888,6 @@ struct FillApp: App {
                 islandPreferences: islandPreferences,
                 githubCard: githubCard,
                 heatmapCache: heatmapCache,
-                dataAudit: dataAudit,
                 multiAccount: multiAccount
             )
         )
@@ -968,24 +918,15 @@ struct FillApp: App {
                 .environment(telemetryHub)
                 .environment(quotaAlerts)
                 .environment(quotaResetReminders)
-                .environment(quotaAutoResume)
-                .environment(quotaWasteGuard)
-                .environment(remoteSentinel)
-                .environment(automationHooks)
-                .environment(customPlugins)
                 .environment(approvalReminders)
                 .environment(quotaHistory)
                 .environment(heatmapCache)
                 .environment(codexStatusBar.preferences)
                 .environment(islandPreferences)
                 .environment(githubCard)
-                .environment(dataAudit)
                 .environment(multiAccount)
                 .multiAccountSwitchAlert(store: multiAccount)
                 .task {
-                    applicationDelegate.setMainWindowOpener {
-                        openWindow(id: "fill-main")
-                    }
                     applicationDelegate.registerBootstrap {
                         applicationDelegate.connectLiveMonitors(
                             store: store,
@@ -1001,9 +942,6 @@ struct FillApp: App {
                             agentBridge: agentBridge,
                             thirdPartyPricing: thirdPartyPricing,
                             telemetryHub: telemetryHub,
-                            wasteGuard: quotaWasteGuard,
-                            remoteSentinel: remoteSentinel,
-                            automationHooks: automationHooks,
                             agentVisibility: agentVisibility,
                             folderSync: folderSync,
                             statusBar: codexStatusBar,
@@ -1017,19 +955,6 @@ struct FillApp: App {
                     }
                 }
                 .task { if ModuleLibrary.shared.activity { approvalReminders.start() } }
-                .task {
-                    try? await Task.sleep(for: .seconds(2.5))
-                    await dataAudit.runInitialAuditIfNeeded(
-                        codex: codexMonitor,
-                        antigravity: antigravityMonitor,
-                        claudeCode: claudeCodeMonitor,
-                        geminiCLI: geminiCLIMonitor,
-                        cursor: cursorMonitor,
-                        agentBridge: agentBridge,
-                        visibility: agentVisibility,
-                        helperContext: multiAccount.preferences.auditContext
-                    )
-                }
                 .onChange(of: store.revision) { _, _ in quotaMonitorChanged() }
                 .onChange(of: codexMonitor.accountUsage) { _, _ in
                     publishCrossDeviceDigest()
@@ -1045,8 +970,6 @@ struct FillApp: App {
                     #endif
                 }
                 .preferredColorScheme(resolvedColorScheme)
-                .animation(.easeInOut(duration: 0.26), value: BrandThemeStore.shared.tone)
-                .animation(.easeInOut(duration: 0.22), value: BrandThemeStore.shared.customHex)
                 #if os(macOS)
                 .onChange(of: appearance) { _, _ in
                     Self.animateWindowAppearanceCrossfade()

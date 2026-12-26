@@ -2,9 +2,10 @@
 import SwiftUI
 import FillCore
 
-/// Native macOS Menu Bar Popover aligned with macOS Control Center / System Settings typography:
-/// uses standard semantic SwiftUI text styles (.headline / .body / .callout / .subheadline / .caption)
-/// so sizing matches every native macOS system app automatically.
+/// Calm, flat Porcelain Control-Center Menu Bar Popover aligned with DESIGN.md:
+/// - Zero redundant standby boxes (single clean status header)
+/// - Unified scannable quota rows with CapsuleQuotaMeter + exact reset timestamps
+/// - Hides noisy zero-usage third-party rows; collapses idle display selector into compact bottom strip
 struct LiveCapsulePopoverView: View {
     let model: LiveIslandStatusItemController.PopoverModel
     let onFocusHost: (DevTaskSource) -> Void
@@ -14,9 +15,19 @@ struct LiveCapsulePopoverView: View {
     let onOpenSettings: () -> Void
     var onOpenAccounts: (ManagedAccountProvider) -> Void = { _ in }
     var onQuitApp: () -> Void = {}
+    var onSetIdleBehavior: (DynamicIslandPreferences.IdleBehavior) -> Void = { _ in }
 
     @AppStorage(AppLocalization.storageKey) private var appLanguage = "system"
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var refreshing = false
+    @State private var refreshPulse = 0
+    @State private var attentionPulse = 0
+    @State private var copiedBotStatus = false
+
+    private var hairline: Color {
+        BrandPalette.hairline(increasedContrast: contrast == .increased)
+    }
 
     private var activeSessions: [LiveIslandStatusItemController.SessionItem] {
         model.sessions.filter {
@@ -32,423 +43,456 @@ struct LiveCapsulePopoverView: View {
         activeSessions.filter { !$0.needsApprovalOrElevation }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            headerBar
-
-            if !attentionSessions.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(attentionSessions) { item in
-                        attentionCard(item)
-                    }
-                }
-            }
-
-            if !runningOnlySessions.isEmpty {
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(runningOnlySessions) { item in
-                        activeTaskCard(item)
-                    }
-                }
-            } else if attentionSessions.isEmpty {
-                standbyCard
-            }
-
-            if let spend = model.apiSpend {
-                Divider()
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text("Codex · \(spend.route.name)").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Spacer(minLength: 6)
-                        Text("今日 · \(spend.source.rawValue)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Text("\(spend.tokenLabel) Token")
-                        Spacer()
-                        Text(spend.amountLabel).fontWeight(.semibold)
-                    }.monospacedDigit()
-                }
-            }
-            ForEach(model.notices) { notice in
-                Label(notice.text, systemImage: "bell.badge.fill")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            }
-            if hasQuotaSection {
-                Divider()
-                quotaStrip
-            }
-
-            if !model.multiAccountGroups.isEmpty {
-                Divider()
-                multiAccountSection
-            }
-
-            if !model.thirdPartyReports.isEmpty {
-                Divider()
-                TimelineView(.periodic(from: .now, by: 20)) { timeline in
-                    thirdPartyQuotaStrip(now: timeline.date)
-                }
-            }
-
-            Divider()
-
-            footerBar
-        }
-        .padding(14)
-        .frame(width: 356)
-        .environment(\.locale, AppLocalization.locale(for: appLanguage))
+    private var idleSelection: Binding<DynamicIslandPreferences.IdleBehavior> {
+        Binding(
+            get: { model.idleBehavior },
+            set: { onSetIdleBehavior($0) }
+        )
     }
 
-    // MARK: - Header
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 20)) { timeline in
+            let now = timeline.date
+            VStack(alignment: .leading, spacing: FillDesignTokens.space4) {
+                headerBar
+
+                if !attentionSessions.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(attentionSessions) { item in
+                            attentionCard(item)
+                        }
+                    }
+                }
+
+                if !runningOnlySessions.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(runningOnlySessions) { item in
+                            activeTaskRow(item, now: now)
+                        }
+                    }
+                }
+
+                if let spend = model.apiSpend {
+                    Rectangle().fill(hairline).frame(height: 1)
+                    HStack(spacing: 8) {
+                        ToolMark(id: "codex", size: 15)
+                        Text("Codex · \(spend.route.name)")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(BrandPalette.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(spend.amountLabel)
+                            .font(.callout.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(BrandPalette.ink)
+                    }
+                }
+
+                ForEach(model.notices) { notice in
+                    Label(notice.text, systemImage: "bell.badge.fill")
+                        .font(.caption)
+                        .foregroundStyle(BrandPalette.quotaTight)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if hasQuotaSection {
+                    Rectangle().fill(hairline).frame(height: 1)
+                    unifiedQuotaSection(now: now)
+                }
+
+                let meaningfulThirdParty = activeThirdPartyReports(now: now)
+                if !meaningfulThirdParty.isEmpty {
+                    Rectangle().fill(hairline).frame(height: 1)
+                    thirdPartySection(reports: meaningfulThirdParty, now: now)
+                }
+
+                Rectangle().fill(hairline).frame(height: 1)
+                bottomControlBar
+            }
+            .padding(FillDesignTokens.space5)
+            .frame(width: 344)
+            .background(BrandPalette.paper.opacity(scheme == .dark ? 0.55 : 0.72))
+        }
+        .environment(\.locale, AppLocalization.locale(for: appLanguage))
+        .waterRipple(trigger: refreshPulse, tint: BrandPalette.studioSky, cornerRadius: 16)
+        .onChange(of: attentionSessions.map(\.id)) { old, new in
+            if new.count > old.count { attentionPulse &+= 1 }
+        }
+        .onChange(of: refreshing) { _, active in
+            if active { refreshPulse &+= 1 }
+        }
+    }
+
+    // MARK: - Single-Row Header (No Duplicate Standby Box)
 
     private var headerBar: some View {
         let count = activeSessions.count
         let hasAlert = !attentionSessions.isEmpty
-        let tone: Color = hasAlert ? BrandPalette.warning : (count > 0 ? BrandPalette.ink : Color.secondary)
+        let tone: Color = hasAlert ? BrandPalette.quotaCritical : (count > 0 ? BrandPalette.signal : Color.secondary.opacity(0.65))
+        let subtitle: String = {
+            if hasAlert { return "点击下方卡片可直接切回审批" }
+            if count > 0 { return "点击任务直接切回对应窗口" }
+            return StandbyWhisper.line(
+                remaining: model.standbyRemaining,
+                hadRecentActivity: model.lastFinishedAt.map { Date().timeIntervalSince($0) < 900 } ?? false
+            )
+        }()
 
-        return HStack(alignment: .center, spacing: 8) {
-            ContinuumPulseDot(color: tone, active: count > 0, dotSize: 6.5)
+        return HStack(alignment: .center, spacing: 10) {
+            ContinuumPulseDot(color: tone, active: count > 0, dotSize: 7)
 
-            VStack(alignment: .leading, spacing: 1.5) {
-                Text(headerTitle(count: count, hasAlert: hasAlert))
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                if count == 0 || !activeSessions.contains(where: { $0.source.isThirdParty }) {
-                    Text(AppLocalization.localize(count > 0 ? "点击任务可直接切回对应窗口" : "已连接 \(model.connectedSources)"))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(headerTitle(count: count, hasAlert: hasAlert))
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(BrandPalette.ink)
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(hasAlert ? BrandPalette.quotaCritical : BrandPalette.ink)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                (hasAlert ? BrandPalette.quotaCritical : Color.primary).opacity(0.10),
+                                in: Capsule()
+                            )
+                    }
                 }
+                Text(verbatim: AppLocalization.localize(subtitle))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 6)
 
-            if count > 0 {
-                Text("\(count) 项")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(hasAlert ? BrandPalette.warning : BrandPalette.ink)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        hasAlert ? BrandPalette.warning.opacity(0.14) : Color.primary.opacity(0.08),
-                        in: Capsule()
-                    )
+            Button(action: triggerRefresh) {
+                WaterRefreshGlyph(isRefreshing: refreshing, tint: BrandPalette.ink, fontSize: 11)
+                    .frame(width: 26, height: 26)
+                    .background(Color.primary.opacity(scheme == .dark ? 0.08 : 0.05), in: Circle())
             }
+            .buttonStyle(WorkspacePressStyle())
+            .disabled(refreshing)
+            .help("立即刷新状态与额度")
+            .accessibilityLabel("立即刷新")
+            .accessibilityIdentifier("menu-bar.refresh")
+
+            Button(action: onOpenDashboard) {
+                Text("主界面")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandPalette.pillActiveInk)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(BrandPalette.pillActiveFill, in: Capsule())
+            }
+            .buttonStyle(WorkspacePressStyle())
         }
     }
 
     private func headerTitle(count: Int, hasAlert: Bool) -> LocalizedStringKey {
-        if hasAlert { return "有待审批或权限请求" }
+        if hasAlert { return "等待审批" }
         if count > 1 { return "多项任务进行中" }
-        if count == 1 { return "当前任务" }
-        return "暂无进行中的任务"
+        if count == 1 { return "任务进行中" }
+        return "当前空闲"
     }
 
-    // MARK: - Approval & Elevation Alert Card
+    // MARK: - Approval & Active Rows
 
     private func attentionCard(_ item: LiveIslandStatusItemController.SessionItem) -> some View {
-        Button {
-            openTask(item)
-        } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .center, spacing: 6) {
+        Button { openTask(item) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
                     Image(systemName: item.isPrivilegeElevation ? "lock.shield.fill" : "exclamationmark.triangle.fill")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(BrandPalette.warning)
-
-                    Text(item.source.displayName)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(BrandPalette.warning)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(BrandPalette.warning.opacity(0.14), in: Capsule())
-
-                    Text(item.isPrivilegeElevation ? "请求管理员权限" : (item.phase == .waitingForApproval ? "等待审批" : "等待回复"))
+                        .foregroundStyle(BrandPalette.quotaCritical)
+                    Text(verbatim: item.source.displayName)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(BrandPalette.warning)
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 3) {
-                        Text(item.source.isThirdParty ? LocalizedStringKey("详情") : "去处理")
-                        Image(systemName: "arrow.up.forward")
-                            .font(.caption2.weight(.bold))
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(BrandPalette.warning, in: Capsule())
-                }
-
-                if !item.source.isThirdParty {
-                    Text(item.title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
-
-                Text(AppLocalization.localize(item.permissionSummary ?? item.detail))
-                    .font(.callout)
-                    .foregroundStyle(.primary.opacity(0.86))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineLimit(3)
-            }
-            .padding(11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                BrandPalette.warning.opacity(scheme == .dark ? 0.15 : 0.10),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(BrandPalette.warning.opacity(0.40), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help(item.source.isThirdParty ? AppLocalization.tr("打开实时进度") : "点击直接切回 \(item.source.displayName) 审批或授权")
-    }
-
-    // MARK: - Running Task Card
-
-    private func activeTaskCard(_ item: LiveIslandStatusItemController.SessionItem) -> some View {
-        Button {
-            openTask(item)
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 6) {
-                    ToolMark(id: item.source.rawValue, size: 18)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandPalette.ink)
-
-                    Text(item.source.displayName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandPalette.ink)
-
-                    if !item.source.isThirdParty {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
-
-                        Text(item.title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    if let elapsed = elapsedText(for: item, now: Date()) {
-                        Text(elapsed)
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                HStack(alignment: .center, spacing: 8) {
-                    ContinuumPulseDot(color: BrandPalette.ink, active: true, dotSize: 5.5)
-
-                    Text(AppLocalization.localize(item.detail))
-                        .font(.callout)
+                        .foregroundStyle(BrandPalette.quotaCritical)
+                    Text(item.isPrivilegeElevation ? "请求权限" : (item.phase == .waitingForApproval ? "等待审批" : "等待回复"))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-
                     Spacer(minLength: 4)
-
                     Image(systemName: "arrow.up.forward")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(BrandPalette.quotaCritical)
                 }
+                Text(AppLocalization.localize(item.permissionSummary ?? item.detail))
+                    .font(.caption)
+                    .foregroundStyle(BrandPalette.ink)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                scheme == .dark ? Color.white.opacity(0.055) : Color.black.opacity(0.035),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                BrandPalette.quotaCritical.opacity(scheme == .dark ? 0.14 : 0.08),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07), lineWidth: 0.75)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(BrandPalette.quotaCritical.opacity(0.32), lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
-        .help(item.source.isThirdParty ? AppLocalization.tr("打开实时进度") : "点击切回 \(item.source.displayName) 窗口")
+        .waterRipple(trigger: attentionPulse, tint: BrandPalette.quotaCritical, cornerRadius: 10)
     }
 
-    private var standbyCard: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(Color.primary.opacity(0.07))
-                    .frame(width: 28, height: 28)
-                Image(systemName: "checkmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(BrandPalette.ink)
+    private func activeTaskRow(_ item: LiveIslandStatusItemController.SessionItem, now: Date) -> some View {
+        Button { openTask(item) } label: {
+            HStack(alignment: .center, spacing: 8) {
+                ToolMark(id: item.source.rawValue, size: 17)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(verbatim: item.source.displayName)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BrandPalette.ink)
+                        if !item.source.isThirdParty {
+                            Text(verbatim: item.title)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Text(AppLocalization.localize(item.detail))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if let elapsed = elapsedText(for: item, now: now) {
+                    Text(verbatim: elapsed)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
+                Image(systemName: "arrow.up.forward")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("当前没有运行中的任务")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                Text("有新任务或审批请求时会自动提醒。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color.nativeCardBackground,
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(hairline, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            scheme == .dark ? Color.white.opacity(0.045) : Color.black.opacity(0.03),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 0.75)
-        )
+        .buttonStyle(.plain)
     }
 
-    // MARK: - Quota Strip
+    // MARK: - Unified Quota Pools (Antigravity + Codex on One Crisp Grid)
 
     private var hasQuotaSection: Bool {
         model.fiveHourRemaining != nil
             || model.weeklyRemaining != nil
             || model.antigravityReport != nil
+            || !model.multiAccountGroups.isEmpty
     }
 
-    private var quotaStrip: some View {
-        let weeklyExhausted = model.weeklyRemaining.map { $0 <= 0 } ?? false
-        return VStack(spacing: 6) {
-            if weeklyExhausted {
-                quotaChip(title: "Codex 5 小时剩余额度", value: "待周重置", warning: true)
-            } else if let five = model.fiveHourRemaining {
-                quotaChip(title: "Codex 5 小时剩余额度", value: "\(Int(five.rounded()))%", remaining: five, warning: five <= 20)
-            }
-            if let weekly = model.weeklyRemaining {
-                quotaChip(title: "Codex 7 天剩余额度", value: "\(Int(weekly.rounded()))%", remaining: weekly, warning: weekly <= 20)
-            }
-            if let report = model.antigravityReport {
-                AntigravityQuotaPanel(report: report, mode: .popover)
-                    .padding(.top, 4)
-            }
-        }
-    }
+    private func unifiedQuotaSection(now: Date) -> some View {
+        let agyState = model.antigravityReport?.at(now)
+        let agyIssue = agyState?.problems.first
+        let codexGroup = model.multiAccountGroups.first { $0.provider == .codex }
 
-    private func quotaChip(title: LocalizedStringKey, value: String, remaining: Double? = nil, warning: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                FillMark(remaining: remaining)
-                    .frame(width: 20, height: 20)
-                    .foregroundStyle(warning ? BrandPalette.warning : .primary)
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Text(verbatim: value)
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(warning ? BrandPalette.warning : .primary)
-                    .fixedSize()
+        return VStack(alignment: .leading, spacing: 10) {
+            if let agyIssue {
+                Label(agyIssue.message, systemImage: "info.circle")
+                    .font(.caption2)
+                    .foregroundStyle(BrandPalette.quotaTight)
+                    .lineLimit(2)
             }
-            if let remaining {
-                CapsuleQuotaMeter(remaining: remaining, height: 4.5)
-            }
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .background(
-            scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.035),
-            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 0.75)
-        )
-        .accessibilityElement(children: .combine)
-    }
 
-    private var multiAccountSection: some View {
-        VStack(spacing: 5) {
-            ForEach(model.multiAccountGroups) { group in
-                Button { onOpenAccounts(group.provider) } label: {
-                    HStack(spacing: 8) {
-                        ToolMark(id: group.provider.rawValue, size: 18).accessibilityHidden(true)
-                        Text(verbatim: group.provider.displayName).fontWeight(.medium)
-                        Spacer()
-                        Text("\(group.count) 个账号").monospacedDigit()
-                        Image(systemName: "chevron.right").font(.caption2)
-                    }
-                    .font(.callout)
-                    .padding(.vertical, 5)
-                    .contentShape(Rectangle())
+            if let agyState {
+                ForEach(agyState.pools) { pool in
+                    let five = pool.fiveHour.current
+                    let week = pool.weekly.current
+                    let preferWeekly: Bool = {
+                        if let w = week?.remaining, w <= 0.5 { return true }
+                        if five?.remaining == nil && week?.remaining != nil { return true }
+                        if let f = five?.remaining, let w = week?.remaining { return w < f }
+                        return false
+                    }()
+                    let chosen = preferWeekly ? week : five
+                    let badge = preferWeekly ? "7 天" : "5 小时"
+                    quotaRow(
+                        toolID: "antigravity",
+                        title: "Antigravity · \(pool.title)",
+                        windowBadge: badge,
+                        remaining: chosen?.remaining,
+                        resetsAt: chosen?.resetsAt,
+                        trailingMeta: nil,
+                        now: now,
+                        action: onOpenDashboard
+                    )
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("打开账号管理")
+            }
+
+            if model.fiveHourRemaining != nil || model.weeklyRemaining != nil || codexGroup != nil {
+                let five = model.fiveHourRemaining
+                let week = model.weeklyRemaining
+                let preferWeekly: Bool = {
+                    if let w = week, w <= 0.5 { return true }
+                    if five == nil && week != nil { return true }
+                    if let f = five, let w = week { return w < f }
+                    return false
+                }()
+                let chosenVal = preferWeekly ? week : five
+                let chosenReset = preferWeekly ? model.weeklyResetsAt : model.fiveHourResetsAt
+                let badge = preferWeekly ? "7 天" : "5 小时"
+                let accountTag = codexGroup.map { "\($0.count) 账号" }
+                quotaRow(
+                    toolID: "codex",
+                    title: "Codex",
+                    windowBadge: badge,
+                    remaining: chosenVal,
+                    resetsAt: chosenReset,
+                    trailingMeta: accountTag,
+                    now: now,
+                    action: {
+                        if codexGroup != nil { onOpenAccounts(.codex) } else { onOpenDashboard() }
+                    }
+                )
             }
         }
     }
 
-    private func thirdPartyQuotaStrip(now: Date) -> some View {
+    private func quotaRow(
+        toolID: String,
+        title: String,
+        windowBadge: String,
+        remaining: Double?,
+        resetsAt: Date?,
+        trailingMeta: String?,
+        now: Date,
+        action: @escaping () -> Void
+    ) -> some View {
+        let tone = BrandPalette.quotaColor(for: remaining)
+        let isUrgent = (remaining ?? 100) < 40
+        let resetText: String = {
+            guard let resetsAt, resetsAt > now else { return remaining == nil ? "待更新" : "重置待上报" }
+            let cal = Calendar.current
+            if cal.isDateInToday(resetsAt) {
+                return "今天 " + resetsAt.formatted(.dateTime.hour().minute())
+            }
+            return resetsAt.formatted(.dateTime.month().day().hour().minute())
+        }()
+
+        return Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    ToolMark(id: toolID, size: 15)
+                    Text(verbatim: title)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(BrandPalette.ink)
+                        .lineLimit(1)
+                    Text(verbatim: windowBadge)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    if let trailingMeta {
+                        Text(verbatim: "· \(trailingMeta)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Text(verbatim: remaining.map { "\(Int($0.rounded()))%" } ?? "—")
+                        .font(.callout.weight(.bold).monospacedDigit())
+                        .foregroundStyle(isUrgent ? tone : BrandPalette.ink)
+                }
+
+                HStack(alignment: .center, spacing: 10) {
+                    CapsuleQuotaMeter(remaining: remaining, height: 4)
+                    Text(verbatim: resetText)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Active Third-Party Only (Hide Zero-Usage Clutter)
+
+    private func activeThirdPartyReports(now: Date) -> [AgentBridgeReport] {
+        model.thirdPartyReports.filter { report in
+            model.thirdPartyTodaySpendLabels[report.id] != nil
+                || report.quotaWindows.contains(where: { $0.isCurrent(at: now) })
+                || report.usage(for: now) != nil
+        }
+    }
+
+    private func thirdPartySection(reports: [AgentBridgeReport], now: Date) -> some View {
         Button(action: onOpenDashboard) {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(Array(model.thirdPartyReports.prefix(3))) { report in
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(reports.prefix(3))) { report in
                     HStack(spacing: 6) {
-                        Text(report.displayName).fontWeight(.medium)
+                        Text(report.displayName)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(BrandPalette.ink)
                         Spacer(minLength: 4)
                         if let spend = model.thirdPartyTodaySpendLabels[report.id] {
                             Text("今日 \(spend)")
-                                .fontWeight(.semibold)
-                                .foregroundStyle(BrandPalette.accent)
-                                .monospacedDigit()
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(BrandPalette.ink)
                         } else if let quota = report.quotaWindows.first(where: { $0.isCurrent(at: now) }) {
-                            Text(quota.label).foregroundStyle(.secondary)
-                            Text(AgentBridgeUsageLabels.quotaValue(quota)).monospacedDigit()
+                            Text(verbatim: "\(quota.label) \(AgentBridgeUsageLabels.quotaValue(quota))")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
                         } else if let today = report.usage(for: now) {
-                            Text(AgentBridgeUsageLabels.compactTokensAndRequests(today)).monospacedDigit()
-                        } else if !report.quotaWindows.isEmpty {
-                            Text("上次额度 · 待更新").foregroundStyle(.secondary)
-                        } else {
-                            Text("本机暂无今日用量").foregroundStyle(.secondary)
+                            Text(AgentBridgeUsageLabels.compactTokensAndRequests(today))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
                         }
-                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                     }
                     .lineLimit(1)
                 }
-                if model.thirdPartyReports.count > 3 {
-                    Text("查看全部第三方 Agent")
-                        .foregroundStyle(BrandPalette.accent)
-                }
             }
-            .font(.caption)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("agent-bridge.menu-bar-usage")
     }
 
-    // MARK: - Footer
+    // MARK: - Compact Single-Row Bottom Strip (Idle Mode Rail + Quiet Utility Icons)
 
-    private var footerBar: some View {
-        HStack(spacing: 7) {
-            Button(action: onOpenDashboard) {
-                HStack(spacing: 5) {
-                    Image(systemName: "house")
-                        .font(.caption.weight(.semibold))
-                    Text("打开主界面")
-                        .font(.subheadline.weight(.semibold))
+    private var bottomControlBar: some View {
+        HStack(spacing: 8) {
+            CohesiveSegmentedBar(
+                items: [
+                    .init(DynamicIslandPreferences.IdleBehavior.compactVessel, "小盏"),
+                    .init(.keepExpanded, "展开"),
+                    .init(.hide, "隐藏")
+                ],
+                selection: idleSelection,
+                expandsHorizontally: false,
+                label: "菜单栏空闲显示",
+                compact: true
+            )
+            .fixedSize()
+
+            Spacer(minLength: 4)
+
+            popoverIconButton(
+                symbol: copiedBotStatus ? "checkmark" : "doc.on.clipboard",
+                help: "复制当前 Agent 进度与重置时间给 Bot",
+                action: {
+                    if QuotaResetAgentBridge.copyLiveProgressForPersonalAgent() {
+                        copiedBotStatus = true
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(1.8))
+                            copiedBotStatus = false
+                        }
+                    }
                 }
-                .foregroundStyle(BrandPalette.pillActiveInk)
-                .padding(.horizontal, 13)
-                .frame(height: 29)
-                .background(BrandPalette.pillActiveFill, in: Capsule())
-            }
-            .buttonStyle(WorkspacePressStyle())
-
-            Spacer()
-
-            popoverIconButton(symbol: "arrow.clockwise", help: "刷新状态与额度", action: onRefresh)
+            )
             popoverIconButton(symbol: "gearshape", help: "设置", action: onOpenSettings)
             popoverIconButton(symbol: "power", help: "退出 盏 · Fill", action: onQuitApp)
         }
@@ -457,15 +501,12 @@ struct LiveCapsulePopoverView: View {
     private func popoverIconButton(symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Color.primary.opacity(0.82))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.80))
                 .frame(width: 28, height: 28)
                 .background(
-                    scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.045),
+                    Color.primary.opacity(scheme == .dark ? 0.08 : 0.05),
                     in: Circle()
-                )
-                .overlay(
-                    Circle().strokeBorder(scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07), lineWidth: 0.75)
                 )
         }
         .buttonStyle(WorkspacePressStyle())
@@ -473,6 +514,16 @@ struct LiveCapsulePopoverView: View {
     }
 
     // MARK: - Helpers
+
+    private func triggerRefresh() {
+        guard !refreshing else { return }
+        refreshing = true
+        onRefresh()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(680))
+            refreshing = false
+        }
+    }
 
     private func openTask(_ item: LiveIslandStatusItemController.SessionItem) {
         if item.source.isThirdParty {

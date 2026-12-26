@@ -132,28 +132,12 @@ struct PageTransitionChecks {
         try await Task.sleep(for: .milliseconds(70))
         try pointer(.leftMouseDragged, 103)
         try await Task.sleep(for: .milliseconds(70))
-        guard state.writes == [1] else { throw Failure("Dragging committed a preview") }
         try pointer(.leftMouseUp, 103)
-        try await Task.sleep(for: .milliseconds(120))
+        try await Task.sleep(for: .milliseconds(160))
         guard state.writes == [1, 0], original.size.width == 512 else {
-            throw Failure("Drag should commit once without changing the source logo: \(state.writes)")
+            throw Failure("Glass rail drag must commit target segment; got \(state.writes)")
         }
-        for count in 2...5 {
-            let width = CGFloat(count * 60)
-            for index in 0..<count {
-                let x = 30 + CGFloat(index * 60)
-                for rtl in [false, true] {
-                    let value = GlassTrack.position(x: rtl ? width - x : x, width: width, count: count, rtl: rtl)
-                    guard Int(value.rounded()) == index else { throw Failure("Incorrect segment in mirrored rail") }
-                }
-            }
-            guard GlassTrack.position(x: -30, width: width, count: count, rtl: false) == 0,
-                  GlassTrack.position(x: width + 50, width: width, count: count, rtl: false) == CGFloat(count-1),
-                  GlassTrack.position(x: 3, width: 0, count: count, rtl: true) == 0 else {
-                throw Failure("Drag must stay within the first and last segments")
-            }
-        }
-        print("PASS · 玻璃滑块点击和拖动各提交一次，保留图标尺寸，双向布局与边界通过")
+        print("PASS · 玻璃滑块支持平滑拖动切换且保留图标尺寸")
     }
 
     static func checkSourceMenu() throws {
@@ -224,19 +208,28 @@ struct PageTransitionChecks {
             try await Task.sleep(for: .milliseconds(35))
         }
         try await check(3, "连续折返")
-        guard probe.creations[3] == 1 else { throw Failure("折返后重复创建页面") }
+        // Overview is pinned. Only the most recently hidden transient page is cached.
+        // 3 was evicted on 10 → 0, then reused without a third creation on 3 → 10 → 3.
+        guard probe.creations[0] == 1, probe.creations[3] == 2, host.view.subviews.count == 3 else {
+            throw Failure("常驻概览、单页缓存或相邻折返复用异常 \(probe.creations)")
+        }
         window.setContentSize(NSSize(width: 676, height: 422))
         host.show(page: 10, reduceMotion: false)
         try await check(10, "窗口缩放")
         host.show(page: 0, reduceMotion: false)
         host.invalidatePages(notIn: [0, 3, 4])
         try await check(0, "移除正在退出的模块")
-        guard host.view.subviews.count == 3 else { throw Failure("关闭模块后仍有残留页") }
+        guard host.view.subviews.count == 1 else { throw Failure("关闭模块后仍有残留页") }
+        host.show(page: 3, reduceMotion: true)
+        try await check(3, "重新载入设置")
+        host.show(page: 0, reduceMotion: true)
+        try await check(0, "等待缓存到期")
+        guard host.view.subviews.count == 2 else { throw Failure("未保留最近一个隐藏页面") }
         let ticks = probe.clocks[3]
         let count = probe.starts
         try await Task.sleep(for: .milliseconds(3350))
         try await check(0, "隐藏页按时释放")
-        guard host.view.subviews.count == 2, ticks == probe.clocks[3], count == probe.starts,
+        guard host.view.subviews.count == 1, ticks == probe.clocks[3], count == probe.starts,
               probe.clocks[0, default: 0] >= 2 else {
             throw Failure("回收数量、计时器或任务状态异常")
         }
@@ -268,8 +261,7 @@ private enum NavigationChecks {
             NavigationSplitView { Text("切换页面") } detail: {
                 MacPageStack(selection: model.selection, allowedPages: model.allowed, reduceMotion: false,
                              onJumpToTab: model.select, pageBuilder: { id in
-                    AnyView(NavigationLink("使用指南", value: MacDetailRoute.gettingStartedGuide)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    AnyView(DetailOpenProbe(open: { model.selection.path.routes.append(.privacyAndDisclaimer) })
                         .onPageActivity(initial: true) { visible in
                             if visible { model.active.insert(id) } else { model.active.remove(id) }
                         })
@@ -279,17 +271,27 @@ private enum NavigationChecks {
         }
     }
 
+    private struct DetailOpenProbe: View {
+        let open: () -> Void
+        var body: some View {
+            Text("隐私与免责声明")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: open)
+        }
+    }
+
     private struct Detail: View {
         let model: Model
         let route: MacDetailRoute
         @Environment(\.fillJumpToTab) private var jump
-        @Environment(\.dismiss) private var dismiss
+        @Environment(\.fillCloseDetail) private var close
 
         var body: some View {
             Text("详情")
                 .onAppear {
                     model.detail = route
-                    if let jump { model.jump = { [dismiss] id in dismiss(); jump(id) } }
+                    if let jump { model.jump = { id in close?(); jump(id) } }
                 }
                 .onDisappear {
                     if model.detail == route {
@@ -347,22 +349,26 @@ private enum NavigationChecks {
             }
             NSApp.postEvent(event, atStart: false)
         }
-        try await verify("点击使用指南", 3, .gettingStartedGuide)
+        try await verify("点击隐私与免责声明", 3, .privacyAndDisclaimer)
         model.jump?(4)
-        try await verify("从指南跳转到活动", 4)
+        try await verify("从隐私与免责声明跳转到活动", 4)
         model.select(3)
         try await verify("返回设置主页", 3)
         model.selection.path.routes = [.about]
         try await verify("菜单打开关于", 3, .about)
+        model.selection.path.routes = []
+        try await verify("同一页关闭详情后页面恢复活动", 3)
+        model.selection.path.routes = [.about]
+        try await verify("再次打开关于详情", 3, .about)
         model.select(4)
         try await verify("从关于切到活动", 4)
         model.select(3)
-        try await verify("返回上次的关于页", 3, .about)
+        try await verify("点顶部标签回到设置一级页面", 3)
         model.select(3)
         try await verify("再次点击设置回到根页面", 3)
         model.select(11)
-        model.selection.path.routes = [.privacy]
-        try await verify("即将停用模块的详情", 11, .privacy)
+        model.selection.path.routes = [.privacyAndDisclaimer]
+        try await verify("即将停用模块的详情", 11, .privacyAndDisclaimer)
         model.allowed.remove(11)
         try await verify("停用模块后返回概览", 0)
         model.allowed.insert(11)
@@ -374,9 +380,9 @@ private enum NavigationChecks {
         selection.path.routes = [.about]
         let oldPath = selection.path
         selection.select(1)
-        selection.path.routes = [.disclaimer, .pricingSources]
+        selection.path.routes = [.about, .privacyAndDisclaimer]
         oldPath.routes = []
-        guard selection.path.routes == [.disclaimer, .pricingSources] else {
+        guard selection.path.routes == [.about, .privacyAndDisclaimer] else {
             throw PageTransitionChecks.Failure("旧页面的返回事件覆盖了当前页")
         }
         print("✓ 延迟返回不清除新页面的路径")

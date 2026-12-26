@@ -3,7 +3,14 @@ import SwiftUI
 import FillCore
 
 struct CodexAPIRoutesView: View {
+    enum Mode {
+        case full
+        case actionsOnly
+        case panelOnly
+    }
+
     let prominentLogin: Bool
+    var mode: Mode = .full
     @Environment(MultiAccountStore.self) private var accounts
     @Environment(CodexMonitorStore.self) private var monitor
     @State private var sheet: Sheet?
@@ -24,25 +31,39 @@ struct CodexAPIRoutesView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CodexAPIUsagePanel()
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { controls }
-                VStack(alignment: .leading, spacing: 10) { controls }
+        VStack(alignment: .leading, spacing: 8) {
+            if mode != .actionsOnly {
+                CodexAPIUsagePanel()
+                if !accounts.codexAPIAccounts.isEmpty || monitor.billing.route != nil {
+                    switchRouteMenu
+                } else {
+                    Text("未配置 Codex API 线路 · 点左侧「添加 API 密钥」或「从 CC Switch 导入」")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
-            .controlSize(.regular)
-            if let action = accounts.apiAction, action != "listCCSwitchCodex" {
+            if mode != .panelOnly {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { primaryActionControls }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            AccountLoginButton(provider: .codex, prominent: prominentLogin)
+                            Button { sheet = .add } label: { Label("API 密钥", systemImage: "key") }
+                                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                                .accessibilityIdentifier("codex.api.add").disabled(!canManage)
+                        }
+                        Button { sheet = .importCCSwitch } label: { Label("从 CC Switch 导入", systemImage: "square.and.arrow.down") }
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                            .accessibilityIdentifier("codex.api.import").disabled(!canManage)
+                    }
+                }
+            }
+            if mode != .actionsOnly, let action = accounts.apiAction, action != "listCCSwitchCodex" {
                 HStack {
                     ProgressView().controlSize(.small)
                     Text(action == "addCodexAPI" ? "请在账号助手的安全窗口中输入密钥…" : "正在处理入口…")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-            } else if !accounts.preferences.allowCodexQuickSwitch {
-                Text("在切换设置中启用 Codex 一键切换后，即可管理密钥。").font(.caption).foregroundStyle(.secondary)
-            } else if !accounts.isHelperConnected {
-                HStack {
-                    Text(accounts.isStartingHelper ? "正在连接本机账号助手…" : "账号助手未连接").font(.caption).foregroundStyle(.secondary)
-                    if !accounts.isStartingHelper { Button("连接") { accounts.ensureHelperReadyOnDemand() }.controlSize(.small) }
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -61,50 +82,51 @@ struct CodexAPIRoutesView: View {
         }
     }
 
-    @ViewBuilder private var controls: some View {
+    @ViewBuilder private var primaryActionControls: some View {
         AccountLoginButton(provider: .codex, prominent: prominentLogin)
-        Button { sheet = .add } label: { Label("添加 API 密钥", systemImage: "key") }
-            .buttonStyle(ContinuumGlassButtonStyle(size: .regular))
+        Button { sheet = .add } label: { Label("API 密钥", systemImage: "key") }
+            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
             .accessibilityIdentifier("codex.api.add").disabled(!canManage)
-        Button { sheet = .importCCSwitch } label: { Label("从 CC Switch 导入", systemImage: "square.and.arrow.down") }
-            .buttonStyle(ContinuumGlassButtonStyle(size: .regular))
+        Button { sheet = .importCCSwitch } label: { Label("CC Switch", systemImage: "square.and.arrow.down") }
+            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
             .accessibilityIdentifier("codex.api.import").disabled(!canManage)
-        if !accounts.codexAPIAccounts.isEmpty || monitor.billing.route != nil {
-            Menu {
-                if !accounts.codexAPIAccounts.isEmpty {
-                    Section("已保存的 API") {
-                        ForEach(accounts.codexAPIAccounts) { api in
-                            let current = accounts.activeCodexAPI?.id == api.id
-                            Button {
-                                accounts.sendAPIAction("switchCodexAPI", target: api.id)
-                            } label: {
-                                Label(api.name, systemImage: current ? "checkmark" : "key")
-                            }.disabled(current)
+    }
+
+    @ViewBuilder private var switchRouteMenu: some View {
+        Menu {
+            if !accounts.codexAPIAccounts.isEmpty {
+                Section("已保存的 API") {
+                    ForEach(accounts.codexAPIAccounts) { api in
+                        let current = accounts.activeCodexAPI?.id == api.id
+                        Button {
+                            accounts.sendAPIAction("switchCodexAPI", target: api.id)
+                        } label: {
+                            Label(api.name, systemImage: current ? "checkmark" : "key")
+                        }.disabled(current)
+                    }
+                }
+            }
+            if monitor.billing.route != nil {
+                if accounts.codexCanRestoreSubscription {
+                    Button("切回原订阅") { accounts.sendAPIAction("restoreCodexSubscription") }
+                }
+                if !subscriptions.isEmpty {
+                    Section("OpenAI 订阅") {
+                        ForEach(subscriptions) { profile in
+                            Button(accounts.accountCaption(profile)) { accounts.requestSwitch(provider: .codex, to: profile.id) }
                         }
                     }
                 }
-                if monitor.billing.route != nil {
-                    if accounts.codexCanRestoreSubscription {
-                        Button("切回原订阅") { accounts.sendAPIAction("restoreCodexSubscription") }
-                    }
-                    if !subscriptions.isEmpty {
-                        Section("OpenAI 订阅") {
-                            ForEach(subscriptions) { profile in
-                                Button(accounts.accountCaption(profile)) { accounts.requestSwitch(provider: .codex, to: profile.id) }
-                            }
-                        }
-                    }
+            }
+            let inactive = accounts.codexAPIAccounts.filter { $0.id != accounts.activeCodexAPI?.id }
+            if !inactive.isEmpty {
+                Menu("移除已保存的入口") {
+                    ForEach(inactive) { api in Button(api.name) { removing = api } }
                 }
-                let inactive = accounts.codexAPIAccounts.filter { $0.id != accounts.activeCodexAPI?.id }
-                if !inactive.isEmpty {
-                    Menu("移除已保存的入口") {
-                        ForEach(inactive) { api in Button(api.name) { removing = api } }
-                    }
-                }
-            } label: { Label("切换入口", systemImage: "arrow.left.arrow.right") }
-            .fixedSize().disabled(!canManage || (accounts.codexAPIAccounts.isEmpty && subscriptions.isEmpty && !accounts.codexCanRestoreSubscription))
-            .accessibilityIdentifier("codex.api.switch")
-        }
+            }
+        } label: { Label("切换入口", systemImage: "arrow.left.arrow.right") }
+        .fixedSize().disabled(!canManage || (accounts.codexAPIAccounts.isEmpty && subscriptions.isEmpty && !accounts.codexCanRestoreSubscription))
+        .accessibilityIdentifier("codex.api.switch")
     }
 }
 
@@ -128,14 +150,16 @@ struct AddCodexAPIView: View {
             Text("添加 Codex API").font(.title3.weight(.semibold))
             CohesiveSegmentedBar(items: [.init(true, "OpenAI 官方"), .init(false, "兼容 API")],
                                  selection: $official, expandsHorizontally: true, label: "服务")
-            Form {
+            EditorCard {
                 TextField("名称", text: $name, prompt: Text(official ? "OpenAI API" : "例如 Sub2API"))
+                    .textFieldStyle(.roundedBorder)
                 if !official {
                     TextField("Base URL", text: $url, prompt: Text("https://api.example.com/v1"))
+                        .textFieldStyle(.roundedBorder)
                 }
                 TextField("模型", text: $model, prompt: Text("留空沿用当前模型"))
+                    .textFieldStyle(.roundedBorder)
             }
-            .textFieldStyle(.roundedBorder)
             if !validModel {
                 Text("请输入服务商提供的模型 ID，不能含有空格。").font(.callout).foregroundStyle(.orange)
             }

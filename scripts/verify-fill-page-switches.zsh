@@ -10,6 +10,7 @@ swiftc -parse-as-library -target arm64-apple-macos14.0 -module-cache-path "$scra
   "$root/native-ios/Fill/App/MacPageHost.swift" \
   "$root/native-ios/Fill/App/PageUpdates.swift" \
   "$root/native-ios/Fill/Components/PlatformUI.swift" \
+  "$root/native-ios/Fill/Components/BrandIdentity.swift" \
   "$root/native-ios/Fill/Components/GlassSelection.swift" \
   "$root/native-ios/Fill/Components/AgentSegments.swift" \
   "$root/native-ios/Fill/Features/Home/OverviewSourceMenu.swift" \

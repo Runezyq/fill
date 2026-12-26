@@ -16,14 +16,14 @@ struct AgentSegments<Value: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GlassSelectionRail(items: items, selection: $selection.animation(reduceMotion ? nil : .snappy),
-                           compact: false, title: { Text(verbatim: $0.label) }) { item in
+        GlassSelectionRail(items: items, selection: $selection,
+                           compact: true, horizontalPadding: 13, title: { Text(verbatim: $0.label) }) { item in
             HStack(spacing: 6) {
                 if let image = item.image {
                     Image(nsImage: image)
                         .renderingMode(image.isTemplate ? .template : .original)
                         .resizable().interpolation(.high).scaledToFit()
-                        .frame(width: 18, height: 18)
+                        .frame(width: 16, height: 16)
                         .accessibilityHidden(true)
                 }
                 Text(verbatim: item.label)

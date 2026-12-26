@@ -53,3 +53,23 @@
 ## 官网插画
 
 海边麦田的昼夜插画与键盘底座使用图像生成工具创作。官网演示中的菜单栏、用量图和面板由网页直接绘制，使用模拟数据。编程工具的标志来自上文列出的应用或品牌资源。
+
+## 生活换算与提示音
+
+生活换算使用 Lucide 的 [book-open](https://lucide.dev/icons/book-open)、[notebook-pen](https://lucide.dev/icons/notebook-pen)、[coffee](https://lucide.dev/icons/coffee)、[soup](https://lucide.dev/icons/soup)、[clapperboard](https://lucide.dev/icons/clapperboard) 和 [cup-soda](https://lucide.dev/icons/cup-soda)。仅将 SVG 描边色改为黑色，供系统按模板着色。[Lucide 许可](https://lucide.dev/license)随应用放在 `Lucide-LICENSE.txt`。
+
+以下录音取自 Wikimedia Commons，原作者均在文件页标明放入公有领域。应用内使用剪短、调整音量并转为 AAC 的本地片段。
+
+| 提示 | 录音与作者 | 取用片段 |
+| --- | --- | --- |
+| 任务完成 | [京都诗仙堂的鹿威，Fg2](https://commons.wikimedia.org/wiki/File:Shishiodoshi-LS100103.ogg) | 1.85 至 2.85 秒 |
+| 等待审批 | [Wine glass，hugh](https://commons.wikimedia.org/wiki/File:Wine_glass.ogg) | 2.42 至 3.55 秒 |
+| 额度回满 | [Boiling water being poured into a mug for tea，cori](https://commons.wikimedia.org/wiki/File:Boiling_water_being_poured_into_a_mug_for_tea.ogg) | 2.65 至 4.00 秒 |
+
+## 宣传短片配乐
+
+官网与发布宣传片使用网络公开发布的 Creative Commons 实录曲目：
+
+| 曲目 | 作者与授权 | 来源 |
+| --- | --- | --- |
+| Night Owl | Broke For Free（CC BY 3.0） | [Internet Archive · Directionless EP](https://archive.org/details/DirectionlessEP) |

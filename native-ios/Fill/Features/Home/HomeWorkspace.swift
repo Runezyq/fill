@@ -11,13 +11,13 @@ struct HomeWorkspace: View {
     @Environment(GeminiCLIMonitorStore.self) private var geminiCLI
     @Environment(CursorMonitorStore.self) private var cursorMonitor
     @Environment(AgentVisibilityPreferences.self) private var agentVisibility
+    @Environment(AgentBridgeMonitorStore.self) private var agentBridge
     @Environment(ThirdPartyAgentPricingStore.self) private var thirdPartyPricing
     @Environment(TelemetryHub.self) private var telemetryHub
     @Environment(CodexQuotaHistoryStore.self) private var history
-    @Environment(DataTransparencyAuditStore.self) private var dataAudit
     @Environment(MultiAccountStore.self) private var multiAccount
+    @Environment(GitHubCardPublisherStore.self) private var githubCards
     @Environment(\.fillJumpToTab) private var jumpToTab
-    @State private var showingDataAudit = false
     #endif
 
     let now: Date
@@ -33,7 +33,8 @@ struct HomeWorkspace: View {
                 agentCards: readout.cards,
                 heatmapObservations: readout.observations,
                 heatmapUsages: readout.usages,
-                now: now,
+                dailyRhythm: readout.dailyRhythm,
+                now: readout.capturedAt,
                 liveActiveCount: readout.progress.totalActiveCount,
                 liveStatus: readout.status,
                 liveDetail: readout.detail,
@@ -43,19 +44,14 @@ struct HomeWorkspace: View {
                 liveStepCount: readout.steps,
                 liveStartedAt: readout.startedAt,
                 primaryActiveSource: readout.progress.activeSources.first,
-                auditBannerReport: dataAudit.shouldShowOverviewBanner ? dataAudit.report : nil,
-                onInspectAudit: { showingDataAudit = true },
-                onDismissAudit: { dataAudit.markIntroBannerSeen() },
                 onManageMultiAccounts: { source in
                     multiAccount.selectedProvider = source == .antigravity ? .antigravity : .codex
                     jumpToTab?(ModuleLibrary.shared.accounts ? 11 : 3)
                 },
                 onOpenQuota: onOpenQuota,
-                onOpenTrends: onOpenTrends
+                onOpenTrends: onOpenTrends,
+                onRefreshAgent: { source in await refreshAgent(source) }
             )
-            .workspaceSheet(isPresented: $showingDataAudit) {
-                DataTransparencyAuditSheet()
-            }
         }
         #else
         MobileQuotaSummary(usage: sync.sharedUsage, now: now, lastSync: sync.lastSynced,
@@ -64,10 +60,31 @@ struct HomeWorkspace: View {
     }
 
     #if os(macOS)
+    private func refreshAgent(_ source: DevTaskSource) async {
+        switch source {
+        case .antigravity:
+            await antigravity.refresh()
+        case .codex:
+            async let logs: Void = monitor.refresh()
+            await monitor.refreshAccountQuota(force: true)
+            await logs
+        case .claudeCode:
+            await claudeCode.refresh()
+        case .geminiCLI:
+            await geminiCLI.refresh()
+        case .cursor:
+            await cursorMonitor.refresh()
+        case .thirdParty:
+            await agentBridge.refresh()
+        }
+    }
+
     private struct WorkspaceReadout {
+        let capturedAt: Date
         let cards: [OverviewAgentCardModel]
         let observations: [CodexQuotaObservation]
         let usages: [Usage]
+        let dailyRhythm: [OverviewDailyRhythmPoint]
         let progress: DevLiveProgressSnapshot
         let status: String
         let detail: String?
@@ -81,13 +98,47 @@ struct HomeWorkspace: View {
         let quotaNow = Date()
         let quota = monitor.workspaceQuota(syncedUsage: sync.sharedUsage, now: quotaNow)
         let tasks = liveProgressStatus
-        let session = primaryActiveSessionMeta
+        let session = primaryActiveSessionMeta(at: quotaNow)
+        let rhythm = buildDailyRhythm(now: quotaNow)
         return WorkspaceReadout(
+            capturedAt: quotaNow,
             cards: buildEnabledAgentCards(quota: quota, quotaNow: quotaNow),
-            observations: history.observations, usages: store.usage, progress: telemetryHub.progress,
+            observations: history.observations, usages: store.usage,
+            dailyRhythm: rhythm,
+            progress: telemetryHub.progress,
             status: tasks.status, detail: tasks.detail, active: tasks.active, attention: tasks.attention,
             steps: session.steps, startedAt: session.startedAt
         )
+    }
+
+    private func buildDailyRhythm(now evalNow: Date) -> [OverviewDailyRhythmPoint] {
+        let input = GitHubCardDataSource(
+            store: store,
+            publisher: githubCards,
+            codexMonitor: monitor,
+            antigravityMonitor: antigravity,
+            claudeCodeMonitor: claudeCode,
+            geminiCLIMonitor: geminiCLI,
+            cursorMonitor: cursorMonitor,
+            agentBridge: agentBridge,
+            thirdPartyPricing: thirdPartyPricing,
+            agentVisibility: agentVisibility
+        ).currentInput
+        let calendar = Calendar.current
+        let records = OverviewUsage.records(
+            input: input,
+            local: githubCards.cachedDeviceLedger,
+            others: githubCards.cachedOtherLedgers,
+            now: evalNow,
+            calendar: calendar
+        )
+        let byDay = Dictionary(records.map { ($0.date, $0.total) }, uniquingKeysWith: { max($0, $1) })
+        let todayStart = calendar.startOfDay(for: evalNow)
+        return (0..<14).reversed().compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: todayStart) else { return nil }
+            let key = DateCodec.day(date)
+            return OverviewDailyRhythmPoint(date: date, dayKey: key, tokens: byDay[key] ?? 0)
+        }
     }
 
     private func buildEnabledAgentCards(quota: CodexWorkspaceQuota, quotaNow: Date) -> [OverviewAgentCardModel] {
@@ -97,7 +148,7 @@ struct HomeWorkspace: View {
         let builtIn = sources.compactMap { source -> OverviewAgentCardModel? in
             switch source {
             case .codex: return makeCodexCard(quota: quota, now: quotaNow)
-            case .antigravity: return makeAntigravityCard()
+            case .antigravity: return makeAntigravityCard(now: quotaNow)
             case .claudeCode: return makeClaudeCodeCard()
             case .geminiCLI: return makeGeminiCLICard()
             case .cursor: return makeCursorCard()
@@ -228,6 +279,17 @@ struct HomeWorkspace: View {
             ?? (monitor.issue != nil ? "日志读取异常，请回 Codex 核对或点击刷新" : nil)
             ?? (weeklyExhausted ? "7 天额度已用尽，等待重置后恢复" : nil)
 
+        let codexTodayTokens: Int64 = {
+            let todayKey = DateCodec.day(now)
+            return (monitor.snapshot?.usageSessions ?? [])
+                .flatMap(\.dailyUsage)
+                .filter { DateCodec.day($0.day) == todayKey }
+                .reduce(Int64(0)) { $0 + $1.total }
+        }()
+        let codexTodayLabel: String? = codexTodayTokens > 0
+            ? AntigravityQuotaBridgeSnapshot.formatTokens(codexTodayTokens)
+            : nil
+
         return OverviewAgentCardModel(
             source: .codex,
             displayName: "Codex",
@@ -242,47 +304,51 @@ struct HomeWorkspace: View {
             activeStartedAt: latestActive?.startedAt,
             firstRemainingFraction: weeklyExhausted ? nil : fiveRemaining.map { $0 / 100 },
             secondRemainingFraction: weeklyRemaining.map { $0 / 100 },
+            firstResetAt: fiveReset,
+            secondResetAt: weekReset,
             primarySlot: fiveHourSlot,
             secondarySlot: weeklySlot,
+            todayMetricLabel: codexTodayLabel,
             stamp: stamp,
             accountCount: ModuleLibrary.shared.accounts ? multiAccount.profiles(for: .codex).count : 0
         )
     }
 
-    private func makeAntigravityCard() -> OverviewAgentCardModel {
+    private func makeAntigravityCard(now evalNow: Date) -> OverviewAgentCardModel {
         let snapshot = antigravity.snapshot
         let activeSessions = (snapshot?.sessions ?? []).filter {
-            [.running, .waitingForApproval, .waitingForInput].contains($0.phase(at: now))
+            [.running, .waitingForApproval, .waitingForInput].contains($0.phase(at: evalNow))
         }
-        let needsAttention = activeSessions.contains { $0.phase(at: now) == .waitingForApproval || $0.phase(at: now) == .waitingForInput }
+        let needsAttention = activeSessions.contains { $0.phase(at: evalNow) == .waitingForApproval || $0.phase(at: evalNow) == .waitingForInput }
         let latestActive = activeSessions.first
         let isActive = !activeSessions.isEmpty
 
         let bridge = snapshot?.quotaBridge
-        let report = antigravity.report(at: Date())
-        let quota = AntigravityLiveQuota(report: report, now: Date())
+        let report = antigravity.report(at: evalNow)
+        let quota = AntigravityLiveQuota(report: report, now: evalNow)
         let active = quota.pools.first { $0.id == quota.activePoolID }?.readings ?? .init()
 
-        let day = DateCodec.day(now)
+        let day = DateCodec.day(evalNow)
         let nativeToday = snapshot?.dailyTokenUsage.first { $0.date == day }
         let bridgeDay = bridge?.dailyUsage?.first { $0.date == day }
-        let bridgeToday = bridge?.updatedAt.map { Calendar.current.isDate($0, inSameDayAs: now) } == true
+        let bridgeToday = bridge?.updatedAt.map { Calendar.current.isDate($0, inSameDayAs: evalNow) } == true
             ? bridge?.todayUsage : nil
         let todayTotal = max(bridgeDay?.effectiveTotalTokens ?? bridgeToday?.effectiveTotalTokens ?? 0,
                              nativeToday?.effectiveTotalTokens ?? 0)
         let todayReqs = max(bridgeDay?.requests ?? bridgeToday?.requests ?? 0, nativeToday?.requests ?? 0)
-        let usageSummary = todayTotal > 0
-            ? "今日 \(AntigravityQuotaBridgeSnapshot.formatTokens(todayTotal)) Token · \(todayReqs) 次调用"
-            : nil
+        let tokens = AntigravityQuotaBridgeSnapshot.formatTokens(todayTotal)
+        let usageSummary: String? = todayTotal <= 0 ? nil : AppLocalization.isEnglish()
+            ? "Today \(tokens) tokens · \(todayReqs) \(todayReqs == 1 ? "call" : "calls")"
+            : "今日 \(tokens) Token · \(todayReqs) 次调用"
 
-        let hasPluginData = !quota.pools.isEmpty || bridge?.hasAnyUsage == true
-        let connected = antigravity.hasHealthyLog || hasPluginData
-        let activeLabel = "活跃会话 \(activeSessions.count)"
+        let hasDirectQuota = !quota.pools.isEmpty || bridge?.hasAnyUsage == true
+        let connected = antigravity.hasHealthyLog || hasDirectQuota
+        let activeLabel = AppLocalization.isEnglish() ? "\(activeSessions.count) active" : "活跃会话 \(activeSessions.count)"
         let badge: String
         if needsAttention {
             badge = "等待你确认 · \(activeLabel)"
-        } else if hasPluginData {
-            badge = "插件直连 · \(activeLabel)"
+        } else if hasDirectQuota {
+            badge = "本机直读 · \(activeLabel)"
         } else if connected {
             badge = "本地只读 · \(activeLabel)"
         } else {
@@ -308,6 +374,7 @@ struct HomeWorkspace: View {
             secondarySlot: nil,
             antigravityReport: report,
             usageSummary: usageSummary,
+            todayMetricLabel: todayTotal > 0 ? tokens : nil,
             stamp: nil,
             accountCount: ModuleLibrary.shared.accounts ? multiAccount.profiles(for: .antigravity).count : 0
         )
@@ -462,11 +529,14 @@ struct HomeWorkspace: View {
             return OverviewMetricSlot(label: label, value: "—", detail: "暂无最新上报", warning: false)
         }
         let remaining = quota.remainingInCurrentWindow(at: now)
+        let expired = remaining == nil && quota.resetsAt != nil
         let detail: String
-        if remaining == nil {
-            detail = quota.resetsAt != nil ? "周期已过 · 等待重置新上报" : "暂无最新上报"
+        if expired {
+            detail = "周期已过 · 待更新"
+        } else if remaining == nil {
+            detail = "暂无最新上报"
         } else if remaining == 0, let reset = resetAt {
-            detail = "额度已用尽 · 预计 \(WorkspaceUsageLabel.time(reset, now: now)) 重置"
+            detail = "已用尽 · 预计 \(WorkspaceUsageLabel.time(reset, now: now)) 重置"
         } else if remaining == 0 {
             detail = "额度已用尽"
         } else if let reset = resetAt {
@@ -477,9 +547,9 @@ struct HomeWorkspace: View {
         let value = WorkspaceUsageLabel.percent(quota.remaining)
         return OverviewMetricSlot(
             label: label,
-            value: remaining == nil ? "上次 \(value)" : value,
+            value: expired ? "待更新" : (remaining == nil ? "—" : value),
             detail: detail,
-            warning: (remaining ?? 100) <= 20
+            warning: !expired && (remaining ?? 100) < 15
         )
     }
 
@@ -496,7 +566,7 @@ struct HomeWorkspace: View {
         return (progress.statusSummary.taskDescription, detail, false, false)
     }
 
-    private var primaryActiveSessionMeta: (steps: Int, startedAt: Date?) {
+    private func primaryActiveSessionMeta(at now: Date) -> (steps: Int, startedAt: Date?) {
         let activePhases: [CodexTaskPhase] = [.running, .waitingForApproval, .waitingForInput]
         if let agy = antigravity.snapshot?.sessions.first(where: { activePhases.contains($0.phase(at: now)) }) {
             return (agy.activities.count, agy.startedAt)

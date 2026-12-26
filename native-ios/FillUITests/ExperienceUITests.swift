@@ -133,7 +133,7 @@ final class ExperienceUITests: XCTestCase {
     }
 
     @MainActor
-    func testWelcomeCanBeSkippedAndGuideReopenedWithoutRepeatingOnRelaunch() throws {
+    func testWelcomeCanBeSkippedAndReopenedWithoutRepeatingOnRelaunch() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--reset-ui-data", "--reset-onboarding"]
         app.launch()
@@ -148,12 +148,12 @@ final class ExperienceUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.add-account"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["welcome.skip"].exists)
         app.buttons["设置"].tap()
-        let guide = app.buttons["settings.guide"]
-        XCTAssertTrue(guide.waitForExistence(timeout: 5))
-        guide.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["guide.title"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS %@", "管理订阅")).firstMatch.exists)
-        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "手动记录")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["settings.guide"].exists)
+        let privacy = app.descendants(matching: .any)["settings.privacyDisclaimer"].firstMatch
+        XCTAssertTrue(privacy.waitForExistence(timeout: 5))
+        privacy.tap()
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS %@", "本机记录")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS %@", "只读监测与估算说明")).firstMatch.exists)
     }
 
     @MainActor

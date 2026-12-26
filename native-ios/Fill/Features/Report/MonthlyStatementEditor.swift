@@ -28,50 +28,49 @@ struct MonthlyStatementEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                #if os(macOS)
+            EditorScroll(maxWidth: 620) {
                 if let validationMessage {
-                    Section { Text(validationMessage).foregroundStyle(.red).accessibilityIdentifier("statement.validation") }
+                    Text(validationMessage).font(.callout).foregroundStyle(.red).accessibilityIdentifier("statement.validation")
                 }
-                #endif
-                Section {
+                EditorCard(title: "月份", footer: isExisting ? nil : "已带入当前费用，请按该月实际情况调整。") {
                     if isExisting {
-                        LabeledContent("月份", value: month)
-                            .accessibilityIdentifier("statement.locked-month")
+                        EditorRow(title: "月份") {
+                            Text(verbatim: month).font(.callout.weight(.medium)).monospacedDigit()
+                        }
+                        .accessibilityIdentifier("statement.locked-month")
                     } else {
                         DatePicker("月份 \(month)", selection: $monthDate, displayedComponents: .date)
                             .accessibilityIdentifier("statement.month")
                     }
-                } footer: {
-                    if !isExisting { Text("已带入当前费用，请按该月实际情况调整。") }
                 }
                 ForEach($rows) { $row in
-                    StatementExpenseFields(row: $row, focus: $editingField) {
-                        let id = row.id
-                        rows.removeAll { $0.id == id }
+                    EditorCard(title: "费用") {
+                        StatementExpenseFields(row: $row, focus: $editingField) {
+                            let id = row.id
+                            rows.removeAll { $0.id == id }
+                        }
                     }
                 }
-                Section {
+                EditorCard(footer: "费用仅保存到这份月报。") {
                     Button { addRow() } label: { Label("添加费用", systemImage: "plus") }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                         .accessibilityIdentifier("statement.add-row")
-                } footer: {
-                    Text("费用仅保存到这份月报。")
                 }
-                Section("汇率与署名") {
-                    LabeledContent("1 美元等于（元）") {
-                        TextField("人民币汇率", text: $rateText).focused($editingField, equals: .rate).nativeDecimalInput().labelsHidden()
-                            .multilineTextAlignment(.trailing)
+                EditorCard(title: "汇率与署名") {
+                    EditorRow(title: "1 美元等于（元）") {
+                        TextField("人民币汇率", text: $rateText).textFieldStyle(.roundedBorder)
+                            .focused($editingField, equals: .rate).nativeDecimalInput().labelsHidden()
+                            .multilineTextAlignment(.trailing).frame(width: 130)
                             .accessibilityIdentifier("statement.rate")
                     }
-                    TextField("署名（选填）", text: $draft.settings.handle).focused($editingField, equals: .handle)
+                    Divider()
+                    TextField("署名（选填）", text: $draft.settings.handle).textFieldStyle(.roundedBorder)
+                        .focused($editingField, equals: .handle)
                         .nativeNoCapitalization().autocorrectionDisabled()
                         .accessibilityIdentifier("statement.handle")
                 }
             }
-            .nativeGroupedForm()
             .nativeScrollDismissesKeyboard()
-            .scrollContentBackground(.hidden)
-            .background { AppBackdrop() }
             .nativeValidationFeedback(validationMessage, identifier: "statement.validation")
             .nativeEditingBar(isEditing: true) {
                 Button("取消") { dismiss() }.modifier(SecondaryActionStyle()).accessibilityIdentifier("statement.cancel")
@@ -177,22 +176,28 @@ private struct StatementExpenseFields: View {
     let remove: () -> Void
 
     var body: some View {
-        Section {
-            TextField("名称", text: $row.account.name).focused(focus, equals: .name(row.id))
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("名称", text: $row.account.name).textFieldStyle(.roundedBorder).focused(focus, equals: .name(row.id))
                 .accessibilityIdentifier("statement.row-name")
-            LabeledContent("费用") {
-                TextField("费用", text: $row.costText).focused(focus, equals: .cost(row.id)).nativeDecimalInput().labelsHidden()
-                    .multilineTextAlignment(.trailing)
+            EditorRow(title: "费用") {
+                TextField("费用", text: $row.costText).textFieldStyle(.roundedBorder).focused(focus, equals: .cost(row.id)).nativeDecimalInput().labelsHidden()
+                    .multilineTextAlignment(.trailing).frame(width: 130)
                     .accessibilityIdentifier("statement.row-cost")
             }
-            Picker("币种", selection: $row.account.currency) {
-                Text("人民币 CNY").tag(Currency.cny)
-                Text("美元 USD").tag(Currency.usd)
-                Text("日元 JPY").tag(Currency.jpy)
+            Divider()
+            EditorRow(title: "币种") {
+                Picker("币种", selection: $row.account.currency) {
+                    Text("人民币 CNY").tag(Currency.cny)
+                    Text("美元 USD").tag(Currency.usd)
+                    Text("日元 JPY").tag(Currency.jpy)
+                }.labelsHidden()
             }
-            TextField("模型（选填）", text: $row.account.models).focused(focus, equals: .models(row.id))
+            Divider()
+            TextField("模型（选填）", text: $row.account.models).textFieldStyle(.roundedBorder).focused(focus, equals: .models(row.id))
                 .accessibilityIdentifier("statement.row-models")
+            Divider()
             Button("移除费用", role: .destructive, action: remove)
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                 .accessibilityIdentifier("statement.remove-row")
         }
     }

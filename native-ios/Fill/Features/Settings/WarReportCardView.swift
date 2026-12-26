@@ -288,13 +288,23 @@ struct WarReportCardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var comparison: EverydayConversionItem? {
+        guard options.showEverydayComparison else { return nil }
+        return EverydayConversionPool.items(for: .tokens(metrics.totalTokens), english: options.language == .en).first
+    }
+
     private var hasFooter: Bool {
-        !metrics.visibleFactTags.isEmpty || metrics.resolvedSignature != nil || metrics.selectionFootnote != nil
+        comparison != nil || !metrics.visibleFactTags.isEmpty || metrics.resolvedSignature != nil || metrics.selectionFootnote != nil
             || (options.amountMode == .showAmount && metrics.exchangeRateNote != nil)
     }
 
     private var footerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let comparison {
+                Text(verbatim: comparison.headline + " · " + comparison.detail)
+                    .font(.caption).minimumScaleFactor(0.72)
+                    .foregroundStyle(secondaryInk)
+            }
             if !metrics.visibleFactTags.isEmpty {
                 Text(verbatim: metrics.visibleFactTags.prefix(4).map(\.text).joined(separator: "   ·   "))
                     .font(.system(size: 12, weight: .medium)).minimumScaleFactor(0.72)

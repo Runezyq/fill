@@ -10,15 +10,24 @@ struct FolderSyncSettingsSection: View {
     @State private var pickerIssue: String?
 
     var body: some View {
-        Section {
-            if let folder = service.folderName {
-                LabeledContent("已选文件夹", value: folder)
+        EditorCard(title: "账本文件夹同步", footer: "在 iCloud Drive 建一个专用私有文件夹，Mac 和 iPhone 各选一次。应用打开后会自动检查。同步账本操作、网关花费和 Codex 额度摘要。密钥和派工记录留在本机。") {
+            if service.folderName != nil {
+                EditorRow(title: "已选文件夹") {
+                    Text("已连接同步文件夹").font(.callout.weight(.medium))
+                }
                 if let last = service.lastSynced {
-                    LabeledContent("本机上次同步") { Text(last, format: .dateTime.month().day().hour().minute()) }
+                    Divider()
+                    EditorRow(title: "本机上次同步") {
+                        Text(last, format: .dateTime.month().day().hour().minute()).foregroundStyle(.secondary)
+                    }
                 }
                 if let peers = service.peerCount, peers > 0 {
-                    LabeledContent("检测到的其他设备", value: peers.formatted())
+                    Divider()
+                    EditorRow(title: "检测到的其他设备") {
+                        Text(peers.formatted()).font(.callout.weight(.medium)).monospacedDigit()
+                    }
                 }
+                Divider()
             }
             if service.isSyncing { ProgressView("正在检查同步文件夹…").controlSize(.small) }
             Label(service.detail, systemImage: "folder.badge.gearshape")
@@ -26,13 +35,18 @@ struct FolderSyncSettingsSection: View {
                 .accessibilityIdentifier("settings.folder-sync.status")
             if let pickerIssue { Text(pickerIssue).font(.footnote).foregroundStyle(.red) }
             Button(service.folderName == nil ? "选择同步文件夹…" : "更换同步文件夹…") { selecting = true }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                 .disabled(service.isSyncing).accessibilityIdentifier("settings.folder-sync.select")
             if service.folderName != nil {
-                Button("立即检查") { Task { await service.sync(store: store) } }.disabled(service.isSyncing)
-                Button("断开文件夹同步") { service.disconnect() }.disabled(service.isSyncing)
+                HStack(spacing: 8) {
+                    Button("立即检查") { Task { await service.sync(store: store) } }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        .disabled(service.isSyncing)
+                    Button("断开文件夹同步") { service.disconnect() }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        .disabled(service.isSyncing)
+                }
             }
-        } header: { Text("账本文件夹同步") } footer: {
-            Text("在 iCloud Drive 建一个专用私有文件夹，Mac 和 iPhone 各选一次。应用打开后会自动检查。同步账本操作、网关花费和 Codex 额度摘要。密钥和派工记录留在本机。")
         }
         .fileImporter(isPresented: $selecting, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             do {

@@ -2,24 +2,13 @@
 import SwiftUI
 import FillCore
 
-/// Serene porcelain-ink workspace backdrop derived straight from Fill's official App Icon (QuotaLedgerIcon.icon).
+/// Flat Porcelain Paper (#FBFAF6) / Neutral Obsidian (#151514) workspace canvas aligned with DESIGN.md.
 struct WorkspaceAtmosphereBackdrop: View {
     let page: Int
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        ZStack {
-            BrandPalette.paper
-            if scheme == .dark {
-                RadialGradient(
-                    colors: [Color(red: 0.137, green: 0.165, blue: 0.227).opacity(0.42), .clear],
-                    center: .top,
-                    startRadius: 20,
-                    endRadius: 560
-                )
-            }
-        }
-        .ignoresSafeArea()
+        BrandPalette.paper
+            .ignoresSafeArea()
     }
 }
 
@@ -93,7 +82,7 @@ struct WorkspaceVesselEmblem: View {
     }
 }
 
-/// Clean macOS native page masthead with generous breathing room, authentic symbol, plain Chinese title, and trailing controls.
+/// Compact single-row 44pt macOS page masthead: 28pt emblem + 17pt title + inline porcelain subtitle + trailing controls.
 struct WorkspacePageMasthead<Trailing: View>: View {
     let page: Int
     let title: LocalizedStringKey
@@ -105,39 +94,34 @@ struct WorkspacePageMasthead<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 14) {
-                identityCluster
-                Spacer(minLength: 16)
-                HStack(spacing: 8) { trailing() }
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                identityCluster
-                HStack(spacing: 8) { trailing() }
-            }
+        HStack(alignment: .center, spacing: 12) {
+            identityCluster
+            Spacer(minLength: 10)
+            HStack(spacing: 8) { trailing() }
+                .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: WorkspaceMetrics.controlHeight, maxHeight: WorkspaceMetrics.controlHeight, alignment: .leading)
     }
 
     private var identityCluster: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 9) {
             if showsSymbol {
                 WorkspaceVesselEmblem(
                     page: page,
                     remaining: remaining,
                     active: active,
                     attention: attention,
-                    size: 34
+                    size: 28
                 )
             }
-            VStack(alignment: .leading, spacing: 2.5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title)
-                    .font(.system(size: 20, weight: .semibold, design: .default))
+                    .font(.system(size: 17, weight: .semibold, design: .default))
                     .foregroundStyle(BrandPalette.ink)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(verbatim: AppLocalization.localize(subtitle))
+                    Text(verbatim: "· " + AppLocalization.localize(subtitle))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -145,23 +129,96 @@ struct WorkspacePageMasthead<Trailing: View>: View {
                 }
             }
         }
+        .frame(minWidth: 0, alignment: .leading)
     }
 }
 
-/// Native macOS integrated titlebar navigation with proper traffic-light midline alignment and safe margins:
-/// - Aligned directly to the top traffic-light band (zero orphaned gap, 90pt left safe clearance, 30pt right safe margin)
-/// - Functional tabs and Settings button only (zero decorative logo buttons, zero non-functional status pills)
-struct WorkspaceSidebar: View {
+/// Native macOS unified toolbar segmented rail (`ToolbarItem(placement: .principal)`).
+/// Mounting directly inside AppKit's `NSToolbarView` guarantees macOS excludes the pill's
+/// exact frame from WindowServer's titlebar drag region, so dragging across tabs switches
+/// pages smoothly while dragging empty titlebar space moves the window natively.
+struct WorkspaceToolbarRail: View {
+    private struct NavItem: Identifiable {
+        let id: Int
+        let title: LocalizedStringKey
+        let shortcut: String
+        let accessibilityID: String?
+    }
+
     @Environment(TelemetryHub.self) private var hub
     let page: Int
     let showLedger: Bool
     let navigate: (Int) -> Void
-    @State private var hovered: Int?
-    @FocusState private var focus: Int?
-    @Namespace private var activeRail
+
+    private var hasPendingAttention: Bool {
+        guard let phase = hub.progress.activeTaskState?.phase else { return false }
+        return phase == .waitingForApproval || phase == .waitingForInput
+    }
+
+    private var navItems: [NavItem] {
+        var list: [NavItem] = [
+            .init(id: 0, title: "概览", shortcut: "⌘1", accessibilityID: nil)
+        ]
+        if ModuleLibrary.shared.activity {
+            list.append(.init(id: 4, title: "活动", shortcut: "⌘2", accessibilityID: "sidebar.live-progress"))
+        }
+        if ModuleLibrary.shared.accounts {
+            list.append(.init(id: 11, title: "账号", shortcut: "⌘6", accessibilityID: "sidebar.multi-account"))
+        }
+        if ModuleLibrary.shared.sharing {
+            list.append(.init(id: 10, title: "分享", shortcut: "⌘4", accessibilityID: "sidebar.github-card"))
+        }
+        if showLedger {
+            list.append(.init(id: 1, title: "账本", shortcut: "⌘5", accessibilityID: "sidebar.subscriptions"))
+        }
+        return list
+    }
+
+    private var railSelection: Binding<Int> {
+        Binding(
+            get: {
+                if page == 5 && ModuleLibrary.shared.activity { return 4 }
+                return page
+            },
+            set: { next in
+                guard next != page else { return }
+                navigate(next)
+            }
+        )
+    }
+
+    var body: some View {
+        GlassSelectionRail(
+            items: navItems,
+            selection: railSelection,
+            compact: true,
+            horizontalPadding: 15,
+            accessibilityID: \.accessibilityID,
+            helpText: { AppLocalization.tr($0.shortcut) },
+            title: { Text($0.title) }
+        ) { item in
+            Text(item.title)
+                .font(.system(size: 13, weight: .medium, design: .default))
+                .overlay(alignment: .topTrailing) {
+                    if item.id == 4 && hub.progress.isActive {
+                        Circle()
+                            .fill(hasPendingAttention ? BrandPalette.warning : BrandPalette.signal)
+                            .frame(width: 5.5, height: 5.5)
+                            .offset(x: 8, y: 1)
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+/// Conditional toolbar attention pill shown only when a running agent is blocked waiting for approval.
+struct WorkspaceAttentionPill: View {
+    @Environment(TelemetryHub.self) private var hub
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorSchemeContrast) private var contrast
+    let page: Int
+    let navigate: (Int) -> Void
 
     private var hasPendingAttention: Bool {
         guard let phase = hub.progress.activeTaskState?.phase else { return false }
@@ -169,160 +226,33 @@ struct WorkspaceSidebar: View {
     }
 
     var body: some View {
-        ZStack {
-            // Centered clean functional navigation tabs only (zero decorative logo button, zero fake status buttons)
-            HStack(spacing: 4) {
-                tabItem(0, "概览", "⌘1")
-                if ModuleLibrary.shared.activity {
-                    tabItem(4, "活动", "⌘2")
-                        .accessibilityIdentifier("sidebar.live-progress")
-                } else if ModuleLibrary.shared.features.contains("calendar") {
-                    tabItem(5, "日历", "⌘3")
-                }
-                if ModuleLibrary.shared.accounts {
-                    tabItem(11, "账号", "⌘6")
-                        .accessibilityIdentifier("sidebar.multi-account")
-                }
-                if ModuleLibrary.shared.sharing {
-                    tabItem(10, "分享", "⌘4")
-                        .accessibilityIdentifier("sidebar.github-card")
-                }
-                if showLedger {
-                    tabItem(1, "账本", "⌘5")
-                        .accessibilityIdentifier("sidebar.subscriptions")
-                }
-            }
-
-            HStack(spacing: 0) {
-                Spacer(minLength: 90)
-
-                // Trailing functional controls ONLY: pending approval action (only when needed) + Settings
-                HStack(spacing: 10) {
-                    if ModuleLibrary.shared.activity && hasPendingAttention && page != 4 {
-                        Button { navigate(4) } label: {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(BrandPalette.warning)
-                                    .frame(width: 6, height: 6)
-                                Text("去审批")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(BrandPalette.warning)
-                            }
-                            .padding(.horizontal, 11)
-                            .frame(height: 28)
-                            .background(BrandPalette.warning.opacity(scheme == .dark ? 0.16 : 0.10), in: Capsule())
-                        }
-                        .buttonStyle(WorkspacePressStyle())
-                        .help("查看等待审批的任务")
-                    }
-
-                    let settingsActive = page == 3
-                    Button { navigate(3) } label: {
-                        SidebarGlyph(name: "slider.horizontal.3", page: page, active: settingsActive)
-                            .foregroundStyle(settingsActive ? BrandPalette.pillActiveInk : BrandPalette.ink.opacity(hovered == 3 ? 0.95 : 0.68))
-                            .frame(width: 29, height: 29)
-                            .background {
-                                if settingsActive {
-                                    Circle().fill(BrandPalette.pillActiveFill)
-                                } else {
-                                    Circle().fill(Color.primary.opacity(hovered == 3 ? 0.10 : 0.045))
-                                }
-                            }
-                    }
-                    .buttonStyle(WorkspacePressStyle())
-                    .onHover { over in
-                        if over { hovered = 3 } else if hovered == 3 { hovered = nil }
-                    }
-                    .help("设置（⌘,）")
-                    .accessibilityLabel("设置")
-                    .accessibilityAddTraits(settingsActive ? .isSelected : [])
-                    .accessibilityIdentifier("sidebar.settings")
-                }
-                .padding(.trailing, 30)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 50)
-        .padding(.top, 2)
-        .onDisappear { hovered = nil }
-        .animation(reduceMotion ? nil : FillMotion.selectionSpring, value: page)
-    }
-
-    private func moveFocus(from id: Int, by step: Int) -> KeyPress.Result {
-        let modules = ModuleLibrary.shared
-        let activity = modules.activity ? 4 : modules.features.contains("calendar") ? 5 : nil
-        let ids = [0, activity, modules.accounts ? 11 : nil, modules.sharing ? 10 : nil,
-                   showLedger ? 1 : nil, 3].compactMap { $0 }
-        guard let index = ids.firstIndex(of: id), ids.indices.contains(index + step) else { return .ignored }
-        let next = ids[index + step]
-        focus = next
-        navigate(next)
-        return .handled
-    }
-
-    private func tabItem(_ id: Int, _ title: LocalizedStringKey, _ shortcut: String) -> some View {
-        let active = page == id || (id == 4 && page == 5 && ModuleLibrary.shared.activity)
-        return Button { navigate(id) } label: {
-            HStack(spacing: 5) {
-                Text(title)
-                    .font(.system(size: 13.5, weight: active ? .semibold : .medium, design: .default))
-                    .foregroundStyle(active ? BrandPalette.ink : BrandPalette.ink.opacity(hovered == id ? 0.88 : 0.58))
-                    .lineLimit(1)
-                if id == 4 && hub.progress.isActive {
+        if ModuleLibrary.shared.activity && hasPendingAttention && page != 4 {
+            Button { navigate(4) } label: {
+                HStack(spacing: 6) {
                     Circle()
-                        .fill(hasPendingAttention ? BrandPalette.warning : BrandPalette.signal)
-                        .frame(width: 5.5, height: 5.5)
-                        .accessibilityHidden(true)
+                        .fill(BrandPalette.warning)
+                        .frame(width: 6, height: 6)
+                    Text("去审批")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandPalette.warning)
                 }
+                .padding(.horizontal, 11)
+                .frame(height: 28)
+                .background(BrandPalette.warning.opacity(scheme == .dark ? 0.16 : 0.10), in: Capsule())
             }
-            .padding(.horizontal, 14)
-            .frame(height: 29)
-            .background {
-                if active {
-                    ZStack {
-                        SelectionLens(radius: 999)
-                        Capsule()
-                            .fill(scheme == .dark ? Color.white.opacity(0.115) : Color.white)
-                            .shadow(color: Color.black.opacity(scheme == .dark ? 0.0 : 0.06), radius: 4, y: 1.5)
-                    }
-                    .matchedGeometryEffect(id: "sidebar.pill", in: activeRail)
-                } else {
-                    Capsule()
-                        .fill(Color.primary.opacity(hovered == id ? 0.055 : 0))
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(WorkspacePressStyle())
-        .focused($focus, equals: id)
-        .onKeyPress(.leftArrow) { moveFocus(from: id, by: -1) }
-        .onKeyPress(.rightArrow) { moveFocus(from: id, by: 1) }
-        .help("\(AppLocalization.tr(shortcut))")
-        .accessibilityLabel(Text(title))
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .onHover { over in
-            if over { hovered = id } else if hovered == id { hovered = nil }
+            .buttonStyle(WorkspacePressStyle())
+            .help("查看等待审批的任务")
         }
     }
 }
 
-/// Subtle bounce confirmation when switching directly into Settings.
-private struct SidebarGlyph: View {
-    let name: String
+struct WorkspaceSidebar: View {
     let page: Int
-    let active: Bool
-    @State private var pulse = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let showLedger: Bool
+    let navigate: (Int) -> Void
 
     var body: some View {
-        Image(systemName: name)
-            .font(.system(size: 13.5, weight: .medium))
-            .symbolEffect(.bounce.byLayer, options: .speed(1.32), value: pulse)
-            .frame(width: 16, height: 16)
-            .onChange(of: page) { _, _ in
-                if active && !reduceMotion { pulse &+= 1 }
-            }
-            .accessibilityHidden(true)
+        WorkspaceToolbarRail(page: page, showLedger: showLedger, navigate: navigate)
     }
 }
 #endif

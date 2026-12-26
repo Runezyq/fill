@@ -1,6 +1,42 @@
 import SwiftUI
 import FillCore
 
+private struct CalendarHeaderButtonStyle: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(prominent ? .semibold : .medium))
+            .foregroundStyle(prominent ? BrandPalette.calendarHeader : Color.white)
+            .padding(.horizontal, 15)
+            .frame(minHeight: 32)
+            .background(
+                prominent ? Color.white.opacity(0.94) : Color.white.opacity(0.14),
+                in: Capsule()
+            )
+            .overlay {
+                if !prominent {
+                    Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)
+                }
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
+    }
+}
+
+private struct CalendarArrowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color.white)
+            .background(
+                Circle().fill(Color.white.opacity(configuration.isPressed ? 0.20 : 0.001))
+            )
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.spring(response: 0.20, dampingFraction: 0.78), value: configuration.isPressed)
+    }
+}
+
 /// The notches and the divider belong to the same native, scalable ticket.
 private struct TicketOutline: Shape {
     var fraction: CGFloat
@@ -24,6 +60,7 @@ struct LedgerTicketDeck: View {
     let onSelect: (Int) -> Void
     let onEdit: (Account) -> Void
     let onCalendar: () -> Void
+    var compact: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -47,6 +84,111 @@ struct LedgerTicketDeck: View {
     private var paper: Color { Color(white: scheme == .dark ? 0.17 : 1) }
 
     var body: some View {
+        if compact {
+            compactTicketBar
+        } else {
+            fullTicketDeck
+        }
+    }
+
+    private var compactTicketBar: some View {
+        let cal = Calendar.current
+        let distance = focused.map {
+            cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: $0.date)).day ?? 0
+        }
+        return HStack(spacing: 14) {
+            Button { onEdit(selected) } label: {
+                HStack(spacing: 12) {
+                    ProviderBadge(provider: catalog.provider(selected.provider), size: 38)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(selected.name)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(LocalizedStringKey(selected.billing.label))
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.65))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Color.white.opacity(0.12), in: Capsule())
+                        }
+                        if let item = focused, let distance {
+                            let badge = distance < 0 ? "已过期" : (distance == 0 ? "今天" : "\(distance) 天后")
+                            Text("\(badge) · \(item.date.formatted(.dateTime.month().day().weekday(.abbreviated))) \(item.kind.label)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.76))
+                                .lineLimit(1)
+                        } else {
+                            Text(selected.models.isEmpty ? "点此编辑服务明细" : selected.models)
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.68))
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if selected.billing == .subscription {
+                            Text(NativeFormat.convertedMoney(selected.monthlyCost, currency: selected.currency, settings: settings))
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(NativeFormat.money(selected.monthlyCost, currency: selected.currency) + " / 月")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.68))
+                        } else if selected.billing == .balance, let balance = selected.balance {
+                            Text(NativeFormat.money(balance, currency: selected.currency))
+                                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                            Text("余额").font(.caption2).foregroundStyle(.white.opacity(0.68))
+                        } else {
+                            Text("按量计费").font(.callout.weight(.medium)).foregroundStyle(.white)
+                            Text("查看详情").font(.caption2).foregroundStyle(.white.opacity(0.68))
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(WorkspacePressStyle())
+            .accessibilityHint("编辑服务")
+            .accessibilityIdentifier("ledger.ticket")
+
+            if accounts.count > 1 {
+                HStack(spacing: 4) {
+                    Button { move(-1) } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.caption.weight(.semibold))
+                            .frame(width: 26, height: 26)
+                            .background(Color.white.opacity(0.12), in: Circle())
+                    }
+                    .accessibilityLabel("上一个服务")
+                    Button { move(1) } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .frame(width: 26, height: 26)
+                            .background(Color.white.opacity(0.12), in: Circle())
+                    }
+                    .accessibilityLabel("下一个服务")
+                }
+                .foregroundStyle(.white)
+                .buttonStyle(WorkspacePressStyle())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 74, maxHeight: 112, alignment: .leading)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            LinearGradient(colors: [Color(white: 0.11), Color(white: 0.19)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
+        }
+    }
+
+    private var fullTicketDeck: some View {
         VStack(spacing: 12) {
             HStack {
                 if let item = focused {
@@ -249,10 +391,12 @@ struct LedgerCalendar: View {
                 Spacer(minLength: 8)
                 HStack(spacing: 0) {
                     arrow(-1)
-                    Divider().frame(height: 14)
+                    Rectangle().fill(Color.white.opacity(0.22)).frame(width: 1, height: 16)
                     arrow(1)
                 }
-                .continuumGlass(in: Capsule())
+                .padding(2)
+                .background(Capsule().fill(Color.white.opacity(0.12)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.8))
             }
             if !renewing.isEmpty {
                 let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
@@ -291,11 +435,14 @@ struct LedgerCalendar: View {
             HStack(spacing: 16) {
                 Text("账本日历").font(.headline)
                 Spacer(minLength: 4)
-                Button("今天") { date = today }.buttonStyle(WorkspacePressStyle()).frame(minHeight: 44).padding(.horizontal, 12).continuumGlass(in: Capsule(), interactive: true)
+                Button("今天") { date = today }
+                    .buttonStyle(CalendarHeaderButtonStyle(prominent: false))
+                    .accessibilityIdentifier("ledger.calendar.today")
                 Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
-                    .buttonStyle(WorkspacePressStyle()).fontWeight(.semibold).frame(minHeight: 44).padding(.horizontal, 12).continuumGlass(in: Capsule(), interactive: true)
+                    .buttonStyle(CalendarHeaderButtonStyle(prominent: true))
+                    .accessibilityIdentifier("ledger.calendar.done")
             }
-            .foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 6)
+            .foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 10)
             .background(BrandPalette.calendarHeader)
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
@@ -349,6 +496,26 @@ struct LedgerCalendar: View {
                         } ?? 0
                         entry(owner, name:owner?.name ?? "服务用量",value:"\(count) 次")
                     }
+                    let completed = backup.expiries.filter(\.done)
+                    if !completed.isEmpty {
+                        DisclosureGroup("已完成到期项（\(completed.count)）") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(completed) { expiry in
+                                    HStack {
+                                        Label(expiry.title, systemImage: "checkmark.circle")
+                                            .font(.callout)
+                                        Spacer()
+                                        Text(expiry.expiresAt.prefix(10))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                            .padding(.top, 6)
+                        }
+                        .font(.subheadline)
+                    }
                     Text("标记来自账本用量、到期日和各服务下一次续费或重置。金额为账本预估。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -375,9 +542,14 @@ struct LedgerCalendar: View {
         Button {
             if let next = calendar.date(byAdding:.month,value:delta,to:date) { date = next }
         } label: {
-            Image(systemName:delta < 0 ? "chevron.left" : "chevron.right").frame(width:44,height:44)
-                .continuumGlass(in: Circle(), interactive: true)
-        }.buttonStyle(WorkspacePressStyle()).accessibilityLabel(delta < 0 ? "上个月" : "下个月")
+            Image(systemName: delta < 0 ? "chevron.left" : "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 34, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CalendarArrowButtonStyle())
+        .accessibilityLabel(delta < 0 ? "上个月" : "下个月")
+        .accessibilityIdentifier(delta < 0 ? "ledger.calendar.previous" : "ledger.calendar.next")
     }
 
     private func dayButton(_ day:Date, account:Account?, marked:Bool) -> some View {
@@ -427,3 +599,133 @@ struct LedgerCalendar: View {
         .background(Color.nativeCardBackground, in:RoundedRectangle(cornerRadius:15))
     }
 }
+
+#if os(macOS)
+/// Embedded 6-week compact month grid for macOS single-screen Ledger right card.
+struct CompactLedgerMonthGrid: View {
+    let events: [TimelineEvent]
+    let today: Date
+    let onOpenCalendar: () -> Void
+    @State private var displayedMonth: Date
+    @Environment(\.colorScheme) private var scheme
+
+    private var calendar: Calendar { Calendar(identifier: .gregorian) }
+
+    init(events: [TimelineEvent], today: Date, onOpenCalendar: @escaping () -> Void) {
+        self.events = events
+        self.today = today
+        self.onOpenCalendar = onOpenCalendar
+        _displayedMonth = State(initialValue: today)
+    }
+
+    var body: some View {
+        let monthStart = calendar.dateInterval(of: .month, for: displayedMonth)?.start ?? displayedMonth
+        let firstWeekdayOffset = (calendar.component(.weekday, from: monthStart) + 5) % 7
+        let dayCount = calendar.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
+        let plans = Dictionary(grouping: events, by: { DateCodec.day($0.date) })
+        let totalSlots = 42 // fixed 6 weeks for stable height
+        let isCurrentMonth = calendar.isDate(displayedMonth, equalTo: today, toGranularity: .month)
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
+                Text(monthStart, format: .dateTime.year().month(.wide))
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
+                HStack(spacing: 2) {
+                    Button {
+                        if let prev = calendar.date(byAdding: .month, value: -1, to: displayedMonth) { displayedMonth = prev }
+                    } label: {
+                        Image(systemName: "chevron.left").font(.caption2.weight(.semibold))
+                            .frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("上个月")
+                    if !isCurrentMonth {
+                        Button("今") { displayedMonth = today }
+                            .buttonStyle(.plain)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(BrandPalette.ink)
+                            .padding(.horizontal, 3)
+                    }
+                    Button {
+                        if let next = calendar.date(byAdding: .month, value: 1, to: displayedMonth) { displayedMonth = next }
+                    } label: {
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            .frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("下个月")
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 6) {
+                    legendDot(color: BrandPalette.quotaCritical, label: "续费")
+                    legendDot(color: BrandPalette.quotaTight, label: "到期")
+                }
+                Button("日历 ›", action: onOpenCalendar)
+                    .buttonStyle(.plain)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 18), spacing: 3), count: 7), spacing: 3) {
+                ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { wd in
+                    Text(wd)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                }
+                ForEach(0..<totalSlots, id: \.self) { slot in
+                    let dayOffset = slot - firstWeekdayOffset
+                    if dayOffset >= 0 && dayOffset < dayCount,
+                       let day = calendar.date(byAdding: .day, value: dayOffset, to: monthStart) {
+                        let key = DateCodec.day(day)
+                        let dayEvents = plans[key] ?? []
+                        let hasRenew = dayEvents.contains { $0.kind == .renew }
+                        let hasOther = !dayEvents.isEmpty && !hasRenew
+                        let isToday = calendar.isDate(day, inSameDayAs: today)
+                        Button(action: onOpenCalendar) {
+                            VStack(spacing: 2) {
+                                Text(verbatim: "\(dayOffset + 1)")
+                                    .font(.caption2.weight(isToday || hasRenew ? .semibold : .regular).monospacedDigit())
+                                    .foregroundStyle(
+                                        isToday
+                                            ? BrandPalette.pillActiveInk
+                                            : (hasRenew ? BrandPalette.quotaCritical : BrandPalette.ink)
+                                    )
+                                Circle()
+                                    .fill(hasRenew ? BrandPalette.quotaCritical : (hasOther ? BrandPalette.quotaTight : Color.clear))
+                                    .frame(width: 3.5, height: 3.5)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 24)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(
+                                        isToday
+                                            ? BrandPalette.pillActiveFill
+                                            : (hasRenew
+                                               ? BrandPalette.quotaCritical.opacity(scheme == .dark ? 0.16 : 0.10)
+                                               : (hasOther ? BrandPalette.quotaTight.opacity(scheme == .dark ? 0.15 : 0.09) : Color.clear))
+                                    )
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Color.clear.frame(height: 24)
+                    }
+                }
+            }
+        }
+    }
+
+    private func legendDot(color: Color, label: LocalizedStringKey) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(color).frame(width: 5, height: 5)
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+}
+#endif

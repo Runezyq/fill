@@ -39,46 +39,53 @@ struct SettingsLinkRow: View {
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .cohesiveInteractive(cornerRadius: 10)
     }
 }
 
 struct CodexApprovalReminderSettings: View {
     @Environment(CodexApprovalReminderStore.self) private var reminders
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Codex", value: reminders.statusText)
+        DetailPageScaffold(title: "Codex 审批提醒", subtitle: "需要人工批准时发出 Mac 通知") {
+            DetailSectionCard(title: "当前状态", footer: "亮屏时由 盏 · Fill 发出 Mac 通知，点按回 Codex 处理。审批观察只读取 Codex 显示的待批准状态。") {
+                statusRow("Codex", reminders.statusText)
                     .accessibilityIdentifier("codex-approval.status")
                 if let destination = reminders.destinationText {
-                    LabeledContent("本次提醒", value: destination)
+                    Divider()
+                    statusRow("本次提醒", destination)
                 }
                 if reminders.reading?.source == .permissionRequired {
+                    Divider()
                     Button("授权读取 Codex 审批") { reminders.requestObservationAccess() }
+                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
                         .accessibilityIdentifier("codex-approval.authorize")
                 }
-                Button("发送 Mac 测试提醒") { Task { await reminders.sendTest() } }
-                    .disabled(reminders.testing)
-                    .accessibilityIdentifier("codex-approval.test")
-                if let issue = reminders.deliveryIssue { Text(issue).foregroundStyle(.secondary) }
-                if let result = reminders.testResult { Text(result).foregroundStyle(.secondary) }
-            } header: {
-                SettingsSectionHeader(title: "需人工批准时", symbol: "hand.raised")
-            } footer: {
-                Text("亮屏时由 盏 · Fill 发出 Mac 通知，点按回 Codex 处理。审批观察只读取 Codex 显示的待批准状态。")
-            }
-            Section {
-                LabeledContent("iPhone 原生推送", value: "待接入 APNs")
-            } footer: {
-                Text("熄屏时检测到的请求会在接通 APNs 后通过 iPhone 版 盏 · Fill 提醒。")
+                Divider()
+                Button {
+                    Task { await reminders.sendTest() }
+                } label: {
+                    Label(reminders.testing ? "正在发送…" : "发送 Mac 测试提醒", systemImage: "bell.badge")
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .disabled(reminders.testing)
+                .accessibilityIdentifier("codex-approval.test")
+                if let issue = reminders.deliveryIssue {
+                    Text(issue).font(.caption).foregroundStyle(.orange)
+                }
+                if let result = reminders.testResult {
+                    Text(result).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
-        .nativeGroupedForm()
-        .scrollContentBackground(.hidden)
-        .background { AppBackdrop() }
-        .localizedNavigationTitle("Codex 审批提醒")
+    }
+
+    private func statusRow(_ title: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            Text(LocalizedStringKey(title)).font(.callout).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(LocalizedStringKey(value)).font(.callout.weight(.medium)).foregroundStyle(BrandPalette.ink)
+                .multilineTextAlignment(.trailing)
+        }
     }
 }
 #endif

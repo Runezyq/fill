@@ -233,97 +233,126 @@ struct CodexSessionDetailCard: View {
     let item: UnifiedTaskItem
     let now: Date
     let reduceMotion: Bool
+    var embedded: Bool = false
+
+    @ViewBuilder
+    private func cardContainer<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if embedded {
+            VStack(alignment: .leading, spacing: 10) {
+                content()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+        } else {
+            ContinuumCard(padding: 18, cornerRadius: 20) {
+                content()
+            }
+        }
+    }
 
     var body: some View {
         switch item {
         case .antigravity(let session):
             let phase = session.phase(at: now)
-            ContinuumCard(padding: 18, cornerRadius: 20) {
+            cardContainer {
                 headerRow(source: .antigravity, phase: phase, startedAt: session.startedAt, model: nil)
-                Text(session.title).font(.headline).lineLimit(2)
+                Text(session.title).font(.callout.weight(.semibold)).lineLimit(2)
                 statusRow(phase: phase, trailing: session.workspaceName)
                 if !session.activities.isEmpty {
                     Divider()
-                    activityTimeline(Array(session.activities.suffix(6).reversed()))
+                    adaptiveActivityTimeline(session.activities)
                 }
             }
         case .codex(let session):
             let phase = session.phase(at: now)
-            VStack(spacing: 14) {
-                ContinuumCard(padding: 18, cornerRadius: 20) {
-                    headerRow(source: .codex, phase: phase, startedAt: session.startedAt, model: nil)
-                    if let model = session.model {
-                        let speed = monitor.speed(for: session, at: now)
-                        HStack(spacing: 10) {
-                            Text(verbatim: model).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
-                            Label(speed?.label ?? "倍速未上报", systemImage: "gauge.with.dots.needle.67percent")
-                                .font(.callout).foregroundStyle(.secondary).fixedSize()
-                        }
-                        .help(speed?.detail ?? "日志未提供本轮速度。不会用订阅套餐或计费倍率推断。")
+            cardContainer {
+                headerRow(source: .codex, phase: phase, startedAt: session.startedAt, model: nil)
+                if let model = session.model {
+                    let speed = monitor.speed(for: session, at: now)
+                    HStack(spacing: 10) {
+                        Text(verbatim: model).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                        Label(speed?.label ?? "倍速未上报", systemImage: "gauge.with.dots.needle.67percent")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize()
                     }
-                    Text(session.title).font(.headline).lineLimit(2)
-                    statusRow(phase: phase, trailing: UnifiedTaskItem.cleanDisplayName(session.project))
-                    if !session.activities.isEmpty {
-                        Divider()
-                        activityTimeline(Array(session.activities.suffix(6).reversed()))
-                    }
+                    .help(speed?.detail ?? "日志未提供本轮速度。不会用订阅套餐或计费倍率推断。")
                 }
-                if session.tokens != nil {
-                    ContinuumCard(padding: 18, cornerRadius: 20) {
-                        Text("会话 Token 分布").font(.subheadline.weight(.semibold))
-                        tokenBreakdown(session.tokens)
-                    }
-                    .accessibilityIdentifier("codex.tokens")
+                Text(session.title).font(.callout.weight(.semibold)).lineLimit(2)
+                statusRow(phase: phase, trailing: UnifiedTaskItem.cleanDisplayName(session.project))
+                if !session.activities.isEmpty {
+                    Divider()
+                    adaptiveActivityTimeline(session.activities)
+                }
+                if !embedded, session.tokens != nil {
+                    Divider()
+                    Text("会话 Token 分布").font(.caption.weight(.semibold))
+                    tokenBreakdown(session.tokens)
+                        .accessibilityIdentifier("codex.tokens")
                 }
             }
         case .claudeCode(let session):
             let phase = session.phase(at: now)
-            ContinuumCard(padding: 18, cornerRadius: 20) {
+            cardContainer {
                 headerRow(source: .claudeCode, phase: phase, startedAt: session.startedAt, model: session.model)
-                Text(session.title).font(.headline).lineLimit(2)
+                Text(session.title).font(.callout.weight(.semibold)).lineLimit(2)
                 statusRow(phase: phase, trailing: session.workspaceName)
                 if !session.activities.isEmpty {
                     Divider()
-                    activityTimeline(Array(session.activities.suffix(6).reversed()))
+                    adaptiveActivityTimeline(session.activities)
                 }
             }
         case .external(let session):
             let phase = session.phase(at: now)
-            ContinuumCard(padding: 18, cornerRadius: 20) {
+            cardContainer {
                 headerRow(source: session.source, phase: phase, startedAt: session.startedAt, model: nil)
-                Text(session.title).font(.headline).lineLimit(2)
+                Text(session.title).font(.callout.weight(.semibold)).lineLimit(2)
                 statusRow(phase: phase, trailing: session.workspaceName)
                 if !session.activities.isEmpty {
                     Divider()
-                    activityTimeline(Array(session.activities.suffix(6).reversed()))
+                    adaptiveActivityTimeline(session.activities)
                 }
             }
         }
     }
 
+    private func adaptiveActivityTimeline(_ allActivities: [CodexActivity]) -> some View {
+        let recent = Array(allActivities.suffix(6).reversed())
+        return ViewThatFits(in: .vertical) {
+            activityTimeline(Array(recent.prefix(5)))
+            activityTimeline(Array(recent.prefix(4)))
+            activityTimeline(Array(recent.prefix(3)))
+            activityTimeline(Array(recent.prefix(2)))
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
     private func headerRow(source: DevTaskSource, phase: CodexTaskPhase, startedAt: Date?, model: String?) -> some View {
         let isLive = phase == .running || phase == .waitingForApproval || phase == .waitingForInput
         let isWaiting = phase == .waitingForApproval || phase == .waitingForInput
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
             ToolMark(id: source.rawValue, size: 19)
             Text(verbatim: source.displayName)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(BrandPalette.ink)
-            Spacer()
+                .lineLimit(1)
+            Spacer(minLength: 4)
             if isLive, let startedAt {
                 LiveElapsedBadge(startedAt: startedAt)
+                    .fixedSize()
             }
             if let model {
-                Text(model).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                Text(model).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1)
             }
             if !source.isThirdParty {
                 Button {
                     HostAppActivator.activate(source: source)
                 } label: {
-                    Label(isWaiting ? "立即处理" : "切到窗口", systemImage: "arrow.up.forward")
+                    Label(isWaiting ? "处理" : "切窗", systemImage: "arrow.up.forward")
                         .font(.caption.weight(.semibold))
                 }
                 .buttonStyle(ContinuumGlassButtonStyle(prominent: isWaiting, size: .small))
+                .fixedSize()
+                .help("切到 \(source.displayName) 窗口")
             }
         }
     }

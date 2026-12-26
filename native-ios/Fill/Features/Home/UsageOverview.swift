@@ -7,6 +7,8 @@ struct OverviewHistory: View {
     let now: Date
     let width: CGFloat
     let onOpen: () -> Void
+    var compact = false
+    var availableHeight: CGFloat? = nil
     @Environment(AppStore.self) private var store
     @Environment(CodexMonitorStore.self) private var codex
     @Environment(AntigravityMonitorStore.self) private var agy
@@ -137,6 +139,7 @@ struct OverviewHistory: View {
         case fiveHours = 5, oneDay = 24, week = 7, month = 30, quarter = 90
         var period: RecentUsage.Period? { RecentUsage.Period(rawValue: rawValue) }
         var label: String { "\(rawValue) " + (period != nil ? "小时" : "天") }
+        var compactLabel: String { period != nil ? "\(rawValue)h" : "\(rawValue)天" }
     }
     @State private var source: String?
     @State private var detail: HeatmapDayCell?
@@ -171,13 +174,17 @@ struct OverviewHistory: View {
                               revision: store.revision, ledger: cards.ledgerRevision,
                               sources: Array(visibility.enabledSources),
                               observations: stamps + bridge.reports.map { $0.updatedAt }, prices: prices.configs)
-        VStack(spacing: 20) {
+        VStack(spacing: compact ? 10 : 20) {
             if let trend {
-                summary(trend)
-                if span.period == nil { ExtensionCards(trend: trend) }
-                if span.period == nil && !trend.sources.isEmpty {
-                    UsageTimeline(trend: trend, metric: metric, width: width, hovered: $hovered, show: show)
-                        .transition(.opacity)
+                if compact {
+                    compactSummary(trend)
+                } else {
+                    summary(trend)
+                    if span.period == nil { ExtensionCards(trend: trend) }
+                    if span.period == nil && !trend.sources.isEmpty {
+                        UsageTimeline(trend: trend, metric: metric, width: width, hovered: $hovered, show: show)
+                            .transition(.opacity)
+                    }
                 }
             } else {
                 ProgressView("正在汇总用量").controlSize(.small).frame(maxWidth: .infinity, minHeight: 156)
@@ -290,6 +297,17 @@ struct OverviewHistory: View {
             .accessibilityIdentifier("overview.measure")
     }
 
+    private var compactRangeControl: some View {
+        let selection = Binding(get: { span }, set: { value in
+            span = value
+            rebuild()
+        })
+        return CohesiveSegmentedBar(items: HistorySpan.allCases.map { .init($0, $0.compactLabel) },
+                                    selection: selection, expandsHorizontally: false, label: "时间范围", compact: true)
+            .fixedSize()
+            .accessibilityIdentifier("overview.range")
+    }
+
     private var rangeControl: some View {
         let selection = Binding(get: { span }, set: { value in
             span = value
@@ -342,6 +360,141 @@ struct OverviewHistory: View {
                     .frame(width: 1, height: 16)
                 rangeControl
             }.frame(minHeight: 34)
+        }
+    }
+
+    @ViewBuilder
+    private func compactSummary(_ trend: UsageTrend) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                sourceFilter(trend)
+                Spacer(minLength: 4)
+                CohesiveSegmentedBar(items: [.init(UsageTrend.Measure.tokens, "Token"), .init(.apiValue, "API 等值")],
+                                     selection: $measure, expandsHorizontally: false, label: "按用量或 API 等值展示", compact: true)
+                    .fixedSize()
+                    .accessibilityIdentifier("overview.measure")
+                compactRangeControl
+            }
+            hairline
+            if trend.sources.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "chart.xyaxis.line").font(.title3).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(span.period != nil ? "这段时间暂无可核对的用量" : "还没有用量记录")
+                            .font(.callout.weight(.medium))
+                        Text(span.period != nil ? "可切换到近 7 天查看。" : "连接本机工具后，可按天查看各来源的 Token。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    if span.period != nil {
+                        Button("看 7 天") {
+                            withAnimation(FillMotion.selection(reduceMotion: reduceMotion)) {
+                                span = .week
+                                rebuild()
+                            }
+                        }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    } else {
+                        Button("查看连接", action: onOpen)
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let window = recent {
+                            RecentUsageMetrics(trend: trend, window: window, metric: metric,
+                                               title: span.label, pointed: pointed)
+                        } else {
+                            compactMetricBlock(trend)
+                            compactDailyBars(trend)
+                                .frame(minHeight: 36, maxHeight: .infinity)
+                        }
+                    }
+                    .frame(maxWidth: max(190, width * 0.40), maxHeight: .infinity, alignment: .topLeading)
+
+                    rankedSourceAllocation(trend, limit: 4, compactRows: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func compactMetricBlock(_ trend: UsageTrend) -> some View {
+        let current = metric.isCost ? metric.money(trend.estimate.usd) : metric.tokens(trend.total)
+        let todayStr = metric.isCost
+            ? (trend.days.last.map { metric.label(for: $0, short: true) } ?? "—")
+            : (trend.days.last?.tokens.map { metric.tokens($0) } ?? "—")
+        let peakStr = metric.isCost
+            ? metric.money(trend.days.compactMap(\.estimate.usd).max(), short: true)
+            : metric.tokens(trend.days.compactMap(\.tokens).max() ?? 0)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: current)
+                    .font(.system(size: 26, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(BrandPalette.ink)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(verbatim: "近 \(span.label) · \(trend.activeDays)天")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            HStack(spacing: 10) {
+                Text(verbatim: "今日 \(todayStr)")
+                Text(verbatim: "峰值 \(peakStr)")
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+    }
+
+    private func compactDailyBars(_ trend: UsageTrend) -> some View {
+        let daysSlice = Array(trend.days.suffix(14))
+        let maxVal = max(1.0, daysSlice.compactMap { $0.value(for: measure) }.max() ?? 1.0)
+        return VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { proxy in
+                let barAreaH = max(24, proxy.size.height - 16)
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(daysSlice) { day in
+                        let val = day.value(for: measure) ?? 0
+                        let ratio = val > 0 ? max(0.10, min(1.0, val / maxVal)) : 0.04
+                        let isHover = hovered == day.id
+                        Button { show(day) } label: {
+                            VStack(spacing: 0) {
+                                Spacer(minLength: 0)
+                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                    .fill(val > 0
+                                          ? (isHover ? BrandPalette.ink : BrandPalette.ink.opacity(0.28 + ratio * 0.56))
+                                          : Color.primary.opacity(0.06))
+                                    .frame(height: max(3, barAreaH * CGFloat(ratio)))
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { over in
+                            if over { hovered = day.id } else if hovered == day.id { hovered = nil }
+                        }
+                    }
+                }
+            }
+            HStack {
+                if let first = daysSlice.first {
+                    Text(first.date, format: .dateTime.month().day())
+                }
+                Spacer()
+                if let hID = hovered, let hDay = daysSlice.first(where: { $0.id == hID }) {
+                    Text(verbatim: "\(hID) · \(metric.label(for: hDay, short: true))")
+                        .foregroundStyle(BrandPalette.ink)
+                } else {
+                    Text("今天")
+                }
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -424,7 +577,7 @@ struct OverviewHistory: View {
 
     /// Unified architectural ranked allocation list replacing both 3D soap-bubble clouds and redundant bottom strips.
     /// Every source retains its full name, tabular readout, and share bar cleanly across wide and 820px compact windows.
-    private func rankedSourceAllocation(_ trend: UsageTrend) -> some View {
+    private func rankedSourceAllocation(_ trend: UsageTrend, limit: Int = 6, compactRows: Bool = false) -> some View {
         let ranked = trend.rankedSources(for: metric.measure)
         let items = ranked.isEmpty ? trend.sources : ranked
         let totalTokens = Double(max(Int64(1), trend.sources.reduce(Int64(0)) { $0 + $1.tokens }))
@@ -464,10 +617,10 @@ struct OverviewHistory: View {
                 .padding(.vertical, 16)
             } else {
                 // Yado-style curated multi-hue segmented bar summarizing source shares at a glance
-                segmentedShareBar(items: Array(items.prefix(6)), totalTokens: totalTokens, totalUSD: totalUSD, isCost: isCostDenominator)
+                segmentedShareBar(items: Array(items.prefix(limit)), totalTokens: totalTokens, totalUSD: totalUSD, isCost: isCostDenominator)
                     .padding(.bottom, 10)
 
-                ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { index, agent in
+                ForEach(Array(items.prefix(limit).enumerated()), id: \.element.id) { index, agent in
                     let ratio: Double = {
                         if isCostDenominator {
                             return (agent.estimate.usd ?? 0) / totalUSD
@@ -493,8 +646,10 @@ struct OverviewHistory: View {
                                 .foregroundStyle(BrandPalette.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            proportionBar(ratio: ratio, color: tone)
-                                .frame(width: width < 820 ? 34 : 74)
+                            if !(compactRows && width < 600) {
+                                proportionBar(ratio: ratio, color: tone)
+                                    .frame(width: width < 820 ? 34 : 74)
+                            }
                             Text(verbatim: displayValue)
                                 .font(.callout.weight(.medium))
                                 .monospacedDigit()
@@ -506,8 +661,8 @@ struct OverviewHistory: View {
                                 .foregroundStyle(.secondary)
                                 .frame(width: 32, alignment: .trailing)
                         }
-                        .padding(.vertical, 7)
-                        .padding(.horizontal, 8)
+                        .padding(.vertical, compactRows ? 4 : 7)
+                        .padding(.horizontal, compactRows ? 6 : 8)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(Color.primary.opacity(selected ? 0.075 : (pointed == agent.id ? 0.035 : 0)))
@@ -626,11 +781,19 @@ struct OverviewHistory: View {
                     }.transition(.opacity)
                 } else {
                     MetricSlot(measure: measure) {
-                        comparison(trend, day: item)
+                        let estimate = item?.estimate ?? trend.estimate
+                        let tokens = item.map { $0.tokens ?? 0 } ?? trend.total
+                        if metric.isCost && (estimate.partial || estimate.usd == nil) {
+                            comparison(trend, day: item)
+                        } else {
+                            EverydayConversionChip(mode: metric.isCost ? .apiUSD(estimate.usd ?? 0) : .tokens(tokens)) {
+                                comparison(trend, day: item)
+                            }
+                        }
                     }.transition(.opacity)
                 }
             }
-            .font(.callout).frame(maxWidth: .infinity, minHeight: 19, maxHeight: 19, alignment: .leading)
+            .font(.callout).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
             .lineLimit(1).minimumScaleFactor(0.78)
             .animation(FillMotion.gentleFade, value: pointed)
             ZStack(alignment: .leading) {

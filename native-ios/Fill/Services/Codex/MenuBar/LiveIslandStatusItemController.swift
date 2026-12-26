@@ -4,6 +4,10 @@ import Observation
 import SwiftUI
 import FillCore
 
+extension VesselSoundService {
+    static let shared = VesselSoundService(isDisplayAwake: NotificationService.isAnyDisplayAwake)
+}
+
 /// Native macOS Menu Bar capsule (`NSStatusItem`) styled like a Dynamic Island pill.
 /// Because it is a real `NSStatusItem`, menu bar managers like Bartender 7 automatically place it in
 /// the user's "New items go here" visible slot (to the right of Bartender's `>` chevron), and clicking
@@ -53,7 +57,9 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         let phase: Phase
         let segments: [PillSegment]
         let highlighted: Bool
-        var codexLogo: CodexLogo = .classic
+        var codexLogo: CodexLogo = .gpt
+        var compactVessel: Bool = false
+        var compactRemaining: Int? = nil
     }
 
     @MainActor @Observable
@@ -74,6 +80,8 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         var recentSteps: [StepItem] = []
         var taskCount = 0
         var sessions: [SessionItem] = []
+        var lastFinishedAt: Date?
+        var standbyRemaining: Double?
         var selectedSessionID: String?
         var fiveHourRemaining: Double?
         var fiveHourResetsAt: Date?
@@ -89,6 +97,7 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         var urgentSwitchHint: String?
         var connectedSources = "Antigravity · Codex"
         var enabledSources: [DevTaskSource] = DevTaskSource.allCases
+        var idleBehavior: DynamicIslandPreferences.IdleBehavior = .compactVessel
 
         var displayedSession: SessionItem? {
             if let selectedSessionID, let match = sessions.first(where: { $0.id == selectedSessionID }) {
@@ -103,10 +112,12 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     private let onRequestRefresh: () -> Void
     private let onQuitApp: @MainActor () -> Void
     private let onOpenAccounts: (ManagedAccountProvider) -> Void
+    private let onChangeIdleBehavior: @MainActor (DynamicIslandPreferences.IdleBehavior) -> Void
     private let publishStatus: (String) -> Void
 
     private var mode: DynamicIslandPreferences.Mode = .menuBarCapsule
-    private var autoHideWhenIdle = true
+    private var idleBehavior: DynamicIslandPreferences.IdleBehavior = .compactVessel
+    private var isCompactIdleVessel = false
     private var display = CapsuleDisplay(activityOnly: false)
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
@@ -130,6 +141,7 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     private var shortTagResolver: (DevTaskSource) -> String = { AgentVisibilityPreferences.defaultShortTag(for: $0) }
 
     private var wasTaskActive = false
+    private var soundEvents = VesselSoundService.Events()
     private var inCompletionFlash = false
     private var isPreviewing = false
     private var idleHideTask: Task<Void, Never>?
@@ -153,13 +165,15 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         onRequestRefresh: @escaping () -> Void,
         onQuitApp: @escaping @MainActor () -> Void = { NSApp.terminate(nil) },
         onOpenAccounts: @escaping (ManagedAccountProvider) -> Void = { _ in },
-        publishStatus: @escaping (String) -> Void
+        publishStatus: @escaping (String) -> Void,
+        onChangeIdleBehavior: @escaping @MainActor (DynamicIslandPreferences.IdleBehavior) -> Void = { _ in }
     ) {
         self.onOpenDashboard = onOpenDashboard
         self.onOpenSettings = onOpenSettings
         self.onRequestRefresh = onRequestRefresh
         self.onQuitApp = onQuitApp
         self.onOpenAccounts = onOpenAccounts
+        self.onChangeIdleBehavior = onChangeIdleBehavior
         self.publishStatus = publishStatus
         super.init()
         appearanceObserver = DistributedNotificationCenter.default().addObserver(
@@ -221,11 +235,12 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         }
     }
 
-    func setMode(_ nextMode: DynamicIslandPreferences.Mode, autoHideWhenIdle: Bool, display: CapsuleDisplay) {
-        let timingChanged = mode != nextMode || self.autoHideWhenIdle != autoHideWhenIdle
+    func setMode(_ nextMode: DynamicIslandPreferences.Mode, idleBehavior: DynamicIslandPreferences.IdleBehavior, display: CapsuleDisplay) {
+        let timingChanged = mode != nextMode || self.idleBehavior != idleBehavior
         guard timingChanged || self.display != display else { return }
+        if mode != nextMode { soundEvents = .init() }
         mode = nextMode
-        self.autoHideWhenIdle = autoHideWhenIdle
+        self.idleBehavior = idleBehavior
         self.display = display
         if timingChanged { resetIdleHideTimer() }
         reconcileVisibilityAndContent()
@@ -308,11 +323,16 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
 
         let wasActive = wasTaskActive
         wasTaskActive = nowActive
+        if isEnabledMode, let cue = soundEvents.update(progress: progress, report: model.antigravityReport,
+                                                       usingAPI: apiSpend != nil, now: Date()), !isPreviewing {
+            VesselSoundService.shared.play(cue)
+        }
         if isEnabledMode { refreshSessionsAndQuota(now: Date()) }
         if !wasActive && nowActive {
             inCompletionFlash = false
             flashTask?.cancel()
         } else if wasActive && !nowActive, !isPreviewing, isEnabledMode {
+            model.lastFinishedAt = Date()
             startCompletionFlash(sourceLabel: previousSource)
         }
         reconcileVisibilityAndContent()
@@ -445,15 +465,17 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         let active = latestProgress?.activeTaskState
         if active != nil {
             resetIdleHideTimer()
-        } else if autoHideWhenIdle && mode == .menuBarCapsule {
+        } else if idleBehavior != .keepExpanded && mode == .menuBarCapsule {
             startIdleHideTimerIfNeeded()
         }
         guard !isPreviewing && !inCompletionFlash else {
+            isCompactIdleVessel = false
             ensureStatusItemInstalled()
             return
         }
 
         if let progress = latestProgress, let active {
+            isCompactIdleVessel = false
             switch active.phase {
             case .running:
                 model.phase = .running
@@ -477,22 +499,28 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             return
         }
 
-        let shouldHide = autoHideWhenIdle && idleHideDelayElapsed && !display.keepsNoticeVisible(hasNotice: !model.notices.isEmpty)
-        if shouldHide, popover?.isShown != true {
+        let idleSettled = idleHideDelayElapsed && !display.keepsNoticeVisible(hasNotice: !model.notices.isEmpty)
+        if idleBehavior == .hide && idleSettled && popover?.isShown != true {
+            isCompactIdleVessel = false
             if statusItem?.isVisible == true { statusItem?.isVisible = false }
             publishStatus("空闲中，胶囊已隐藏")
             return
         }
 
+        isCompactIdleVessel = idleBehavior == .compactVessel && idleSettled
         model.phase = .standby
         model.sourceLabel = connectedSourcesLabel
-        model.stepLabel = "待命"
+        model.stepLabel = isCompactIdleVessel ? "小盏" : "待命"
         model.headline = "实时监测待命中"
         model.subtitle = "\(connectedSourcesLabel) · 开始任务后自动刷新"
         model.taskCount = 0
         ensureStatusItemInstalled()
         renderPill()
-        emitStatus()
+        if isCompactIdleVessel {
+            publishStatus("空闲中，已收成小盏")
+        } else {
+            emitStatus()
+        }
     }
 
     private func startIdleHideTimerIfNeeded() {
@@ -615,12 +643,33 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
             onQuitApp: { [weak self] in
                 self?.closePopover()
                 self?.onQuitApp()
+            },
+            onSetIdleBehavior: { [weak self] behavior in
+                self?.applyIdleBehavior(behavior)
             }
         )
         let host = NSHostingController(rootView: content)
         host.sizingOptions = .preferredContentSize
         pop.contentViewController = host
         return pop
+    }
+
+    private func applyIdleBehavior(_ behavior: DynamicIslandPreferences.IdleBehavior) {
+        closePopover()
+        idleBehavior = behavior
+        resetIdleHideTimer()
+        idleHideDelayElapsed = behavior != .keepExpanded
+        onChangeIdleBehavior(behavior)
+        let reconcile: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            self.reconcileVisibilityAndContent()
+            self.renderPill(force: true)
+        }
+        if behavior == .hide {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { reconcile() }
+        } else {
+            reconcile()
+        }
     }
 
     func popoverDidClose(_ notification: Notification) {
@@ -635,6 +684,8 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     // MARK: - Data Projection
 
     private func refreshSessionsAndQuota(now: Date) {
+        model.idleBehavior = idleBehavior
+        model.standbyRemaining = level?.current(at: now)?.remaining
         model.connectedSources = connectedSourcesLabel
         model.apiBudgetSummary = latestAPIBudget
         model.thirdPartyReports = latestThirdPartyReports
@@ -964,19 +1015,30 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
         )
         for i in segments.indices { segments[i].label = AppLocalization.localize(segments[i].label) }
 
+        let compactVessel = isCompactIdleVessel && !active && !isPreviewing && !inCompletionFlash
+        let compactLevel = level?.current(at: now)?.remaining
         let key = PillVisualKey(
             phase: model.phase,
-            segments: segments,
+            segments: compactVessel ? [] : segments,
             highlighted: popover?.isShown == true,
-            codexLogo: CodexLogo.menu()
+            codexLogo: CodexLogo.menu(),
+            compactVessel: compactVessel,
+            compactRemaining: compactVessel ? compactLevel.map { Int($0.rounded()) } : nil
         )
-        let summaryLabel = segments.map(\.label).joined(separator: " | ")
+        let summaryLabel = compactVessel ? AppLocalization.localize("盏 · Fill 待命中") : segments.map(\.label).joined(separator: " | ")
         if force || key != lastVisualKey {
             lastVisualKey = key
-            button.image = Self.renderCapsuleImage(key: key)
-            button.imagePosition = .imageOnly
-            button.title = ""
-            item.length = NSStatusItem.variableLength
+            if compactVessel {
+                button.image = FillDrawing.template(compactLevel)
+                button.imagePosition = .imageOnly
+                button.title = ""
+                item.length = 22
+            } else {
+                button.image = Self.renderCapsuleImage(key: key)
+                button.imagePosition = .imageOnly
+                button.title = ""
+                item.length = NSStatusItem.variableLength
+            }
         }
         // A task can keep the same icon and label while the hover information changes.
         let tasksNameTheirAgents = active && model.activePillSegments.first?.label.contains("·") == true
@@ -1016,7 +1078,7 @@ final class LiveIslandStatusItemController: NSObject, NSPopoverDelegate {
     // app tile as a template: its opaque backing would become a square.
     private static var templateMarks: [String: NSImage] = [:]
 
-    static func menuBarMark(_ brand: AgentIdentity, logo: CodexLogo = .classic) -> NSImage? {
+    static func menuBarMark(_ brand: AgentIdentity, logo: CodexLogo = .gpt) -> NSImage? {
         let name = brand == .codex ? logo.menuAsset : brand.asset
         if let cached = templateMarks[name] { return cached }
         guard let source = NSImage(named: NSImage.Name(name)),

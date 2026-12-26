@@ -58,6 +58,7 @@ final class MacPageContainerViewController: NSViewController {
 
     private var entries: [Int: Entry] = [:]
     private var currentPage: Int?
+    private var detailPresented = false
     private var transitionGeneration: UInt64 = 0
     private var evictionTask: Task<Void, Never>?
     private var releaseObserver: NSObjectProtocol?
@@ -133,8 +134,8 @@ final class MacPageContainerViewController: NSViewController {
             outgoing.lastHiddenAt = .now
         }
 
-        incoming.slot.acceptsInput = true
-        incoming.activity.isActive = true
+        incoming.slot.acceptsInput = !detailPresented
+        incoming.activity.isActive = !detailPresented
         incoming.lastHiddenAt = nil
         currentPage = page
         // Bookkeeping is independent of Core Animation. A disabled module
@@ -218,6 +219,15 @@ final class MacPageContainerViewController: NSViewController {
         }
         incomingView.layer?.add(settle(from: startY), forKey: "fill.page.settle")
         CATransaction.commit()
+    }
+
+    /// A pushed detail screen temporarily suspends the page underneath it.
+    func setDetailPresented(_ presented: Bool) {
+        guard detailPresented != presented else { return }
+        detailPresented = presented
+        guard let entry = currentPage.flatMap({ entries[$0] }) else { return }
+        entry.activity.isActive = !presented
+        entry.slot.acceptsInput = !presented
     }
 
     private func stopTransition(_ page: NSView) {

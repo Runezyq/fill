@@ -105,7 +105,14 @@ final class AntigravityMonitorStore {
             replacementFailurePrefix: "新目录连接失败，仍使用原来的 Antigravity 目录。",
             refreshIssuePrefix: "Antigravity 读取暂停，请检查目录授权或重新连接。",
             idleHeartbeatSeconds: 15.0,
-            makeReader: { AntigravityLogReader(rootURL: $0, previousQuota: memory.previous($0)) },
+            makeReader: {
+                AntigravityLogReader(
+                    rootURL: $0,
+                    additionalRoots: Self.companionRoots(for: $0),
+                    extraQuotaDirectories: Self.directQuotaDirectories(),
+                    previousQuota: memory.previous($0)
+                )
+            },
             refreshReader: { try await $0.refresh() },
             watchTargets: { await $0.watchTargets() },
             hasActiveSession: { snapshot, now in
@@ -119,16 +126,22 @@ final class AntigravityMonitorStore {
                     return FileManager.default.fileExists(atPath: url.path) ? url : nil
                 }
                 guard let home = CodexMonitorStore.userHomeDirectory() else { return nil }
-                let root = home
-                    .appendingPathComponent(".gemini", isDirectory: true)
-                    .appendingPathComponent("antigravity", isDirectory: true)
-                let db = root.appendingPathComponent("conversation_summaries.db")
-                let brain = root.appendingPathComponent("brain", isDirectory: true)
-                let quota = root.appendingPathComponent("plugin_data/" + FillStorage.quotaPlugin + "/account-quota.json")
+                let geminiDir = home.appendingPathComponent(".gemini", isDirectory: true)
+                let candidates = [
+                    geminiDir.appendingPathComponent("antigravity", isDirectory: true),
+                    geminiDir.appendingPathComponent("antigravity-cli", isDirectory: true)
+                ]
                 let fm = FileManager.default
-                let plugin = quota.deletingLastPathComponent()
-                return (fm.fileExists(atPath: db.path) || fm.fileExists(atPath: brain.path)
-                        || fm.fileExists(atPath: plugin.path) || memory.previous(root) != nil) ? root : nil
+                for root in candidates {
+                    let db = root.appendingPathComponent("conversation_summaries.db")
+                    let brain = root.appendingPathComponent("brain", isDirectory: true)
+                    let plugin = root.appendingPathComponent("plugin_data/" + FillStorage.quotaPlugin, isDirectory: true)
+                    if fm.fileExists(atPath: db.path) || fm.fileExists(atPath: brain.path)
+                        || fm.fileExists(atPath: plugin.path) || memory.previous(root) != nil {
+                        return root
+                    }
+                }
+                return nil
             }.value
         }
         engine = LocalDirectoryMonitorEngine(
@@ -157,6 +170,33 @@ final class AntigravityMonitorStore {
     func disconnect() {
         engine.disconnect()
         memory.clear(defaults)
+    }
+
+    nonisolated private static func directQuotaDirectories() -> [URL] {
+        var dirs: [URL] = []
+        if let custom = ProcessInfo.processInfo.environment["FILL_ANTIGRAVITY_QUOTA_DIR"], !custom.isEmpty {
+            dirs.append(URL(fileURLWithPath: custom, isDirectory: true))
+        }
+        // Always check the app's own sandboxed Application Support container first so
+        // sandboxed macOS builds read helper-mirrored Antigravity quota with zero EPERM failures.
+        dirs.append(FillStorage.current.directory)
+        if let home = CodexMonitorStore.userHomeDirectory() {
+            dirs.append(home.appendingPathComponent(".fill/agent-bridge", isDirectory: true))
+        }
+        return dirs
+    }
+
+    nonisolated private static func companionRoots(for url: URL) -> [URL] {
+        let name = url.lastPathComponent
+        let parent = url.deletingLastPathComponent()
+        guard parent.lastPathComponent == ".gemini" else { return [] }
+        if name == "antigravity" {
+            return [parent.appendingPathComponent("antigravity-cli", isDirectory: true)]
+        }
+        if name == "antigravity-cli" {
+            return [parent.appendingPathComponent("antigravity", isDirectory: true)]
+        }
+        return []
     }
 }
 #endif

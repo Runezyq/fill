@@ -49,51 +49,47 @@ struct ThirdPartyAgentPromptView: View {
 
             }
 
-            DisclosureGroup("桥接目录") {
-                HStack {
-                    Button("更改目录…") {
-                        agentBridge.chooseBridgeDirectory()
-                    }
-                    .workspaceAction()
-                    .controlSize(.small)
-                    .disabled(agentBridge.isBridgeConnecting)
-                    .accessibilityIdentifier("settings.agent-bridge.choose-dir")
-                    Image(systemName: agentBridge.bridgeDirectory != nil ? "checkmark.circle.fill" : "folder")
-                        .font(.caption)
-                        .foregroundStyle(agentBridge.bridgeDirectory != nil ? BrandPalette.accent : .secondary)
-                    Text(verbatim: bridgeDirectoryLabel)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if !agentBridge.discoveredAgents.isEmpty {
-                        Text("· 已发现 \(agentBridge.discoveredAgents.count) 个")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(BrandPalette.accent)
-                    }
+            HStack(spacing: 8) {
+                Image(systemName: agentBridge.bridgeDirectory != nil ? "checkmark.circle.fill" : "folder")
+                    .font(.caption)
+                    .foregroundStyle(agentBridge.bridgeDirectory != nil ? BrandPalette.accent : .secondary)
+                Text(verbatim: bridgeDirectoryLabel)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 4)
+                Button("更改…") {
+                    agentBridge.chooseBridgeDirectory()
                 }
-                .padding(.top, 6)
+                .workspaceAction()
+                .controlSize(.small)
+                .disabled(agentBridge.isBridgeConnecting)
+                .accessibilityIdentifier("settings.agent-bridge.choose-dir")
             }
 
             if let issue = agentBridge.bridgeIssue {
                 Text(issue)
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .lineLimit(2)
             } else if !agentBridge.rejectedBridgeAgentIDs.isEmpty {
-                Text("以下桥接文件格式有误，请检查 JSON 规范：\(agentBridge.rejectedBridgeAgentIDs.joined(separator: ", "))")
+                Text("以下桥接文件格式有误：\(agentBridge.rejectedBridgeAgentIDs.joined(separator: ", "))")
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .lineLimit(2)
             }
 
-            DisclosureGroup("预览完整提示词") {
-                Text(prompt)
-                    .font(.callout)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 8)
-            }
-            .accessibilityIdentifier("settings.agent-bridge.prompt-preview")
+            Text(prompt)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .truncationMode(.tail)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .help(prompt)
+                .accessibilityIdentifier("settings.agent-bridge.prompt-preview")
         }
         .onChange(of: appLanguage) { _, _ in copied = false }
     }

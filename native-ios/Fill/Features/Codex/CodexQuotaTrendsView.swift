@@ -3,6 +3,8 @@ import SwiftUI
 import FillCore
 
 struct CodexQuotaTrendsView: View {
+    var width: CGFloat = 900
+    var height: CGFloat = 520
     @Environment(CodexQuotaHistoryStore.self) private var history
     @Environment(CodexQuotaAlertStore.self) private var alerts
     @Environment(CodexQuotaResetReminderStore.self) private var resets
@@ -26,47 +28,69 @@ struct CodexQuotaTrendsView: View {
         return history.currentScope?.id ?? ""
     }
     var body: some View {
+        let grid = BentoGrid(width: width)
+        let rowAH = BentoGrid.clamp(height * 0.34, min: 152, max: 204)
         PageTimeline(interval: 60) { now in
-            VStack(alignment: .leading, spacing: 22) {
-                recordingCard(now: now)
+            VStack(alignment: .leading, spacing: grid.gutter) {
+                HStack(alignment: .top, spacing: grid.gutter) {
+                    recordingCard(now: now)
+                        .frame(width: grid.span(7), height: rowAH, alignment: .topLeading)
+                    Group {
+                        if history.isRecording {
+                            recoveryCard
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("额度回升提醒").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                                Text("开启本机趋势记录后，可在余量低于 20% 时预约一次回升至 30% 的提醒。")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                                Text("仅本机保留 30 天，不进入云端备份。")
+                                    .font(.caption2).foregroundStyle(.tertiary)
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
+                        }
+                    }
+                    .frame(width: grid.span(5), height: rowAH, alignment: .topLeading)
+                }
+                .frame(height: rowAH)
+
                 if !scopeID.isEmpty {
-                    NativeCard {
-                        VStack(alignment: .leading, spacing: 18) {
-                            SectionHeading(title: "额度周期", subtitle: "查看每段的首末额度，点开可看详细走势。")
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Text("额度周期").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
                             if history.scopes.count > 1 { scopePicker }
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 18) { windowPicker; Spacer(minLength: 0); rangePicker }
-                                VStack(alignment: .leading, spacing: 14) { windowPicker; rangePicker }
-                            }
-                            ZStack(alignment: .topLeading) {
-                                CodexQuotaTrendChart(observations: history.observations, revision: history.historyRevision,
-                                                    scopeID: scopeID, kind: kind, range: range, now: now)
-                                    .id(ChartSelection(scope: scopeID, kind: kind, range: range))
-                                    .transition(FillMotion.contentSwap(reduceMotion: reduceMotion))
-                            }
-                            .animation(FillMotion.page(reduceMotion: reduceMotion),
-                                       value: ChartSelection(scope: scopeID, kind: kind, range: range))
+                            Spacer(minLength: 4)
+                            windowPicker.fixedSize()
+                            rangePicker.fixedSize()
                         }
-                    }
-                }
-                if history.isRecording { recoveryCard }
-                if let issue = history.lastIssue {
-                    NativeCard {
-                        Label(issue, systemImage: "exclamationmark.circle").font(.subheadline)
-                            .accessibilityIdentifier("codex.trends.error")
-                        if !history.hasUnreadableHistory {
-                            Button("重试") { Task { await history.retryIssue() } }
-                                .modifier(SecondaryActionStyle()).disabled(history.isSaving)
+                        Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+                        ZStack(alignment: .topLeading) {
+                            CodexQuotaTrendChart(observations: history.observations, revision: history.historyRevision,
+                                                 scopeID: scopeID, kind: kind, range: range, now: now, singleCycle: true)
+                                .id(ChartSelection(scope: scopeID, kind: kind, range: range))
+                                .transition(FillMotion.contentSwap(reduceMotion: reduceMotion))
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .animation(FillMotion.page(reduceMotion: reduceMotion),
+                                   value: ChartSelection(scope: scopeID, kind: kind, range: range))
                     }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("尚未积累趋势记录").font(.headline).foregroundStyle(BrandPalette.ink)
+                        Text("点上方「开启额度趋势」后，这里会展示 5 小时与 7 天窗口的消耗与回升轨迹。")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
                 }
-                if let notice = history.interruptionNotice {
-                    Text(notice).font(.subheadline).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("codex.trends.interrupted")
-                }
-                Text("仅在本机保留额度比例与时间，最多 30 天；记录密集时优先保留较近观测。暂停会保留历史，清空只影响趋势。这里的记录不进入账本备份或 iCloud。")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            .frame(width: width, height: height, alignment: .topLeading)
         }
         .pageTask { await history.refresh() }
         .onChange(of: history.currentScope?.id) { _, _ in selectedScopeID = nil }
@@ -89,15 +113,16 @@ struct CodexQuotaTrendsView: View {
     }
 
     private func recordingCard(now: Date) -> some View {
-        NativeCard {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
                     Label(history.status(at: now), systemImage: history.isRecording ? "chart.xyaxis.line" : "pause.circle")
-                        .font(.headline).accessibilityIdentifier("codex.trends.status")
-                    Text(history.isRecording ? "关闭窗口后可继续观察；退出应用或电脑休眠时会留下空缺。" : "开启后从最近有效上报开始积累，在这里看清额度变化和重置。")
-                        .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                        .accessibilityIdentifier("codex.trends.status")
+                    Text(history.isRecording ? "关闭窗口后可继续观察；退出或休眠时会留下空缺。" : "开启后从最近有效上报开始积累，查看额度消耗与重置轨迹。")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
                 if history.isLoaded && (history.isRecording || history.currentScope != nil) {
                     Menu {
                         if history.isRecording {
@@ -108,25 +133,35 @@ struct CodexQuotaTrendsView: View {
                                 .disabled(!history.isConnected || alerts.isRequestingPermission)
                         }
                         if history.currentScope != nil { Button("清空所有趋势…", role: .destructive) { confirmingClear = true } }
-                    } label: { Image(systemName: "ellipsis").frame(minWidth: 28, minHeight: 28) }
-                    .modifier(SecondaryActionStyle()).disabled(history.isSaving)
+                    } label: { Image(systemName: "ellipsis").frame(minWidth: 26, minHeight: 26) }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small)).disabled(history.isSaving)
                     .accessibilityLabel("趋势记录选项").accessibilityIdentifier("codex.trends.options")
                 }
             }
-            if !history.isLoaded {
-                ProgressView("正在读取本机记录…")
-            } else if !history.isRecording || history.hasUnreadableHistory {
-                Button(history.hasUnreadableHistory ? "重新建立记录…" : history.currentScope == nil ? "开启额度趋势…" : "继续记录…") { confirmingEnable = true }
-                    .modifier(PrimaryActionStyle()).disabled(!history.isConnected || history.isSaving || alerts.isRequestingPermission)
-                    .accessibilityIdentifier("codex.trends.enable")
-            } else if history.needsSourceConfirmation && history.isConnected {
-                Button("确认当前来源…") { confirmingSource = true }
-                    .modifier(PrimaryActionStyle()).disabled(history.isSaving || alerts.isRequestingPermission)
-                    .accessibilityIdentifier("codex.trends.reconfirm")
+            Spacer(minLength: 0)
+            HStack(spacing: 10) {
+                if !history.isLoaded {
+                    ProgressView("正在读取本机记录…").controlSize(.small)
+                } else if !history.isRecording || history.hasUnreadableHistory {
+                    Button(history.hasUnreadableHistory ? "重新建立记录…" : history.currentScope == nil ? "开启额度趋势…" : "继续记录…") { confirmingEnable = true }
+                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
+                        .disabled(!history.isConnected || history.isSaving || alerts.isRequestingPermission)
+                        .accessibilityIdentifier("codex.trends.enable")
+                } else if history.needsSourceConfirmation && history.isConnected {
+                    Button("确认当前来源…") { confirmingSource = true }
+                        .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
+                        .disabled(history.isSaving || alerts.isRequestingPermission)
+                        .accessibilityIdentifier("codex.trends.reconfirm")
+                }
+                if history.isRequestingPermission { ProgressView("等待系统通知许可…").controlSize(.small) }
+                else if history.isSaving { ProgressView("正在保存…").controlSize(.small) }
+                Spacer(minLength: 0)
+                Text("仅本机保留 30 天").font(.caption2).foregroundStyle(.tertiary)
             }
-            if history.isRequestingPermission { ProgressView("等待系统通知许可…").controlSize(.small) }
-            else if history.isSaving { ProgressView("正在保存…").controlSize(.small) }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
     }
     private var scopePicker: some View {
         Picker("记录范围", selection: Binding(get: { scopeID }, set: { selectedScopeID = $0 })) {
@@ -156,28 +191,32 @@ struct CodexQuotaTrendsView: View {
         return kind == .primary ? "主要窗口" : "第二窗口"
     }
     private var recoveryCard: some View {
-        NativeCard {
-            SectionHeading(title: "额度回升时，提醒我", subtitle: "只跟随当前记录范围，等待新的有效上报")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("额度回升提醒").font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                Spacer()
+                if history.permission == .denied || history.permission == .unavailable {
+                    Button("通知设置") { PlatformSettings.openNotifications(using: openURL) }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                        .accessibilityIdentifier("codex.trends.notification-settings")
+                }
+            }
             if let watch = history.recoveryWatch {
                 Label("等待 \(CodexQuotaHistoryStore.duration(watch.durationMinutes))窗口回升至 30%", systemImage: "bell")
-                    .font(.subheadline).accessibilityIdentifier("codex.trends.recovery-waiting")
-                Button("取消本次等待") { Task { await history.cancelRecovery() } }
-                    .modifier(SecondaryActionStyle()).disabled(history.isSaving)
+                    .font(.caption).accessibilityIdentifier("codex.trends.recovery-waiting")
+                Button("取消等待") { Task { await history.cancelRecovery() } }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small)).disabled(history.isSaving)
                     .accessibilityIdentifier("codex.trends.cancel-recovery")
             } else {
                 ForEach(CodexQuotaWindowKind.allCases, id: \.self) { value in recoveryRow(value) }
-                if let date = history.lastQueuedAt {
-                    Text("最近恢复请求已排队 · \(date.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
-            if history.permission == .denied || history.permission == .unavailable {
-                Button("打开系统通知设置") { PlatformSettings.openNotifications(using: openURL) }
-                    .modifier(SecondaryActionStyle()).accessibilityIdentifier("codex.trends.notification-settings")
-            }
-            Text("剩余不高于 20% 时可选择一次等待，回升至 30% 后提醒一次。重置时间到了仍要等新上报；通知展示受系统设置影响。")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Text("剩余 ≤20% 时可预约，回升至 30% 后提醒一次。")
+                .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { ReadingSurface(radius: WorkspaceMetrics.radius) }
     }
     private func recoveryRow(_ kind: CodexQuotaWindowKind) -> some View {
         let point = history.currentScope.flatMap { scope in

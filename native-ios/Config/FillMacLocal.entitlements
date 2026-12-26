@@ -33,6 +33,11 @@
 		<string>/.gemini/antigravity/conversation_summaries.db-shm</string>
 		<string>/.gemini/antigravity/brain/</string>
 		<string>/.gemini/antigravity/plugin_data/fill-quota/</string>
+		<string>/.gemini/antigravity-cli/conversation_summaries.db</string>
+		<string>/.gemini/antigravity-cli/conversation_summaries.db-wal</string>
+		<string>/.gemini/antigravity-cli/conversation_summaries.db-shm</string>
+		<string>/.gemini/antigravity-cli/brain/</string>
+		<string>/.gemini/antigravity-cli/plugin_data/fill-quota/</string>
 		<string>/.fill/agent-bridge/</string>
 		<string>/Library/Mobile Documents/com~apple~CloudDocs/DeepSeek Harness/</string>
 		<string>/.qwen/</string>

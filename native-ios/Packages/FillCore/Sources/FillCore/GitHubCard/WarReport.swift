@@ -104,6 +104,7 @@ public struct WarReportOptions: Equatable, Sendable {
     public var includedBuiltInSources: Set<GitHubCardSource>
     public var includedThirdPartyIDs: Set<String>
     public var showSelectionScopeFootnote: Bool
+    public var showEverydayComparison: Bool
     public var customTitle: String?
     public var signature: String?
     public var hiddenTagIDs: Set<String>
@@ -120,6 +121,7 @@ public struct WarReportOptions: Equatable, Sendable {
         includedBuiltInSources: Set<GitHubCardSource> = Set(GitHubCardSource.allCases),
         includedThirdPartyIDs: Set<String> = [],
         showSelectionScopeFootnote: Bool = true,
+        showEverydayComparison: Bool = false,
         customTitle: String? = nil,
         signature: String? = nil,
         hiddenTagIDs: Set<String> = [],
@@ -133,6 +135,7 @@ public struct WarReportOptions: Equatable, Sendable {
         self.includedBuiltInSources = includedBuiltInSources
         self.includedThirdPartyIDs = includedThirdPartyIDs
         self.showSelectionScopeFootnote = showSelectionScopeFootnote
+        self.showEverydayComparison = showEverydayComparison
         self.customTitle = customTitle
         self.signature = signature
         self.hiddenTagIDs = hiddenTagIDs

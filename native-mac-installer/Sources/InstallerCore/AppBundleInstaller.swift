@@ -6,8 +6,7 @@ public struct InstallBundleValidation: Equatable {
     public static let defaultBundleIdentifier = "app.fill.quota"
     public static let defaultExecutableName = "FillMac"
     public static let allowedDestinationBundleIdentifiers: Set<String> = [
-        "app.fill.quota",
-        "com.eliomoss.tokenfield"
+        "app.fill.quota"
     ]
 
     public let bundleURL: URL

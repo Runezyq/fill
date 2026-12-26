@@ -1,6 +1,413 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "去审批": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review"
+          }
+        }
+      }
+    },
+    "查看等待审批的任务": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review requests for approval"
+          }
+        }
+      }
+    },
+    "立即审批": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review"
+          }
+        }
+      }
+    },
+    "实时看板": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live activity"
+          }
+        }
+      }
+    },
+    "算力水位": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota level"
+          }
+        }
+      }
+    },
+    "等待处理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs attention"
+          }
+        }
+      }
+    },
+    "待处理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending"
+          }
+        }
+      }
+    },
+    "状态良好": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All clear"
+          }
+        }
+      }
+    },
+    "只读就绪": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only access"
+          }
+        }
+      }
+    },
+    "待连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected"
+          }
+        }
+      }
+    },
+    "%lld 项来源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources: %lld"
+          }
+        }
+      }
+    },
+    "%lld 步": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps: %lld"
+          }
+        }
+      }
+    },
+    "· %lld 步": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Steps: %lld"
+          }
+        }
+      }
+    },
+    "· %lld 项任务并行": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· %lld parallel tasks"
+          }
+        }
+      }
+    },
+    "当前没有运行中的任务": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tasks running"
+          }
+        }
+      }
+    },
+    "菜单栏胶囊已隐藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar capsule hidden"
+          }
+        }
+      }
+    },
+    "等待你确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs review"
+          }
+        }
+      }
+    },
+    "各项指标正常 · 本地只读监测": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All clear · Local read-only access"
+          }
+        }
+      }
+    },
+    "空闲时菜单栏形态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When idle"
+          }
+        }
+      }
+    },
+    "收成小盏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact vessel"
+          }
+        }
+      }
+    },
+    "保持展开": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay expanded"
+          }
+        }
+      }
+    },
+    "完全隐藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        }
+      }
+    },
+    "小盏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vessel"
+          }
+        }
+      }
+    },
+    "空闲中，已收成小盏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle, showing the compact vessel"
+          }
+        }
+      }
+    },
+    "盏 · Fill 待命中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill is standing by"
+          }
+        }
+      }
+    },
+    "轻触水面": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripple the water"
+          }
+        }
+      }
+    },
+    "水声提示": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Water sounds"
+          }
+        }
+      }
+    },
+    "任务完成、等待审批或额度重置回满时播放。息屏时静音。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play when work finishes, approval is needed or a quota resets to full. Silent while displays sleep."
+          }
+        }
+      }
+    },
+    "试听": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        }
+      }
+    },
+    "作者手记": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note from the developer"
+          }
+        }
+      }
+    },
+    "反馈问题或提建议": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report a problem or suggest an idea"
+          }
+        }
+      }
+    },
+    "附上 Token 生活换算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include a token comparison"
+          }
+        }
+      }
+    },
+    "做「盏」最初只是想把自己每天看 Agent 进度、查额度这件事打磨顺手。以前一直守着「如无必要，勿增实体」的底线，后来慢慢觉得，在克制之外给工具留一点生活里的温度和趣味，它才像摆在桌边的一只活的器物，而不是冷冰冰的代码。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I made Fill to check on my agents and their quotas throughout the day. I still try to keep it simple. A little water moving in a cup makes it feel more like something that belongs on my desk."
+          }
+        }
+      }
+    },
+    "如果你在日常使用里冒出什么有意思的点子，或者碰到任何小毛病，都很欢迎来一起聊。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you have an idea or run into a snag, I’d love to hear about it."
+          }
+        }
+      }
+    },
+    "外观、语言、数据源与菜单栏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance, language, sources and menu bar"
+          }
+        }
+      }
+    },
+    "7天": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7d"
+          }
+        }
+      }
+    },
+    "5 小时与 7 天双池监测": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5-hour and 7-day quotas"
+          }
+        }
+      }
+    },
     "未归属": {
       "extractionState": "manual",
       "localizations": {
@@ -23868,6 +24275,666 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Fill"
+          }
+        }
+      }
+    },
+    "返回": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "生活换算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Life comparisons"
+          }
+        }
+      }
+    },
+    "原读数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original reading"
+          }
+        }
+      }
+    },
+    "换一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        }
+      }
+    },
+    "额度已用尽": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota exhausted"
+          }
+        }
+      }
+    },
+    "额度与重置提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota & reset alerts"
+          }
+        }
+      }
+    },
+    "只读监测、估算与第三方工具说明": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only monitoring, estimates, and third-party notes"
+          }
+        }
+      }
+    },
+    "数据留在本机，或同步到你自己的空间": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data stays on this Mac, or syncs to your own space"
+          }
+        }
+      }
+    },
+    "本机参考价格与目录导入导出": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local reference prices and catalog import or export"
+          }
+        }
+      }
+    },
+    "记录实付、单价与共享额度提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track actual spend, unit prices, and shared quota alerts"
+          }
+        }
+      }
+    },
+    "当前状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current status"
+          }
+        }
+      }
+    },
+    "账单币种": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Billing currency"
+          }
+        }
+      }
+    },
+    "今日实付": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual spend today"
+          }
+        }
+      }
+    },
+    "每日花费提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily spend alert"
+          }
+        }
+      }
+    },
+    "达到金额": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alert amount"
+          }
+        }
+      }
+    },
+    "使用自定义单价": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use custom unit prices"
+          }
+        }
+      }
+    },
+    "输入 / 百万 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input / million tokens"
+          }
+        }
+      }
+    },
+    "缓存输入 / 百万 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cached input / million tokens"
+          }
+        }
+      }
+    },
+    "输出 / 百万 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output / million tokens"
+          }
+        }
+      }
+    },
+    "已复制 Agent 填写说明": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied agent instructions"
+          }
+        }
+      }
+    },
+    "复制给 Agent 的填写说明": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy instructions for the agent"
+          }
+        }
+      }
+    },
+    "通知与提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications and alerts"
+          }
+        }
+      }
+    },
+    "计费入口": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Billing route"
+          }
+        }
+      }
+    },
+    "Token 归属": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token scope"
+          }
+        }
+      }
+    },
+    "隐私与免责声明": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy & disclaimer"
+          }
+        }
+      }
+    },
+    "隐私、免责声明、启动与同步、价格目录与功能模块": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy, disclaimer, launch & sync, pricing catalog, and modules"
+          }
+        }
+      }
+    },
+    "免责声明 · 只读监测与估算说明": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disclaimer · Read-only monitoring and estimates"
+          }
+        }
+      }
+    },
+    "隐私与免责声明…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy & disclaimer…"
+          }
+        }
+      }
+    },
+    "隐私、免责声明与开源素材许可": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy, disclaimer, and open-source licenses"
+          }
+        }
+      }
+    },
+    "开源与素材许可": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-source & media licenses"
+          }
+        }
+      }
+    },
+    "生活换算图标取自 Lucide，按 ISC 许可使用，许可全文随应用资源 Lucide-LICENSE.txt 附带，详见项目 CREDITS.md。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Life comparison icons come from Lucide under the ISC license. The full text ships as Lucide-LICENSE.txt and in CREDITS.md."
+          }
+        }
+      }
+    },
+    "任务完成、等待审批与额度回满的提示音取自 Wikimedia Commons 的公有领域录音：京都诗仙堂鹿威、玻璃杯与泡茶倒水录音，分别截取后转为本地 AAC 片段。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completion, approval, and refill sounds come from public-domain recordings on Wikimedia Commons (Shishiodoshi, wine glass, and pouring tea), trimmed and converted to local AAC clips."
+          }
+        }
+      }
+    },
+    "Codex、Antigravity、Claude、Gemini、Cursor、DeepSeek Harness、OpenCode、WorkBuddy、Qwen、MiniMax、Kimi、GLM 等名称与标识归各自权利人所有，仅用于识别本机工具。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and marks for Codex, Antigravity, Claude, Gemini, Cursor, DeepSeek Harness, OpenCode, WorkBuddy, Qwen, MiniMax, Kimi, and GLM belong to their owners and only identify local tools."
+          }
+        }
+      }
+    },
+    "同步文件夹…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync folder…"
+          }
+        }
+      }
+    },
+    "价格目录…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pricing catalog…"
+          }
+        }
+      }
+    },
+    "功能模块…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modules…"
+          }
+        }
+      }
+    },
+    "同步状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync status"
+          }
+        }
+      }
+    },
+    "尚未连接同步文件夹": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sync folder connected"
+          }
+        }
+      }
+    },
+    "已连接同步文件夹": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync folder connected"
+          }
+        }
+      }
+    },
+    "在 Mac 与 iPhone 之间同步账本、网关花费和 Codex 额度摘要": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync your ledger, gateway charges, and Codex quota summary between Mac and iPhone."
+          }
+        }
+      }
+    },
+    "在 iCloud Drive 建一个专用私有文件夹，Mac 和 iPhone 各选一次。应用打开后会自动检查。密钥和派工记录留在本机。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a private folder in iCloud Drive and choose it once on Mac and iPhone. The app checks it on launch. Keys and dispatch records stay on this Mac."
+          }
+        }
+      }
+    },
+    "用量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage"
+          }
+        }
+      }
+    },
+    "刷新全部": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh all"
+          }
+        }
+      }
+    },
+    "连接更多来源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect more sources"
+          }
+        }
+      }
+    },
+    "用量与来源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage and sources"
+          }
+        }
+      }
+    },
+    "来源状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source status"
+          }
+        }
+      }
+    },
+    "查看本机用量与已连接 Agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review local usage and connected agents"
+          }
+        }
+      }
+    },
+    "在账号页接入后，这里会显示水位": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect in Accounts to see water levels here"
+          }
+        }
+      }
+    },
+    "查看每个 Agent 的只读状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review each Agent’s read-only status"
+          }
+        }
+      }
+    },
+    "查看额度面板": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show quota panel"
+          }
+        }
+      }
+    },
+    "按需展开": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show on demand"
+          }
+        }
+      }
+    },
+    "过去 12 周": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 12 weeks"
+          }
+        }
+      }
+    },
+    "菜单栏空闲显示": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar idle display"
+          }
+        }
+      }
+    },
+    "展开": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand"
+          }
+        }
+      }
+    },
+    "隐藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        }
+      }
+    },
+    "立即刷新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh now"
+          }
+        }
+      }
+    },
+    "立即刷新状态与额度": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh status and quotas now"
+          }
+        }
+      }
+    },
+    "展开接下来": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand upcoming"
+          }
+        }
+      }
+    },
+    "收起接下来": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse upcoming"
+          }
+        }
+      }
+    },
+    "点击任务可直接切回对应窗口": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a task to return to its window"
           }
         }
       }

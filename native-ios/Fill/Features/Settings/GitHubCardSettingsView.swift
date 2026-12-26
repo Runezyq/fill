@@ -15,7 +15,6 @@ private struct SharePane: ViewModifier {
             .fixedSize(horizontal: false, vertical: true)
             .frame(height: visible ? nil : 0, alignment: .top)
             .animation(nil, value: visible)
-            // Resolve layout once per pane instead of animating its individual controls.
             .geometryGroup()
             .opacity(visible ? 1 : 0)
             .offset(y: visible || reduceMotion ? 0 : 4)
@@ -37,6 +36,7 @@ struct GitHubCardRenderedPair {
         self.stats = stats
         self.daily = daily
     }
+
     /// Use the same scale and SVG source as the preview for all three PNG layouts.
     @MainActor
     func png(layout: Layout, background: Color) -> Data? {
@@ -54,7 +54,6 @@ struct GitHubCardRenderedPair {
         guard let rendered = renderer.cgImage else { return nil }
         return NSBitmapImageRep(cgImage: rendered).representation(using: .png, properties: [:])
     }
-
 }
 
 @MainActor
@@ -93,7 +92,6 @@ private final class GitHubCardPreviewModel {
         let now = Date()
         let calendar = Calendar.current
         pendingTask = Task { [weak self, weak publisher] in
-            // Coalesce rapid changes before launching SVG and JSON work.
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
             let (bundle, update) = await Task.detached(priority: .utility) {
                 let result = GitHubCardAggregator.buildBundle(
@@ -122,8 +120,6 @@ private final class GitHubCardPreviewModel {
     }
 }
 
-/// Clear stale images immediately when disclosure settings change, but avoid a spinner
-/// flashing for a single frame during ordinary theme edits.
 private struct CardPreviewProgress: View {
     @State private var waiting = false
 
@@ -138,7 +134,8 @@ private struct CardPreviewProgress: View {
     }
 }
 
-/// macOS Settings view for "GitHub 主页卡片" — local SVG generation + git push to profile repository.
+/// Calm, Yado-inspired Share Studio: clean preview stage + 5 direct controls on the right.
+/// Advanced GitHub profile auto-publish lives neatly inside a sheet so everyday sharing stays uncluttered.
 struct GitHubCardSettingsView: View {
     @Environment(AppStore.self) private var store
     @Environment(GitHubCardPublisherStore.self) private var publisher
@@ -155,16 +152,14 @@ struct GitHubCardSettingsView: View {
     @State private var previewModel = GitHubCardPreviewModel()
     @State private var copiedReadme = false
     @State private var selectingRepoFolder = false
-    @State private var showingCardCustomCurrencySheet = false
+    @State private var showingPublishSheet = false
+    @State private var copyFeedback: String?
     private typealias CardLayout = GitHubCardRenderedPair.Layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var cardLayout = CardLayout.pair
-    @State private var showSnippet = false
     @State private var copyTask: Task<Void, Never>?
     @State private var activated = false
-    @State private var editingContent = false
-    @State private var editingPublication = false
     @State private var previewTheme: GitHubCardTheme = .light
     @State private var publicationReview: GitHubCardReview?
     @State private var shareMode: ShareStudioTab = .githubCard
@@ -172,32 +167,10 @@ struct GitHubCardSettingsView: View {
     @State private var reportPreview: WarReportPreview?
     @State private var reportRevision = 0
     @State private var reportFeedback: String?
-    @State private var shareAnchorView: NSView?
 
     private enum ShareStudioTab: String, Hashable {
         case githubCard
         case warReport
-    }
-
-    private enum CardCurrencyTab: Hashable {
-        case followApp, cny, usd, custom
-    }
-
-    private var selectedCardCurrencyTab: CardCurrencyTab {
-        switch publisher.config.cardCurrencyChoice {
-        case .followApp: return .followApp
-        case .fixed(let dc):
-            if dc.code == "CNY" { return .cny }
-            if dc.code == "USD" { return .usd }
-            return .custom
-        }
-    }
-
-    private var activeCustomCardCurrency: DisplayCurrency? {
-        if case .fixed(let dc) = publisher.config.cardCurrencyChoice, !dc.isPrimaryBuiltIn {
-            return dc
-        }
-        return nil
     }
 
     private var source: GitHubCardDataSource {
@@ -254,6 +227,13 @@ struct GitHubCardSettingsView: View {
         )
     }
 
+    private var normalizedWindowDays: Int {
+        let d = publisher.config.windowDays
+        if d <= 14 { return 7 }
+        if d <= 45 { return 30 }
+        return 90
+    }
+
     var body: some View {
         @Bindable var publisher = publisher
         let thirdPartyAgents = availableThirdPartyAgents
@@ -264,73 +244,74 @@ struct GitHubCardSettingsView: View {
         )
 
         let images = summary == nil ? nil : (previewTheme == .light ? previewModel.light : previewModel.dark)
-        WorkspacePane {
-            WorkspacePageMasthead(
-                page: 10,
-                title: "分享卡片",
-                subtitle: shareMode == .githubCard ? "本地生成 GitHub 主页静态卡片与日夜双版" : "导出月度与年度战报长图"
-            ) {
+        FixedWorkspacePane(headerHeight: 34) {
+            WorkspaceActionStrip {
                 CohesiveSegmentedBar(items: [.init(ShareStudioTab.githubCard, "主页卡片"), .init(.warReport, "月报与年报")],
-                                     selection: $shareMode, expandsHorizontally: true, label: "分享类型", compact: true)
-                    .frame(width: 210)
+                                     selection: $shareMode, expandsHorizontally: false, label: "分享类型", compact: true)
+                    .fixedSize(horizontal: true, vertical: false)
                     .accessibilityIdentifier("share.mode.segmented")
+            } trailing: {
                 exportButtons(images, summary: summary, options: renderOptions)
                     .switchingPane(shareMode)
             }
-        } content: { width in
-            ZStack(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 18) {
-                    profileHeader(width: width)
-                    previewCanvas(images, width: width, options: renderOptions)
-
-                    VStack(spacing: 0) {
-                        DisclosureGroup(isExpanded: $editingContent) {
-                            if editingContent {
-                                customizationCard(publisher: $publisher, thirdPartyAgents: thirdPartyAgents)
-                                    .padding(.bottom, 14)
-                            }
-                        } label: {
-                            settingsRow("卡片内容", detail: scopeDescription)
-                        }
-                        Divider()
-                        DisclosureGroup(isExpanded: $editingPublication) {
-                            if editingPublication {
-                                repositoryControls.padding(.bottom, 16)
-                            }
-                        } label: {
-                            settingsRow("仓库与更新频率", detail: repositoryDescription)
-                        }
-                        Divider()
-                        readmeSnippetCard(snippet: readmeSnippet)
+        } content: { width, height in
+            let deckWidth = width
+            let inspectorW = BentoGrid.clamp(deckWidth * 0.34, min: 300, max: 384)
+            let stageW = max(320, deckWidth - inspectorW - 1)
+            let cardH = max(360, height)
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    // ONE Unified Hairline-Split Share Surface (Zero Competing Nested Boxes!)
+                    HStack(alignment: .top, spacing: 0) {
+                        previewStageCard(images: images, renderOptions: renderOptions, width: stageW, height: cardH)
+                        Rectangle()
+                            .fill(BrandPalette.hairline())
+                            .frame(width: 1, height: cardH)
+                        inspectorControlCard(publisher: $publisher, readmeSnippet: readmeSnippet, width: inspectorW, height: cardH)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 4)
-                    .background { ReadingSurface(radius: 19) }
-                    .animation(FillMotion.selection(reduceMotion: reduceMotion), value: editingPublication)
-                    .animation(FillMotion.selection(reduceMotion: reduceMotion), value: editingContent)
-                    .animation(FillMotion.selection(reduceMotion: reduceMotion), value: showSnippet)
-                }
-                .modifier(SharePane(visible: shareMode == .githubCard))
+                    .frame(width: deckWidth, height: cardH, alignment: .topLeading)
+                    .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: true) }
+                    .modifier(SharePane(visible: shareMode == .githubCard))
 
-                if openedReport || shareMode == .warReport {
-                    WarReportStudioView(
-                        width: max(320, width), visible: shareMode == .warReport, sourceRevision: previewRefreshKey,
-                        preview: $reportPreview, revision: $reportRevision, exportFeedback: reportFeedback
-                    )
+                    if openedReport || shareMode == .warReport {
+                        WarReportStudioView(
+                            width: max(320, deckWidth), height: cardH, visible: shareMode == .warReport, sourceRevision: previewRefreshKey,
+                            preview: $reportPreview, revision: $reportRevision, exportFeedback: reportFeedback
+                        )
+                        .frame(width: deckWidth, height: cardH, alignment: .topLeading)
                         .modifier(SharePane(visible: shareMode == .warReport))
                         .onAppear { openedReport = true }
+                    }
                 }
+                .frame(width: deckWidth, height: cardH, alignment: .topLeading)
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(width: width, height: height, alignment: .top)
             .animation(nil, value: shareMode)
         }
         .background(Color.clear)
         .onPageActivity { active in
             if !active { previewModel.suspend() }
         }
+        #if DEBUG
+        .onAppear {
+            if Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+                switch ProcessInfo.processInfo.environment["FILL_PREVIEW_SUBTAB"] {
+                case "war-report": shareMode = .warReport
+                default: break
+                }
+            }
+        }
+        #endif
         .pageTask {
             if !activated {
-                previewTheme = preferredAppearance(for: publisher.config.theme)
+                if publisher.config.theme != .automatic {
+                    publisher.config.theme = .automatic
+                }
+                if publisher.config.cardCurrencyChoice != .followApp {
+                    publisher.config.cardCurrencyChoice = .followApp
+                }
+                previewTheme = scheme == .dark ? .dark : .light
                 activated = true
             }
             refreshVisibleCards()
@@ -353,11 +334,8 @@ struct GitHubCardSettingsView: View {
             if mode == .githubCard { refreshVisibleCards() }
             else { previewModel.suspend() }
         }
-        .onChange(of: publisher.config.theme) { _, theme in
-            previewTheme = preferredAppearance(for: theme)
-        }
-        .onChange(of: scheme) { _, _ in
-            previewTheme = preferredAppearance(for: self.publisher.config.theme)
+        .onChange(of: scheme) { _, next in
+            previewTheme = next == .dark ? .dark : .light
         }
         .onChange(of: readmeSnippet) { _, _ in
             copiedReadme = false
@@ -369,13 +347,15 @@ struct GitHubCardSettingsView: View {
             copiedReadme = false
         }
         .onActiveChange(of: previewRefreshKey) { before, next in
-            // Activation already refreshes from disk in the task above.
             guard before != nil, next != nil else { return }
             refreshVisibleCards()
         }
         .onChange(of: self.publisher.config.sanitizedDeviceFilename) { _, _ in
             guard isPageActive else { return }
             Task { await self.publisher.refreshCachedLedgers() }
+        }
+        .workspaceSheet(isPresented: $showingPublishSheet) {
+            githubPublishSheet
         }
         .workspaceSheet(item: $publicationReview) { review in
             GitHubCardPublicationSheet(preview: review, localOnly: self.publisher.localOnly) { plan in
@@ -384,23 +364,6 @@ struct GitHubCardSettingsView: View {
                 Task {
                     await self.publisher.publishNow(input: input, approvedPreview: plan,
                                                     enablesSchedule: review.enablesSchedule)
-                }
-            }
-        }
-        .workspaceSheet(isPresented: $showingCardCustomCurrencySheet) {
-            CustomDisplayCurrencySheet(
-                initialCurrency: activeCustomCardCurrency ?? store.settings.customDisplayCurrency ?? DisplayCurrency(code: "EUR", symbol: "€"),
-                settings: store.settings
-            ) { chosen, manualRate in
-                if let manualRate {
-                    _ = store.setManualCurrencyRate(code: chosen.code, ratePerUSD: manualRate)
-                }
-                if chosen.code == "CNY" {
-                    publisher.config.cardCurrencyChoice = .fixed(.cny)
-                } else if chosen.code == "USD" {
-                    publisher.config.cardCurrencyChoice = .fixed(.usd)
-                } else {
-                    publisher.config.cardCurrencyChoice = .fixed(chosen)
                 }
             }
         }
@@ -423,25 +386,179 @@ struct GitHubCardSettingsView: View {
         }
     }
 
-    // MARK: - Profile controls
+    // MARK: - Split Subviews
 
-    private func preferredAppearance(for theme: ShareCardTheme) -> GitHubCardTheme {
-        switch theme {
-        case .automatic, .pink, .blue: return scheme == .dark ? .dark : .light
-        case .christmas, .dark, .light: return theme.appearance(for: .light)
+    private func previewStageCard(
+        images: GitHubCardRenderedPair?,
+        renderOptions: GitHubCardRenderOptions,
+        width: CGFloat,
+        height: CGFloat
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text("卡片预览")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
+                Spacer(minLength: 6)
+                if let status = copyFeedback {
+                    Text(verbatim: status)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(BrandPalette.ink)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .transition(.opacity)
+                } else {
+                    Text("点击卡片可放大查看")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+
+            previewCanvas(images, options: renderOptions)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(FillDesignTokens.space5)
+        .frame(width: width, height: height, alignment: .topLeading)
+    }
+
+    private func inspectorControlCard(
+        publisher: Bindable<GitHubCardPublisherStore>,
+        readmeSnippet: String,
+        width: CGFloat,
+        height: CGFloat
+    ) -> some View {
+        VStack(alignment: .leading, spacing: FillDesignTokens.space5) {
+            controlSection("统计周期") {
+                CohesiveSegmentedBar(
+                    items: [.init(7, "7 天"), .init(30, "30 天"), .init(90, "90 天")],
+                    selection: Binding(
+                        get: { normalizedWindowDays },
+                        set: { days in
+                            self.publisher.config.allHistory = false
+                            self.publisher.config.windowDays = days
+                        }
+                    ),
+                    expandsHorizontally: true,
+                    label: "统计周期",
+                    compact: true
+                )
+                .accessibilityIdentifier("share.window-days")
+            }
+
+            controlSection("每日图表") {
+                CohesiveSegmentedBar(
+                    items: [
+                        .init(GitHubCardDailyChartStyle.bars, "柱状图"),
+                        .init(GitHubCardDailyChartStyle.heatmap, "格子")
+                    ],
+                    selection: publisher.config.dailyChartStyle,
+                    expandsHorizontally: true,
+                    label: "每日图表",
+                    compact: true
+                )
+                .accessibilityIdentifier("share.profile.chart")
+            }
+
+            controlSection("卡片语言") {
+                CohesiveSegmentedBar(
+                    items: [
+                        .init(GitHubCardLanguage.zhHans, "简体中文"),
+                        .init(GitHubCardLanguage.en, "English")
+                    ],
+                    selection: publisher.config.cardLanguage,
+                    expandsHorizontally: true,
+                    label: "卡片语言",
+                    compact: true
+                )
+                .accessibilityIdentifier("share.profile.language")
+            }
+
+            Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("显示估算金额")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(BrandPalette.ink)
+                    Text("按 \(store.settings.effectiveDisplayCurrency.code) 估算，关闭后卡片不含金额")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Toggle("显示估算金额", isOn: publisher.config.showAPIValue)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+
+            Spacer(minLength: 0)
+
+            Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        copiedReadme = NSPasteboard.general.setString(readmeSnippet, forType: .string)
+                        flashCopy("已复制 README 引用代码")
+                        copyTask?.cancel()
+                        copyTask = Task {
+                            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                            copiedReadme = false
+                        }
+                    } label: {
+                        Label(copiedReadme ? "已复制 README" : "复制 README", systemImage: copiedReadme ? "checkmark" : "doc.on.doc")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .accessibilityIdentifier("settings.github-card.copy-readme")
+
+                    Button {
+                        showingPublishSheet = true
+                    } label: {
+                        Label("自动发布…", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .fixedSize()
+                    .accessibilityIdentifier("settings.github-card.open-publish")
+                }
+
+                Text(verbatim: AppLocalization.localize(compactPublishFootnote))
+                    .font(.caption2)
+                    .foregroundStyle(self.publisher.lastStatusIsError ? BrandPalette.quotaCritical : Color.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .padding(FillDesignTokens.space5)
+        .frame(width: width, height: height, alignment: .topLeading)
+    }
+
+    // MARK: - Clean Helpers
+
+    private func controlSection<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content()
         }
     }
 
-    private var scopeDescription: String {
-        let cfg = publisher.config
-        if AppLocalization.isEnglish() {
-            let range = cfg.allHistory ? "All time" : "Last \(cfg.windowDays) days"
-            return [range, cfg.publishScope.includesJSONL ? "Daily records" : "Images only",
-                    cfg.showAPIValue ? "With cost" : "No cost"].joined(separator: " · ")
+    private func flashCopy(_ message: String) {
+        withAnimation(.easeOut(duration: 0.16)) {
+            copyFeedback = message
         }
-        let period = cfg.allHistory ? "全部历史" : "近 \(cfg.windowDays) 天"
-        let details = cfg.publishScope.includesJSONL ? "含每日明细" : "仅图片"
-        return [period, details, cfg.showAPIValue ? "含 API 估值" : "不含金额"].joined(separator: " · ")
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.4))
+            if copyFeedback == message {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    copyFeedback = nil
+                }
+            }
+        }
     }
 
     private var frequency: String {
@@ -449,123 +566,41 @@ struct GitHubCardSettingsView: View {
         return minutes == 1440 ? "每天一次" : GitHubCardConfig.formatAutoPublishInterval(minutes)
     }
 
-    private var repositoryDescription: String {
-        guard publisher.hasLocalRepository else { return publisher.localOnly ? "仅本机预览" : "未连接" }
-        return "\(publisher.config.sanitizedRepository ?? "请检查仓库地址") · \(frequency)"
+    private var compactPublishFootnote: String {
+        if publisher.lastStatusIsError {
+            return "GitHub 仓库需重新确认 · 点「自动发布…」处理"
+        }
+        if publisher.isAutomatic && !publisher.localOnly {
+            return "自动同步中 · \(publisher.config.sanitizedRepository ?? "GitHub 主页")（\(frequency)）"
+        }
+        if let repo = publisher.config.sanitizedRepository {
+            return "已关联 \(repo) · 点「自动发布…」推送到主页"
+        }
+        return "无需配置 Git 也可直接复制或保存高清 PNG"
     }
 
-    private func settingsRow(_ title: LocalizedStringKey, detail: String) -> some View {
-        HStack(spacing: 10) {
-            Text(title).font(.body.weight(.semibold)).fixedSize()
-            Spacer(minLength: 0)
-            Text(verbatim: AppLocalization.localize(detail)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-        }
-        .frame(minHeight: 48)
-        .contentShape(Rectangle())
-    }
+    // MARK: - Compact GitHub Auto-Publish Sheet
 
-    private var profileCaption: String {
-        if publisher.isBusy {
-            return publisher.progress ?? (publisher.isPreparing ? "正在生成四张预览" :
-                "正在检查仓库")
-        }
-        if publisher.localOnly {
-            return publisher.config.autoPublishDaily
-                ? "本次仅预览，自动发布已暂停。"
-                : "本次仅在本机预览，正常启动后可发布。"
-        }
-        if publisher.scheduleNeedsReview { return "自动发布已暂停，请重新确认分支与公开范围。" }
-        if publisher.isAutomatic {
-            let state = publisher.lastStatusIsError ? "自动发布受阻" : "自动发布中"
-            if let next = publisher.nextCheckAt, next > Date() {
-                return "\(state) · 下次检查 \(next.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()))"
-            }
-            return "\(state) · \(frequency)"
-        }
-        if !publisher.lastStatusIsError, let message = publisher.lastStatusMessage { return message }
-        if publisher.config.enabled { return "当前为手动发布" }
-        return "先预览公开内容，确认后才会发布。"
-    }
-
-    private var actionTitle: LocalizedStringKey {
-        if publisher.localOnly { return "预览四张卡片" }
-        if publisher.isAutomatic { return "立即发布…" }
-        if publisher.scheduleNeedsReview { return "重新确认…" }
-        return "预览并开启…"
-    }
-
-    private var profileActions: some View {
-        HStack(spacing: 10) {
-            if !publisher.localOnly {
-                Button {
-                    if publisher.isAutomatic { publisher.pauseSchedule() }
-                    else { reviewPublication(enablesSchedule: false) }
-                } label: {
-                    Text(publisher.isAutomatic ? "暂停" : "发布一次…").frame(minWidth: 62)
-                        .contentTransition(.opacity)
-                }
-                .buttonStyle(ContinuumGlassButtonStyle())
-                .accessibilityIdentifier(publisher.isAutomatic ? "settings.github-card.pause" : "settings.github-card.publish-now")
-            }
-            Button { reviewPublication(enablesSchedule: !publisher.isAutomatic) } label: {
-                Label {
-                    Text(actionTitle).contentTransition(.opacity)
-                } icon: {
-                    Image(systemName: publisher.localOnly ? "eye" : publisher.isAutomatic ? "arrow.up" : "arrow.triangle.2.circlepath")
-                        .contentTransition(.symbolEffect(.replace))
-                }.frame(minWidth: 112)
-            }
-            .buttonStyle(ContinuumGlassButtonStyle(prominent: !publisher.localOnly))
-            .accessibilityIdentifier(publisher.isAutomatic ? "settings.github-card.publish-now" : "settings.github-card.auto-daily")
-        }
-        .animation(FillMotion.selection(reduceMotion: reduceMotion), value: publisher.isAutomatic)
-        .disabled(publisher.isBusy || selectingRepoFolder)
-    }
-
-    private func profileHeader(width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            let row = width > (publisher.localOnly ? 440 : 551) ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
-                : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            row {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: publisher.config.sanitizedRepository ?? AppLocalization.localize("GitHub 主页"))
-                        .font(.title2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                    HStack(spacing: 6) {
-                        if publisher.isBusy { ProgressView().controlSize(.mini) }
-                        if publisher.isAutomatic && !publisher.localOnly && !publisher.lastStatusIsError && !publisher.isBusy {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        }
-                        Text(verbatim: AppLocalization.localize(profileCaption))
-                            .lineLimit(1).truncationMode(.middle)
-                            .contentTransition(.opacity)
-                    }
-                    .frame(height: 18, alignment: .leading)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .help(publisher.lastStatusMessage ?? profileCaption)
-                    .accessibilityIdentifier("share.profile.caption")
-                    .animation(FillMotion.selection(reduceMotion: reduceMotion), value: profileCaption)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                profileActions
-            }
-            if publisher.lastStatusIsError, let message = publisher.lastStatusMessage {
-                Label {
-                    Text(verbatim: message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                } icon: { Image(systemName: "exclamationmark.circle") }
-                .font(.callout).foregroundStyle(BrandPalette.critical)
-                .accessibilityIdentifier("settings.github-card.status")
-            }
-        }
-        .animation(FillMotion.page(reduceMotion: reduceMotion), value: publisher.lastStatusIsError)
-    }
-
-    private var repositoryControls: some View {
+    private var githubPublishSheet: some View {
         @Bindable var publisher = publisher
         let interval = self.publisher.config.clampedAutoPublishIntervalMinutes
         let presets = GitHubCardConfig.presetAutoPublishIntervals
         return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("GitHub 主页自动发布")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
+                Spacer()
+                Button("完成") { showingPublishSheet = false }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
             if !self.publisher.hasLocalRepository {
                 if !self.publisher.localOnly {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Text("使用 GitHub CLI 当前登录的同名公开仓库。")
                             .font(.callout).foregroundStyle(.secondary)
                         Spacer()
@@ -573,7 +608,8 @@ struct GitHubCardSettingsView: View {
                             Task {
                                 if await self.publisher.findProfile(explicit: true) { await self.publisher.refreshCachedLedgers() }
                             }
-                        }.buttonStyle(ContinuumGlassButtonStyle())
+                        }
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                     }
                     Button("已有本地副本…") {
                         selectingRepoFolder = true
@@ -585,258 +621,112 @@ struct GitHubCardSettingsView: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    Image(systemName: "folder")
+                    Image(systemName: "folder").foregroundStyle(.secondary)
                     Text(verbatim: self.publisher.config.sanitizedRepository ?? "请检查仓库地址")
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        .help(self.publisher.localRepoDisplayPath ?? "")
                         .accessibilityIdentifier("settings.github-card.repository")
                     Spacer()
                     Button(self.publisher.localOnly ? "检查本地仓库" : "检查连接") {
                         Task { await self.publisher.testGitConnection() }
                     }
-                    .buttonStyle(ContinuumGlassButtonStyle())
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                     .accessibilityIdentifier("settings.github-card.test-connection")
                     if !self.publisher.localOnly {
                         Button("断开") { self.publisher.clearRepositoryFolder() }
-                            .buttonStyle(ContinuumGlassButtonStyle())
-                            .help("暂停自动发布，保留已有文件")
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                     }
                 }
             }
+
             HStack(spacing: 12) {
-                Text("更新频率")
+                Text("更新频率").font(.callout)
                 Spacer()
-                Text("盏运行时检查").font(.callout).foregroundStyle(.secondary)
                 Picker("更新频率", selection: $publisher.config.autoPublishIntervalMinutes) {
                     ForEach(Array(Set(presets + [interval])).sorted(), id: \.self) { minutes in
                         Text(minutes == 1440 ? "每天一次" : GitHubCardConfig.formatAutoPublishInterval(minutes)).tag(minutes)
                     }
-                }.labelsHidden().frame(width: 160)
+                }
+                .labelsHidden()
+                .frame(width: 150)
             }
-            if let last = self.publisher.config.lastPublishedAt, self.publisher.hasLocalRepository {
-                Text("上次发布 \(last.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()))")
-                    .font(.callout).foregroundStyle(.secondary)
+
+            if self.publisher.lastStatusIsError, let message = self.publisher.lastStatusMessage {
+                Label {
+                    Text(verbatim: message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                } icon: { Image(systemName: "exclamationmark.circle") }
+                .font(.caption).foregroundStyle(BrandPalette.critical)
+                .accessibilityIdentifier("settings.github-card.status")
+            }
+
+            Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+            HStack(spacing: 8) {
+                if let last = self.publisher.config.lastPublishedAt, self.publisher.hasLocalRepository {
+                    Text("上次发布 \(last.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()))")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("仅在预览确认后推送四张卡片。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                profileActions
             }
         }
-        .padding(.vertical, 6)
+        .padding(20)
+        .frame(width: 480)
+        .background(BrandPalette.paper)
         .disabled(self.publisher.isBusy)
     }
 
-    // MARK: - Customization Options (Agents, Days, Theme, Chart Style, Privacy)
-
-    private func customizationCard(
-        publisher: Bindable<GitHubCardPublisherStore>,
-        thirdPartyAgents: [GitHubCardThirdPartyAgent]
-    ) -> some View {
-        let cfg = self.publisher.config
-        let thirdPartyIDs = thirdPartyAgents.map(\.id)
-
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                Menu {
-                    Picker("每日图", selection: publisher.config.dailyChartStyle) {
-                        ForEach(GitHubCardDailyChartStyle.allCases) { style in
-                            Text(LocalizedStringKey(style.displayName)).tag(style)
-                        }
-                    }.pickerStyle(.inline)
-                } label: {
-                    Label(LocalizedStringKey(cfg.dailyChartStyle.displayName),
-                          systemImage: cfg.dailyChartStyle == .bars ? "chart.bar" : "square.grid.3x3")
-                }
-                .fixedSize()
-                .accessibilityIdentifier("share.profile.chart")
-                Menu {
-                    Picker("卡片语言", selection: publisher.config.cardLanguage) {
-                        ForEach(GitHubCardLanguage.allCases) { language in
-                            Text(verbatim: language.displayName).tag(language)
-                        }
-                    }.pickerStyle(.inline)
-                } label: {
-                    Label(cfg.cardLanguage.displayName, systemImage: "globe")
-                }
-                .fixedSize()
-                .accessibilityIdentifier("share.profile.language")
-                Spacer()
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("展示的 AI 工具")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Toggle("自动隐藏 0 消耗工具", isOn: publisher.config.hideZeroSources)
-                        .toggleStyle(.checkbox)
-                        .font(.caption)
-                }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 182, maximum: 310), spacing: 14, alignment: .leading)],
-                          alignment: .leading, spacing: 12) {
-                    ForEach([GitHubCardSource.codex, .claudeCode, .antigravity]) { source in
-                        Toggle(isOn: Binding(
-                            get: { self.publisher.config.isSourceVisible(source) },
-                            set: { self.publisher.config.setSource(source, visible: $0, availableThirdPartyIDs: thirdPartyIDs) }
-                        )) {
-                            HStack(spacing: 7) {
-                                ToolMark(id: source.rawValue, size: 21)
-                                Text(verbatim: source.displayName)
-                            }
-                        }.toggleStyle(.checkbox)
-                    }
-                    ForEach(thirdPartyAgents) { agent in
-                        Toggle(isOn: Binding(
-                            get: { self.publisher.config.isThirdPartySourceVisible(agent.id) },
-                            set: { self.publisher.config.setThirdPartySource(agent.id, visible: $0, availableThirdPartyIDs: thirdPartyIDs) }
-                        )) {
-                            HStack(spacing: 7) {
-                                ToolMark(id: agent.id, size: 21)
-                                Text(verbatim: agent.displayName).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }.toggleStyle(.checkbox).accessibilityIdentifier("settings.github-card.third-party.\(agent.id)")
-                    }
-                }
-            }
-            Divider()
-
-            // 2. Day window selection
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("卡片统计范围")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Toggle("全部历史", isOn: publisher.config.allHistory)
-                        .toggleStyle(.checkbox)
-                        .font(.caption)
-                }
-
-                Text(cfg.allHistory ? "总量卡统计全部历史，趋势卡展示近 \(cfg.windowDays) 天。" : "两张卡片均统计近 \(cfg.windowDays) 天。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 8) {
-                    CohesiveSegmentedBar(
-                        items: GitHubCardRenderOptions.presetWindowDays.map { .init($0, "\($0) 天") },
-                        selection: Binding(get: { self.publisher.config.windowDays },
-                                           set: { self.publisher.config.windowDays = $0 }),
-                        expandsHorizontally: true, label: "时间范围", compact: true
-                    )
-                    .frame(maxWidth: 320)
-                    .accessibilityIdentifier("share.window-days")
-
-                    Spacer()
-
-                    Stepper(
-                        value: Binding(
-                            get: { self.publisher.config.windowDays },
-                            set: { self.publisher.config.windowDays = GitHubCardRenderOptions.clampWindowDays($0) }
-                        ),
-                        in: GitHubCardRenderOptions.minWindowDays...GitHubCardRenderOptions.maxWindowDays,
-                        step: 1
-                    ) {
-                        Text("自定义天数")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .controlSize(.small)
-                }
-            }
-
-            Divider()
-
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("显示 API 等值")
-                        .font(.subheadline.weight(.medium))
-                    Text("按模型参考价估算。关闭后，图片和每日明细都不含金额。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 10)
-                Toggle("展示等价 API 价值", isOn: publisher.config.showAPIValue)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-            if cfg.showAPIValue {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("卡片币种")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 8) {
-                            CohesiveSegmentedBar(
-                                items: [
-                                    .init(CardCurrencyTab.followApp, title: "跟随应用（\(store.settings.effectiveDisplayCurrency.code)）"),
-                                    .init(CardCurrencyTab.cny, title: "人民币 ¥"),
-                                    .init(CardCurrencyTab.usd, title: "美元 $"),
-                                    .init(
-                                        CardCurrencyTab.custom,
-                                        title: activeCustomCardCurrency.map { "自定义 · \($0.code)" } ?? "自定义"
-                                    )
-                                ],
-                                selection: Binding(
-                                    get: { selectedCardCurrencyTab },
-                                    set: { tab in
-                                        switch tab {
-                                        case .followApp:
-                                            self.publisher.config.cardCurrencyChoice = .followApp
-                                        case .cny:
-                                            self.publisher.config.cardCurrencyChoice = .fixed(.cny)
-                                        case .usd:
-                                            self.publisher.config.cardCurrencyChoice = .fixed(.usd)
-                                        case .custom:
-                                            showingCardCustomCurrencySheet = true
-                                        }
-                                    }
-                                )
-                            )
-                            .accessibilityIdentifier("settings.github-card.currency")
-
-                            if selectedCardCurrencyTab == .custom {
-                                Button("更改…") {
-                                    showingCardCustomCurrencySheet = true
-                                }
-                                .buttonStyle(ContinuumGlassButtonStyle())
-                                .controlSize(.small)
-                            }
-                        }
-                    }
-                    Spacer(minLength: 4)
-                }
-            }
-            Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle("附带每日明细 JSONL", isOn: Binding(
-                    get: { self.publisher.config.publishScope.includesJSONL },
-                    set: { self.publisher.config.publishScope = $0 ? .imagesAndJSONL : .images }
-                ))
-                .toggleStyle(.checkbox)
-                .font(.subheadline.weight(.medium))
-                .accessibilityIdentifier("settings.github-card.include-jsonl")
-                Text(cfg.publishScope.includesJSONL
-                     ? "明细包含所选工具的每日 Token，金额开关同时适用。详情在发布预览中可逐行核对。"
-                     : "默认只上传四张图片。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .disabled(self.publisher.isPublishing)
+    private var actionTitle: LocalizedStringKey {
+        if publisher.localOnly { return "预览四张卡片" }
+        if publisher.isAutomatic { return "立即发布…" }
+        if publisher.scheduleNeedsReview { return "重新确认…" }
+        return "预览并开启…"
     }
 
-    // MARK: - Live Visual Preview & Publish Now
+    private var profileActions: some View {
+        HStack(spacing: 8) {
+            if !publisher.localOnly {
+                Button {
+                    if publisher.isAutomatic { publisher.pauseSchedule() }
+                    else {
+                        showingPublishSheet = false
+                        reviewPublication(enablesSchedule: false)
+                    }
+                } label: {
+                    Text(publisher.isAutomatic ? "暂停" : "发布一次…")
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .accessibilityIdentifier(publisher.isAutomatic ? "settings.github-card.pause" : "settings.github-card.publish-now")
+            }
+            Button {
+                showingPublishSheet = false
+                reviewPublication(enablesSchedule: !publisher.isAutomatic)
+            } label: {
+                Label {
+                    Text(actionTitle)
+                } icon: {
+                    Image(systemName: publisher.localOnly ? "eye" : publisher.isAutomatic ? "arrow.up" : "arrow.triangle.2.circlepath")
+                }
+            }
+            .buttonStyle(ContinuumGlassButtonStyle(prominent: !publisher.localOnly, size: .small))
+            .accessibilityIdentifier(publisher.isAutomatic ? "settings.github-card.publish-now" : "settings.github-card.auto-daily")
+        }
+        .disabled(publisher.isBusy || selectingRepoFolder)
+    }
 
-    private func showGallery(fileIndex: Int? = nil, phone: Bool = false) {
+    // MARK: - Preview & Export
+
+    private func showGallery(fileIndex: Int? = nil) {
         guard let bundle = previewModel.bundle, let options = previewModel.options,
-              options == publisher.config.renderOptions(availableThirdPartyAgents: availableThirdPartyAgents, settings: store.settings),
-              publisher.config.publishScope.includesJSONL == (bundle.publicJSONL != nil) else {
-            publisher.reportShareStatus("正在更新卡片，请稍后再试。", isError: true)
+              options == publisher.config.renderOptions(availableThirdPartyAgents: availableThirdPartyAgents, settings: store.settings) else {
+            flashCopy("正在更新卡片，请稍候")
             return
         }
         let file = fileIndex.map { GitHubCardPublicationPreview.targetPaths[$0] }
         publicationReview = GitHubCardReview(bundle: bundle, options: options, initialFile: file,
-                                             layout: cardLayout, appearance: previewTheme, phone: phone)
+                                             layout: cardLayout, appearance: previewTheme, phone: false)
     }
 
     private func reviewPublication(enablesSchedule: Bool) {
@@ -848,7 +738,7 @@ struct GitHubCardSettingsView: View {
                     await publisher.refreshCachedLedgers()
                     if isPageActive && shareMode == .githubCard { reviewPublication(enablesSchedule: enablesSchedule) }
                 } else if isPageActive && shareMode == .githubCard {
-                    editingPublication = true
+                    showingPublishSheet = true
                 }
             }
             return
@@ -867,16 +757,6 @@ struct GitHubCardSettingsView: View {
         let profile = shareMode == .githubCard
         let prefix = profile ? "settings.github-card" : "war-report"
         return HStack(spacing: 8) {
-            if profile {
-                Button { showGallery(phone: true) } label: { Image(systemName: "iphone").frame(width: 16) }
-                    .accessibilityLabel("手机预览").help("手机预览")
-                    .accessibilityIdentifier("share.profile.phone")
-            } else {
-                Button { shareReport() } label: { Image(systemName: "square.and.arrow.up").frame(width: 16) }
-                    .background(ShareAnchorRepresentable(view: $shareAnchorView))
-                    .accessibilityLabel("分享").help("分享")
-                    .accessibilityIdentifier("war-report.share-png")
-            }
             Button {
                 if profile {
                     if let images { copySharePNG(images: images, options: options) }
@@ -887,10 +767,11 @@ struct GitHubCardSettingsView: View {
                         : (AppLocalization.isEnglish() ? "Could not copy PNG" : "无法复制 PNG")
                 }
             } label: {
-                Image(systemName: "doc.on.doc").frame(width: 16)
+                Label("复制图片", systemImage: "doc.on.doc")
             }
-            .help("复制 PNG").accessibilityLabel("复制 PNG")
+            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
             .accessibilityIdentifier(prefix + ".copy-png")
+
             Button {
                 if profile {
                     if let images, let summary { saveSharePNG(images: images, date: summary.referenceDate, options: options) }
@@ -901,9 +782,9 @@ struct GitHubCardSettingsView: View {
             } label: {
                 Label("保存 PNG", systemImage: "square.and.arrow.down")
             }
+            .buttonStyle(ContinuumGlassButtonStyle(prominent: true, size: .small))
             .accessibilityIdentifier(prefix + ".save-png")
         }
-        .buttonStyle(ContinuumGlassButtonStyle())
         .disabled(profile ? images == nil : exportableReport == nil)
     }
 
@@ -913,86 +794,113 @@ struct GitHubCardSettingsView: View {
         return (metrics, reportPreview.options)
     }
 
-    private func shareReport() {
-        guard let output = exportableReport, let view = shareAnchorView else { return }
-        guard let data = WarReportPNGExporter.renderPNGData(metrics: output.metrics, options: output.options),
-              let image = NSImage(data: data) else {
-            reportFeedback = AppLocalization.isEnglish() ? "Could not create PNG" : "无法生成 PNG"
-            return
-        }
-        NSSharingServicePicker(items: [image]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
-    }
-
-    private func previewCanvas(_ images: GitHubCardRenderedPair?, width: CGFloat, options: GitHubCardRenderOptions) -> some View {
-        @Bindable var publisher = publisher
-        let compact = width < 734
-        let height = min(350, max(184, (width - 12) * 0.321))
+    private func previewCanvas(_ images: GitHubCardRenderedPair?, options: GitHubCardRenderOptions) -> some View {
         let previous = previewModel.options
         let reuse = previous.map { options.canCrossfade(from: $0) } == true && !previewModel.failed
         let retained = reuse ? (previewTheme == .light ? previewModel.light : previewModel.dark) : nil
         let style = [previous?.selectedTheme.rawValue, previous?.dailyChartStyle.rawValue,
                      previous?.accentTheme.rawValue, previous?.language.rawValue].compactMap { $0 }.joined(separator: "-")
         let key = "\(style)-\(previewTheme.rawValue)-\(cardLayout)"
-        return VStack(alignment: .center, spacing: 16) {
-            ZStack {
-                if let shown = images ?? retained {
-                    Group {
+        return VStack(alignment: .center, spacing: 14) {
+            GeometryReader { proxy in
+                let availW = max(120, proxy.size.width - 8)
+                let availH = max(120, proxy.size.height - 8)
+                ZStack {
+                    if let shown = images ?? retained {
                         let variant = previewTheme == .light ? 0 : 1
-                        HStack(alignment: .top, spacing: 12) {
-                            if cardLayout != .daily {
+                        let sW = max(1, shown.stats.size.width)
+                        let sH = max(1, shown.stats.size.height)
+                        let dW = max(1, shown.daily.size.width)
+                        let dH = max(1, shown.daily.size.height)
+                        let gap: CGFloat = 12
+                        let scaleH = min(availW / (sW + dW + gap), availH / max(sH, dH))
+                        let scaleV = min(availW / max(sW, dW), availH / (sH + dH + gap))
+                        let useVertical = cardLayout == .pair && scaleV > scaleH
+                        let pairScale = max(0.1, min(1.0, max(scaleH, scaleV)))
+                        let singleStatsScale = max(0.1, min(1.0, min(availW / sW, availH / sH)))
+                        let singleDailyScale = max(0.1, min(1.0, min(availW / dW, availH / dH)))
+
+                        Group {
+                            if cardLayout == .pair {
+                                if useVertical {
+                                    VStack(spacing: gap) {
+                                        galleryButton(shown.stats, index: variant, label: "放大 Token 总量卡")
+                                            .frame(width: sW * pairScale, height: sH * pairScale)
+                                        galleryButton(shown.daily, index: variant + 2, label: "放大每日 Token 趋势卡")
+                                            .frame(width: dW * pairScale, height: dH * pairScale)
+                                    }
+                                } else {
+                                    HStack(spacing: gap) {
+                                        galleryButton(shown.stats, index: variant, label: "放大 Token 总量卡")
+                                            .frame(width: sW * pairScale, height: sH * pairScale)
+                                        galleryButton(shown.daily, index: variant + 2, label: "放大每日 Token 趋势卡")
+                                            .frame(width: dW * pairScale, height: dH * pairScale)
+                                    }
+                                }
+                            } else if cardLayout == .totals {
                                 galleryButton(shown.stats, index: variant, label: "放大 Token 总量卡")
-                            }
-                            if cardLayout != .totals {
+                                    .frame(width: sW * singleStatsScale, height: sH * singleStatsScale)
+                            } else {
                                 galleryButton(shown.daily, index: variant + 2, label: "放大每日 Token 趋势卡")
+                                    .frame(width: dW * singleDailyScale, height: dH * singleDailyScale)
                             }
                         }
+                        .id(key)
+                        .allowsHitTesting(images != nil)
+                        .accessibilityHidden(images == nil)
+                        .transition(.opacity)
+                        .shadow(color: .black.opacity(scheme == .dark ? 0.18 : 0.055), radius: 8, y: 4)
+                    } else if previewModel.failed {
+                        Label("无法显示卡片，请重试。", systemImage: "exclamationmark.circle")
+                    } else {
+                        Color.clear.accessibilityLabel("正在生成预览").overlay { CardPreviewProgress() }
                     }
-                    .id(key)
-                    .allowsHitTesting(images != nil)
-                    .accessibilityHidden(images == nil)
-                    .transition(.opacity)
-                    .shadow(color: .black.opacity(scheme == .dark ? 0.18 : 0.055), radius: 8, y: 4)
-                } else if previewModel.failed {
-                    Label("无法显示卡片，请重新选择主题。", systemImage: "exclamationmark.circle")
-                } else {
-                    Color.clear.accessibilityLabel("正在生成预览").overlay { CardPreviewProgress() }
                 }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(reuse ? FillMotion.page(reduceMotion: reduceMotion) : nil, value: key)
             .transaction { transaction in
                 if !reuse { transaction.disablesAnimations = true }
             }
             .accessibilityIdentifier("share.profile.preview")
 
-            HStack(spacing: 10) {
-                CohesiveSegmentedBar(items: [.init(CardLayout.pair, "组合"), .init(.totals, "总量"), .init(.daily, "每日")],
-                                     selection: $cardLayout, expandsHorizontally: true, label: "预览与导出内容", compact: true)
-                    .frame(width: 184)
-                    .accessibilityIdentifier("share.layout")
-                Spacer(minLength: 0)
-                if !compact { ShareCardThemePicker(selection: $publisher.config.theme, profileAccent: options.accentTheme) }
-                Spacer(minLength: 0)
-                let supportsDualPreview = [.automatic, .blue, .pink].contains(publisher.config.theme)
-                if supportsDualPreview {
-                    CohesiveSegmentedBar(items: [.init(GitHubCardTheme.light, "浅色预览", symbol: "sun.max"),
-                                                 .init(.dark, "深色预览", symbol: "moon")],
-                                         selection: $previewTheme, expandsHorizontally: true, label: "预览外观", compact: true)
-                        .frame(width: 176)
-                        .accessibilityIdentifier("share.appearance")
-                } else {
-                    Text(publisher.config.theme == .light ? "固定浅色纸面" : "固定深色主题")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 112, alignment: .trailing)
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    ForEach([(CardLayout.pair, "组合"), (.totals, "总量"), (.daily, "每日")], id: \.0) { layoutOption, label in
+                        Button {
+                            cardLayout = layoutOption
+                        } label: {
+                            Text(LocalizedStringKey(label))
+                                .font(.caption.weight(cardLayout == layoutOption ? .semibold : .regular))
+                                .foregroundStyle(cardLayout == layoutOption ? BrandPalette.ink : .secondary)
+                                .padding(.horizontal, 10)
+                                .frame(height: 26)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(cardLayout == layoutOption ? Color.primary.opacity(scheme == .dark ? 0.12 : 0.07) : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .accessibilityIdentifier("share.layout")
+
+                Spacer(minLength: 8)
+
+                Button {
+                    if publisher.config.theme != .automatic {
+                        publisher.config.theme = .automatic
+                    }
+                    previewTheme = previewTheme == .light ? .dark : .light
+                } label: {
+                    Label(previewTheme == .light ? "浅色卡片" : "深色卡片", systemImage: previewTheme == .light ? "sun.max" : "moon")
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .accessibilityIdentifier("share.appearance")
             }
-            if compact { ShareCardThemePicker(selection: $publisher.config.theme, profileAccent: options.accentTheme) }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func galleryButton(_ image: NSImage, index: Int, label: LocalizedStringKey) -> some View {
@@ -1003,52 +911,9 @@ struct GitHubCardSettingsView: View {
         }
         .buttonStyle(WorkspacePressStyle())
         .accessibilityLabel(label)
-        .help("放大查看 · 可切换至全部四张预览")
+        .help("点击放大查看")
         .accessibilityIdentifier("share.card.\(index)")
     }
-
-    private var snippetHint: String {
-        switch cardLayout {
-        case .pair: "复制到主页 README.md，窄屏会自动换行。"
-        case .totals: "只引用总量卡。发布时仍会更新四张图片。"
-        case .daily: "只引用每日卡。发布时仍会更新四张图片。"
-        }
-    }
-
-    private func readmeSnippetCard(snippet: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            DisclosureGroup(isExpanded: $showSnippet) {
-                ScrollView(.horizontal) {
-                    Text(verbatim: snippet).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                        .padding(12)
-                }.background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 9))
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("在 README 中显示").font(.body.weight(.semibold))
-                    Text(verbatim: AppLocalization.localize(snippetHint))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Button {
-                NSPasteboard.general.clearContents()
-                copiedReadme = NSPasteboard.general.setString(snippet, forType: .string)
-                copyTask?.cancel()
-                copyTask = Task {
-                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                    copiedReadme = false
-                }
-            } label: {
-                Label(copiedReadme ? "已复制" : "复制引用代码", systemImage: copiedReadme ? "checkmark" : "doc.on.doc")
-                    .frame(minWidth: 94)
-            }
-            .buttonStyle(ContinuumGlassButtonStyle())
-            .accessibilityIdentifier("settings.github-card.copy-readme")
-            .padding(.top, 12)
-        }
-    }
-
-    // MARK: - High-DPI @2x PNG Share Export (Zero Git Setup Required)
 
     @MainActor
     private func renderSharePNGData(images: GitHubCardRenderedPair, options: GitHubCardRenderOptions) -> Data? {
@@ -1061,27 +926,25 @@ struct GitHubCardSettingsView: View {
         let isEN = AppLocalization.isEnglish()
         guard let data = renderSharePNGData(images: images, options: options),
               let image = NSImage(data: data) else {
-            publisher.reportShareStatus(isEN ? "Failed to render share image." : "生成分享图失败，请重试。", isError: true)
+            flashCopy(isEN ? "Failed to render image" : "生成分享图失败")
             return
         }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setData(data, forType: .png)
         pb.writeObjects([image])
-        publisher.reportShareStatus(
-            isEN ? "Copied @2x PNG share card to clipboard." : "已复制 @2x 高清分享图到剪贴板，可直接粘贴发帖。"
-        )
+        flashCopy(isEN ? "Copied @2x PNG" : "已复制高清分享图")
     }
 
     @MainActor
     private func saveSharePNG(images: GitHubCardRenderedPair, date: String, options: GitHubCardRenderOptions) {
         let isEN = AppLocalization.isEnglish()
         guard let data = renderSharePNGData(images: images, options: options) else {
-            publisher.reportShareStatus(isEN ? "Failed to render share image." : "生成分享图失败，请重试。", isError: true)
+            flashCopy(isEN ? "Failed to render image" : "生成分享图失败")
             return
         }
         let panel = NSSavePanel()
-        panel.title = isEN ? "Save Fill Share Card" : "保存 Fill 高清分享图"
+        panel.title = isEN ? "Save Fill Share Card" : "保存 Fill 分享图"
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "fill-card-\(date).png"
         panel.canCreateDirectories = true
@@ -1090,68 +953,14 @@ struct GitHubCardSettingsView: View {
             do {
                 try data.write(to: url, options: .atomic)
                 Task { @MainActor in
-                    publisher.reportShareStatus(
-                        isEN ? "Saved PNG card to \(url.lastPathComponent)." : "已保存高清 PNG 分享图：\(url.lastPathComponent)"
-                    )
+                    flashCopy(isEN ? "Saved \(url.lastPathComponent)" : "已保存 \(url.lastPathComponent)")
                 }
             } catch {
                 Task { @MainActor in
-                    publisher.reportShareStatus(
-                        isEN ? "Failed to save PNG: \(error.localizedDescription)" : "保存 PNG 失败：\(error.localizedDescription)",
-                        isError: true
-                    )
+                    flashCopy(isEN ? "Failed to save PNG" : "保存失败")
                 }
             }
         }
-    }
-}
-
-struct ShareCardThemePicker: View {
-    @Namespace private var themeSelection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Binding var selection: ShareCardTheme
-    var profileAccent: GitHubCardAccentTheme? = nil
-
-    private func ink(_ theme: ShareCardTheme) -> some View {
-        let light = theme.profilePalette(for: .light, accent: profileAccent ?? .ocean)
-        let dark = theme.profilePalette(for: .dark, accent: profileAccent ?? .ocean)
-        return HStack(spacing: 0) {
-            Color(hex: light.backgroundEnd)
-            Color(hex: dark.backgroundEnd)
-        }
-        .frame(width: 23, height: 23)
-        .clipShape(Circle())
-        .overlay(Circle().strokeBorder(.primary.opacity(0.16), lineWidth: 0.6))
-        .accessibilityHidden(true)
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(ShareCardTheme.allCases) { theme in
-                let selected = selection == theme
-                Button { selection = theme } label: {
-                    VStack(spacing: 6) {
-                        ink(theme)
-                            .overlay {
-                                if selected {
-                                    Circle().strokeBorder(.primary, lineWidth: 1.5).padding(-4)
-                                        .matchedGeometryEffect(id: "theme", in: themeSelection)
-                                }
-                            }
-                        Text(LocalizedStringKey(theme.displayName))
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(selected ? .primary : .secondary)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .padding(.top, 5).frame(maxWidth: .infinity, minHeight: 53)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(WorkspacePressStyle()).accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("share.theme.\(theme.rawValue)")
-            }
-        }
-        .frame(maxWidth: 438).frame(maxWidth: .infinity)
-        .animation(FillMotion.selection(reduceMotion: reduceMotion), value: selection)
     }
 }
 
@@ -1164,22 +973,6 @@ private extension Color {
         let g = Double((int >> 8) & 0xFF) / 255.0
         let b = Double(int & 0xFF) / 255.0
         self.init(red: r, green: g, blue: b)
-    }
-}
-
-private struct ShareAnchorRepresentable: NSViewRepresentable {
-    @Binding var view: NSView?
-
-    func makeNSView(context: Context) -> NSView {
-        let v = NSView(frame: .zero)
-        DispatchQueue.main.async { self.view = v }
-        return v
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        if self.view !== nsView {
-            DispatchQueue.main.async { self.view = nsView }
-        }
     }
 }
 #endif

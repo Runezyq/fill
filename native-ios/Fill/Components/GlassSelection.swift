@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 struct ContinuumGlassModifier<S: InsettableShape>: ViewModifier {
     let shape: S
@@ -160,13 +163,19 @@ private struct EqualChoiceLayout: Layout {
     }
 }
 
-/// Pointer positions are local to the track, excluding its inset. A cancelled
-/// drag clears the preview without writing anything to the bound preference.
+/// Pointer positions are local to the track, excluding its inset.
+/// Strictly clamped inside [0, count - 1] so the glass lens never protrudes past track bounds.
 enum GlassTrack {
     static func position(x: CGFloat, width: CGFloat, count: Int, rtl: Bool) -> CGFloat {
         guard count > 1, width.isFinite, width > 0, x.isFinite else { return 0 }
-        let unit = x / width
-        return min(CGFloat(count - 1), max(0, (rtl ? 1 - unit : unit) * CGFloat(count) - 0.5))
+        let unit = min(1, max(0, x / width))
+        let raw = (rtl ? 1 - unit : unit) * CGFloat(count) - 0.5
+        return min(CGFloat(count - 1), max(0, raw))
+    }
+
+    static func clampedIndex(_ value: CGFloat, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return min(count - 1, max(0, Int(value.rounded())))
     }
 }
 
@@ -183,14 +192,16 @@ private struct MovingLens: View, Animatable {
 
     var body: some View {
         GeometryReader { proxy in
-            let width = proxy.size.width / CGFloat(max(1, count))
-            let x = width * (index + 0.5)
+            let slotWidth = proxy.size.width / CGFloat(max(1, count))
+            let clamped = min(CGFloat(max(0, count - 1)), max(0, index))
+            let x = slotWidth * (clamped + 0.5)
             let amount = min(max(lift, 0), 1)
             SelectionLens(lift: amount)
-                .frame(width: width, height: proxy.size.height)
-                .scaleEffect(x: 1 + 0.035 * amount, y: 1 + 0.045 * amount)
+                .frame(width: slotWidth, height: proxy.size.height)
+                .scaleEffect(x: 1 + 0.014 * amount, y: 1 + 0.03 * amount)
                 .position(x: rtl ? proxy.size.width - x : x, y: proxy.size.height / 2)
         }
+        .clipShape(Capsule())
         .allowsHitTesting(false)
     }
 }
@@ -199,6 +210,9 @@ struct GlassSelectionRail<Item: Identifiable, Content: View>: View {
     let items: [Item]
     @Binding var selection: Item.ID
     let compact: Bool
+    var horizontalPadding: CGFloat? = nil
+    var accessibilityID: ((Item) -> String?)? = nil
+    var helpText: ((Item) -> String?)? = nil
     let title: (Item) -> Text
     @ViewBuilder let content: (Item) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -207,22 +221,21 @@ struct GlassSelectionRail<Item: Identifiable, Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
     @Environment(\.layoutDirection) private var direction
-    @GestureState private var drag: DragGesture.Value?
+    @Environment(\.controlActiveState) private var activeState
     @State private var width: CGFloat = 0
+    @State private var dragIndex: CGFloat? = nil
+    @State private var isDragging = false
+    @State private var dragCancelled = false
+    @State private var suppressTapUntil: Date = .distantPast
+    @State private var highlightedIndex: Int? = nil
     @FocusState private var focused: Item.ID?
 
     private var selectionIndex: Int? { items.firstIndex { $0.id == selection } }
     private var selected: Int { selectionIndex ?? 0 }
     private var rtl: Bool { direction == .rightToLeft }
 
-    private func position(_ value: DragGesture.Value) -> CGFloat? {
-        guard enabled, width > 0, abs(value.translation.width) > max(3, abs(value.translation.height)) else {
-            return nil
-        }
-        return GlassTrack.position(x: value.location.x, width: width, count: items.count, rtl: rtl)
-    }
-
-    private func choose(_ index: Int, movingFocus: Bool = false) {
+    private func choose(_ index: Int, movingFocus: Bool = false, fromButton: Bool = false) {
+        if fromButton && Date() < suppressTapUntil { return }
         guard enabled, items.indices.contains(index) else { return }
         let value = items[index].id
         if movingFocus { focused = value }
@@ -230,16 +243,40 @@ struct GlassSelectionRail<Item: Identifiable, Content: View>: View {
         selection = value
     }
 
+    private func cancelDrag() {
+        guard isDragging || dragIndex != nil else { return }
+        dragCancelled = true
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.21)) {
+            dragIndex = nil
+            isDragging = false
+            highlightedIndex = nil
+        }
+    }
+
+    private func updateHighlight(for continuous: CGFloat) {
+        let current = highlightedIndex ?? selected
+        let candidate = GlassTrack.clampedIndex(continuous, count: items.count)
+        guard candidate != current else { return }
+        // 0.1 segment hysteresis prevents label flicker right on a divider boundary.
+        let boundary = (CGFloat(current) + CGFloat(candidate)) * 0.5
+        if candidate > current, continuous >= boundary + 0.10 {
+            highlightedIndex = candidate
+        } else if candidate < current, continuous <= boundary - 0.10 {
+            highlightedIndex = candidate
+        }
+    }
+
     private func option(_ item: Item, index: Int, highlighted: Bool) -> some View {
-        Button {
-            choose(index)
+        let defaultCompactPadding: CGFloat = items.count >= 5 ? 6 : 12
+        let base = Button {
+            choose(index, fromButton: true)
         } label: {
             content(item)
-                .font((compact ? Font.callout : .body).weight(.medium))
-                .lineLimit(1).minimumScaleFactor(0.81)
-                .foregroundStyle(Color.primary.opacity(highlighted || contrast == .increased ? 1 : 0.76))
-                .padding(.horizontal, compact ? 5 : 8)
-                .frame(maxWidth: .infinity, minHeight: compact ? 27 : 32)
+                .font((compact ? Font.system(size: 13, weight: .medium, design: .default) : .body.weight(.medium)))
+                .lineLimit(1).minimumScaleFactor(0.84)
+                .foregroundStyle(Color.primary.opacity(highlighted || contrast == .increased ? 1 : 0.72))
+                .padding(.horizontal, horizontalPadding ?? (compact ? defaultCompactPadding : 14))
+                .frame(maxWidth: .infinity, minHeight: compact ? 28 : 32)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -248,37 +285,37 @@ struct GlassSelectionRail<Item: Identifiable, Content: View>: View {
         .accessibilityAddTraits(selection == item.id ? .isSelected : [])
         .onKeyPress(.leftArrow) { choose(selected + (rtl ? 1 : -1), movingFocus: true); return .handled }
         .onKeyPress(.rightArrow) { choose(selected + (rtl ? -1 : 1), movingFocus: true); return .handled }
+        .onKeyPress(.escape) {
+            if isDragging { cancelDrag(); return .handled }
+            return .ignored
+        }
+        return base
+            .accessibilityIdentifier(accessibilityID?(item) ?? "")
+            .help(helpText?(item) ?? "")
     }
 
     var body: some View {
-        let cursor = drag.flatMap(position)
-        let index = cursor ?? CGFloat(selected)
-        let raised = drag != nil && !reduceMotion && !opaque && contrast != .increased && enabled
-        // A custom duration may be between presets. Never highlight a false default.
-        let hasSelection = cursor != nil || selectionIndex != nil
-        let active = hasSelection ? Int(index.rounded()) : -1
+        let activeIndex = dragIndex ?? CGFloat(selected)
+        let hasSelection = selectionIndex != nil || dragIndex != nil
+        let activeHighlight = isDragging ? (highlightedIndex ?? GlassTrack.clampedIndex(activeIndex, count: items.count)) : (selectionIndex ?? -1)
+        let lensLift: CGFloat = (isDragging && !reduceMotion) ? 1 : 0
         EqualChoiceLayout {
             ForEach(Array(items.enumerated()), id: \.element.id) { offset, item in
-                option(item, index: offset, highlighted: active == offset)
+                option(item, index: offset, highlighted: activeHighlight == offset)
             }
+        }
+        .onChange(of: activeState) { _, state in
+            if state == .inactive { cancelDrag() }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background {
             if hasSelection && !items.isEmpty {
-                MovingLens(index: index, lift: raised ? 1 : 0, count: items.count, rtl: rtl)
-                    .animation(reduceMotion ? nil : (cursor == nil ? .spring(duration: 0.38, bounce: 0.21)
-                                                                   : .interactiveSpring()), value: index)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.15), value: raised)
+                MovingLens(index: activeIndex, lift: lensLift, count: items.count, rtl: rtl)
+                    .animation(reduceMotion ? nil : (isDragging ? .interactiveSpring(response: 0.14, dampingFraction: 0.88) : .spring(duration: 0.38, bounce: 0.21)), value: activeIndex)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: lensLift)
             }
         }
         .contentShape(Capsule())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .updating($drag) { value, state, _ in state = value }
-                .onEnded { value in
-                    if let target = position(value) { choose(Int(target.rounded())) }
-                }
-        )
         .padding(3)
         .background {
             Capsule()
@@ -290,6 +327,35 @@ struct GlassSelectionRail<Item: Identifiable, Content: View>: View {
                     )
                 }
         }
+        .overlay {
+            RailPointerTrackOverlay(
+                enabled: enabled,
+                count: items.count,
+                rtl: rtl,
+                trackInset: 3,
+                onDragStart: {
+                    isDragging = true
+                    highlightedIndex = selected
+                    suppressTapUntil = Date().addingTimeInterval(0.25)
+                },
+                onDragMove: { pos in
+                    dragIndex = pos
+                    updateHighlight(for: pos)
+                },
+                onDragCancel: {
+                    cancelDrag()
+                },
+                onCommit: { target in
+                    suppressTapUntil = Date().addingTimeInterval(0.15)
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.21)) {
+                        dragIndex = nil
+                        isDragging = false
+                        highlightedIndex = nil
+                    }
+                    choose(target)
+                }
+            )
+        }
         .opacity(enabled ? 1 : 0.56)
         .accessibilityElement(children: .contain)
         .accessibilityValue(selectionIndex.map { title(items[$0]) } ?? Text(verbatim: ""))
@@ -299,6 +365,212 @@ struct GlassSelectionRail<Item: Identifiable, Content: View>: View {
             case .decrement: choose(selectionIndex == nil ? items.count - 1 : selected - 1)
             default: break
             }
+        }
+    }
+}
+
+/// Native AppKit mouse tracker placed over `GlassSelectionRail`.
+/// Returning `mouseDownCanMoveWindow == false` guarantees macOS `NSThemeFrame`
+/// NEVER drags the window when dragging the titlebar tab rail, while empty
+/// titlebar space outside the pill remains normally draggable.
+private struct RailPointerTrackOverlay: NSViewRepresentable {
+    let enabled: Bool
+    let count: Int
+    let rtl: Bool
+    var trackInset: CGFloat = 0
+    let onDragStart: () -> Void
+    let onDragMove: (CGFloat) -> Void
+    let onDragCancel: () -> Void
+    let onCommit: (Int) -> Void
+
+    func makeNSView(context: Context) -> TrackView {
+        let view = TrackView()
+        sync(view)
+        return view
+    }
+
+    func updateNSView(_ nsView: TrackView, context: Context) {
+        sync(nsView)
+    }
+
+    private func sync(_ view: TrackView) {
+        view.isTrackingEnabled = enabled
+        view.segmentCount = count
+        view.isRTL = rtl
+        view.trackInset = trackInset
+        view.onDragStart = onDragStart
+        view.onDragMove = onDragMove
+        view.onDragCancel = onDragCancel
+        view.onCommit = onCommit
+    }
+
+    final class TrackView: NSView {
+        var isTrackingEnabled = true
+        var segmentCount = 0
+        var isRTL = false
+        var trackInset: CGFloat = 0
+        var onDragStart: (() -> Void)?
+        var onDragMove: ((CGFloat) -> Void)?
+        var onDragCancel: (() -> Void)?
+        var onCommit: ((Int) -> Void)?
+
+        private var downPoint: NSPoint?
+        private var dragging = false
+        private var cancelled = false
+        private var monitoringSession = false
+        private var savedWindowMovable: Bool?
+        private weak var lockedWindow: NSWindow?
+        private var eventMonitor: Any?
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func isAccessibilityElement() -> Bool { false }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { removeMonitor() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            removeMonitor()
+            guard window != nil else { return }
+            eventMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+            ) { [weak self] event in
+                guard let self else { return event }
+                return self.intercept(event)
+            }
+        }
+
+        deinit { removeMonitor() }
+
+        private func lockWindowMovement(_ win: NSWindow) {
+            if lockedWindow == nil {
+                savedWindowMovable = win.isMovable
+                lockedWindow = win
+                win.isMovable = false
+            }
+        }
+
+        private func unlockWindowMovement() {
+            if let win = lockedWindow, let prev = savedWindowMovable {
+                win.isMovable = prev
+            }
+            lockedWindow = nil
+            savedWindowMovable = nil
+        }
+
+        private func removeMonitor() {
+            if let monitor = eventMonitor {
+                NSEvent.removeMonitor(monitor)
+                eventMonitor = nil
+            }
+            monitoringSession = false
+            unlockWindowMovement()
+        }
+
+        private func isVisiblyInteractive() -> Bool {
+            guard isTrackingEnabled, segmentCount > 0, bounds.width > 1, bounds.height > 1 else { return false }
+            var current: NSView? = self
+            while let view = current {
+                if view.isHidden || view.alphaValue < 0.05 || view.bounds.width < 1 || view.bounds.height < 1 {
+                    return false
+                }
+                current = view.superview
+            }
+            return true
+        }
+
+        /// Consumes mouse events hitting this rail BEFORE `NSTitlebarView` / `NSThemeFrame`
+        /// can initiate a macOS titlebar window drag, while leaving empty titlebar space untouched.
+        private func intercept(_ event: NSEvent) -> NSEvent? {
+            guard let win = window, event.window === win else { return event }
+            let local = convert(event.locationInWindow, from: nil)
+            switch event.type {
+            case .leftMouseDown:
+                guard win.attachedSheet == nil, isVisiblyInteractive(),
+                      bounds.contains(local), visibleRect.contains(local) else { return event }
+                monitoringSession = true
+                lockWindowMovement(win)
+                handleDown(at: local)
+                return nil
+            case .leftMouseDragged:
+                guard monitoringSession else { return event }
+                handleDrag(at: local)
+                return nil
+            case .leftMouseUp:
+                guard monitoringSession else { return event }
+                monitoringSession = false
+                unlockWindowMovement()
+                handleUp(at: local)
+                return nil
+            default:
+                return event
+            }
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard !monitoringSession, isTrackingEnabled, segmentCount > 0, bounds.width > 0 else { return }
+            if let win = window { lockWindowMovement(win) }
+            handleDown(at: convert(event.locationInWindow, from: nil))
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard !monitoringSession, isTrackingEnabled, segmentCount > 1, bounds.width > 0 else { return }
+            handleDrag(at: convert(event.locationInWindow, from: nil))
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard !monitoringSession, isTrackingEnabled, segmentCount > 0, bounds.width > 0 else { return }
+            unlockWindowMovement()
+            handleUp(at: convert(event.locationInWindow, from: nil))
+        }
+
+        private func trackPosition(for x: CGFloat) -> CGFloat {
+            let innerWidth = max(1, bounds.width - trackInset * 2)
+            return GlassTrack.position(x: x - trackInset, width: innerWidth, count: segmentCount, rtl: isRTL)
+        }
+
+        private func handleDown(at point: NSPoint) {
+            downPoint = point
+            dragging = false
+            cancelled = false
+        }
+
+        private func handleDrag(at current: NSPoint) {
+            guard segmentCount > 1, bounds.width > 0, let start = downPoint, !cancelled else { return }
+            let dx = abs(current.x - start.x)
+            let dy = abs(current.y - start.y)
+            if dragging && dy > 28 {
+                cancelled = true
+                dragging = false
+                onDragCancel?()
+                return
+            }
+            if !dragging {
+                guard dx > 4, dy <= 28 else { return }
+                dragging = true
+                onDragStart?()
+            }
+            let pos = trackPosition(for: current.x)
+            onDragMove?(pos)
+        }
+
+        private func handleUp(at current: NSPoint) {
+            defer {
+                downPoint = nil
+                dragging = false
+                cancelled = false
+            }
+            guard segmentCount > 0, bounds.width > 0, !cancelled else { return }
+            if dragging, let start = downPoint, abs(current.y - start.y) > 28 {
+                onDragCancel?()
+                return
+            }
+            let pos = trackPosition(for: current.x)
+            let target = GlassTrack.clampedIndex(pos, count: segmentCount)
+            onCommit?(target)
         }
     }
 }

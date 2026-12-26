@@ -1,5 +1,43 @@
 # 更新日志 · Changelog
 
+## 盏 · Fill 1.0.4（Build 69） · 2026-12-26
+
+### V1.0.4 Celadon
+
+<img src="https://raw.githubusercontent.com/Runezyq/fill/main/site/assets/app-icon.png" width="72" height="72" alt="盏 · Fill">
+
+#### Changelog
+
+1. **Flat full-bleed Mac workspace and native toolbar rail** Rebuilt all five Mac views (Overview, Activity, Accounts, Share, and Ledger) into calm, 1px hairline-separated planes that fill the full window inside Apple HIG safe margins. Removed redundant page headers, repeated metrics, nested boxes, and truncated subscription labels; moved the 5-tab Liquid Glass rail into the native macOS unified toolbar so dragging across tabs switches pages smoothly without moving the window; added restrained porcelain-inspired phrases such as "Measured to the rim, quiet till reset" while keeping controls and numbers plain.
+2. **Plugin-free Antigravity on Mac with desktop and CLI merge** Reads local Antigravity Gemini and Claude/GPT 5-hour and 7-day quotas directly on your Mac with zero external plugins, merges desktop and CLI conversations by session ID without duplicates, and mirrors quota snapshots into the app container to fix intermittent sandbox folder permission errors.
+3. **Automatic reset sync and Personal Agent bridge** Added an Agent Hub that deduplicates and syncs upcoming quota resets automatically to Things 3, Apple Reminders, or Calendar. Exports sanitized live coding progress and reset times locally and registers native macOS Shortcuts actions so personal bots and assistants can answer what your coding agents are doing right now.
+4. **Menu bar compact vessel, refactored popover, and water feedback** Auto-collapses the menu bar item into a 22pt vessel after 30 seconds idle (waking immediately for new tasks or approval waits) with compact, expanded, and hidden modes; rebuilt the popover into one calm quota list with exact reset times, one-click refresh, and bot status copy; added optional natural water sound cues for completion, approvals, and refills alongside subtle water-ripple motion.
+5. **Activity, Accounts, and Ledger upgrades** Unified live and recent turns into a 40/60 master-detail Activity view with 30-minute pulse dots and one-click host switching; added 5-hour and 7-day timeline bars with pending-refresh states in Accounts; embedded a navigable 6-week calendar with inline editing in Ledger and click-to-cycle everyday comparisons beneath totals.
+6. **Simpler Share Studio and unified cards** Reduced GitHub Profile Cards and Monthly/Yearly Reports to five plain controls (period, chart style, language, optional estimated cost, and copy/auto-publish) with instant light and dark previews; unified all edit sheets and iPhone settings screens into clean modern cards.
+7. **Streamlined modules and cleaner menus** Removed low-value clutter including phone push, automation plugins, availability calendar, AI bill organizer, legacy accent pickers, and getting-started guide, plus early web prototype leftovers; consolidated privacy notices, sync folders, pricing catalog, and modules into the macOS Help menu.
+8. **Redesigned website and launch film** Rebuilt the website with generous whitespace, an interactive three-state porcelain motion stage, and the same draggable Liquid Glass sliders as the Mac app, accompanied by a new 17.5-second launch film and refreshed bilingual READMEs.
+9. **Other fixes and performance improvements** Calibrated Liquid Glass sliders to stay strictly inside track bounds without horizontal protrusion; filtered expired reset timestamps across Overview, Accounts, and sync targets; fixed opening the main window from menu-bar-only mode, single-service ledger bar width, and false bridge format warnings; eliminated regex recompilation overhead to keep idle background CPU under 1%.
+
+#### 更新日志
+
+1. **全五页扁平满屏重塑与原生工具栏滑块** 将概览、活动、账号、分享与账本统一重塑为 1 到 2 层 1px 细线平面结构，在安全边距内完整铺满窗口；去掉重复页头、重复数字、嵌套卡片与服务名截断，将顶部 5 项液态玻璃导航迁入原生 macOS 统一工具栏，左右拖动只切页不再误移窗口，并在概览与待机语融入「满盏有数，静候回流」等克制瓷韵（按钮与数值保持白话直白）。
+2. **Mac 版 Antigravity 免插件直读与双端合并** 无需安装任何外部插件，本机直读 Antigravity 的 Gemini 与 Claude/GPT 5 小时及 7 天双窗额度；桌面端与 CLI 会话按 ID 自动合并去重；将额度快照双写进应用自有沙盒容器，根治沙盒偶发目录权限报错导致的额度与重置时间消失。
+3. **重置自动同步与个人 Agent 联动** 新增 Agent 联动面板，发现新重置时刻时自动去重写入 Things 3、Apple 提醒事项或系统日历；本地原子导出脱敏后的实时编码进度与重置表，并注册原生 macOS 快捷指令动作，让个人 Bot 或助手随时知道各编程工具正卡在哪一步。
+4. **菜单栏小盏收拢、弹窗重构与水意象反馈** 菜单栏空闲 30 秒自动收成 22pt 小盏（新任务或待审批即时唤回），支持小盏、展开、隐藏三档切换；弹窗重构为单层清朗额度列表，去掉空任务占位框与零用量噪声，支持一键刷新与复制进度给 Bot；加入可试听关闭的完成、审批与回满三段真实水声及水纹涟漪反馈。
+5. **活动、账号与账本核心体验升级** 活动页合并进行中与历史会话为 40/60 主从视图，附 30 分钟点阵与一键切回宿主窗口；账号页新增 5 小时与 7 天进度时间轴及过期「待更新」虚线态；账本页内嵌可翻月 6 周月历并支持行内编辑，总量下方支持点按切换「生活换算」。
+6. **更直白的分享工作室与统一卡片表单** 将 GitHub 主页卡片与月报年报精简到五个直白选项（统计周期、每日图表、语言、估算金额开关、复制保存与自动发布），配实时浅深预览；全部编辑弹窗与 iPhone 设置内页统一为现代卡片样式。
+7. **功能瘦身与菜单收敛** 砍掉手机推送、自动化插件、算力日历、AI 组织账单、使用指南、旧强调色选择等低频冗余模块及早期原型残留代码；将隐私声明、同步文件夹、价格目录与功能模块收进顶部「帮助」菜单。
+8. **官网与宣传片焕新** 零遗留重写极简官网，加入带实时菜单栏胶囊的三态放射动效舞台与全站可拖拽液态玻璃滑块，并制作全新 17.5 秒宣传短片与双语首页。
+9. **其他修复与性能优化** 收紧全端液态玻璃滑块边界与缩放，左右拖动不再凸出轨道；全链路过滤已过期重置时间；修复仅菜单栏运行时主窗口打不开、单服务支出条偏短与桥接配额快照误报；消除高频正则重编译开销，将常驻后台 CPU 占用控制在 1% 以内。
+
+---
+
+**Fill is free. 盏可免费使用。**
+
+```sh
+brew install --cask runezyq/tap/fill
+```
+
 ## 盏 · Fill 1.0.3（Build 50） · 2026-12-23
 
 ### V1.0.3 Still

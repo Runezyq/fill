@@ -1,6 +1,5 @@
 import { formatRelease } from '../.github/release-notes.mjs';
 import test from 'node:test';
-import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,9 +17,6 @@ test('navigation, icon references and controls resolve to exactly one element', 
   for (const [, id] of html.matchAll(/(?:href="#|aria-controls="|aria-labelledby=")([^"]+)"/g)) {
     assert.ok(ids.includes(id), 'Missing target ' + id);
   }
-  for (const [, id] of html.matchAll(/data-page="([^"]+)"/g)) {
-    assert.ok(html.includes('class="pane" id="' + id + '"'), 'Missing preview ' + id);
-  }
 });
 
 test('release manifest, website and both readmes point to the same published build', () => {
@@ -37,11 +33,11 @@ test('release manifest, website and both readmes point to the same published bui
     assert.ok(page.includes(downloadURL));
     assert.ok(page.includes(owner.toLowerCase() + '/tap/fill'));
     const urls = page.match(/https:\/\/[^"\s)]+\.dmg/g) ?? [];
-    assert.ok(urls.every(url => url === downloadURL));
+    assert.ok(urls.every(u => u === downloadURL));
   }
 });
 
-test('the subpath deployment includes local resources and every profile-card variant', () => {
+test('the subpath deployment includes local resources, zero external scripts, and zero legacy 3D bowls', () => {
   const style = read(join(site, 'styles.css'));
   const refs = [...html.matchAll(/(?:href|src)="([^"#?]+)"/g)].map(match => match[1]);
   const urls = [...style.matchAll(/url\(["']?([^"')]+)/g)].map(match => match[1]);
@@ -51,23 +47,17 @@ test('the subpath deployment includes local resources and every profile-card var
       sheets.push('assets/sample-' + kind + locale + theme + '.svg');
     }
   }
-  const ledger = [...refs, ...urls, ...sheets, 'assets/app-icon-dark.png', 'assets/cover.png'];
+  const ledger = [...refs, ...urls, ...sheets, 'assets/app-icon-dark.png', 'assets/cover.png', 'assets/mark-dark.svg'];
   for (const path of ledger) {
     if (path.startsWith('https://')) continue;
-    if (path.startsWith('#')) {
-      assert.ok(['#optical-rail', '#optical-panel'].includes(path), 'Unexpected local optical effect ' + path);
-      continue;
-    }
     assert.ok(resolve(site, path).startsWith(site + '/'), 'Use a path relative to the website root');
     assert.ok(existsSync(join(site, path)), 'Missing asset ' + path);
   }
-  assert.match(html, /<img [^>]*src="assets\/deck\.webp"/);
   assert.ok(readdirSync(join(site, 'assets')).every(name => !/\s\d+\./.test(name)));
   assert.doesNotMatch(html, /<(?:script|img|iframe)\s[^>]*src="(?:https?:)?\/\//);
+  assert.doesNotMatch(html + style, /assets\/water\/|assets\/deck\.webp|bowl\.webp|waterside\.webp|drop\.webp/);
 });
 
-// A local build may be ahead of the public DMG only when the first changelog
-// entry explicitly records that exact build. Tags and release checks stay strict.
 function verifyVersions(pbx, changelog, published, publishing) {
   const headings = [...changelog.matchAll(/^## (\[Unreleased\] )?盏 · Fill (\d+\.\d+\.\d+)（Build (\d+)）/gm)];
   assert.ok(headings.length);
@@ -92,15 +82,15 @@ function verifyVersions(pbx, changelog, published, publishing) {
 }
 
 test('reject unmarked version drift, mixed targets and pending releases', () => {
-  const site = {version: '1.0.0', build: 10};
+  const manifest = {version: '1.0.0', build: 10};
   const preview = '## [Unreleased] 盏 · Fill 1.0.1（Build 11）\n';
   const released = '## 盏 · Fill 1.0.0（Build 10）';
   const build = 'MARKETING_VERSION = 1.0.1; CURRENT_PROJECT_VERSION = 11;\n'.repeat(6);
-  verifyVersions(build, preview + released, site, false);
-  assert.throws(() => verifyVersions(build, released, site, false));
-  assert.throws(() => verifyVersions(build, preview + released, site, true));
-  assert.throws(() => verifyVersions(build.replace('11;', '10;'), preview + released, site, false));
-  assert.throws(() => verifyVersions(build, preview + released, {...site, build: 9}, false));
+  verifyVersions(build, preview + released, manifest, false);
+  assert.throws(() => verifyVersions(build, released, manifest, false));
+  assert.throws(() => verifyVersions(build, preview + released, manifest, true));
+  assert.throws(() => verifyVersions(build.replace('11;', '10;'), preview + released, manifest, false));
+  assert.throws(() => verifyVersions(build, preview + released, {...manifest, build: 9}, false));
   verifyVersions(build, preview.replace('[Unreleased] ', ''), {version: '1.0.1', build: 11}, true);
 });
 
@@ -156,20 +146,20 @@ test('release template and current draft keep both languages in sync', () => {
     sample.replace('#### Thanks\nA verified contribution.\n', '')).body.includes('Thanks'));
 });
 
-test('the Ripple gallery has both languages and loads the film only on demand', () => {
-  const gallery = read(join(site, 'ripple.js'));
-  const css = read(join(site, 'ripple.css'));
+test('the showcase gallery and on-demand film ship in both languages with faststart', () => {
+  const mainJs = read(join(site, 'main.js'));
+  const css = read(join(site, 'styles.css'));
   const video = html.match(/<video\b[^>]*>/)?.[0];
   assert.ok(video && video.includes('preload="none"') && video.includes('controls'));
   assert.doesNotMatch(video, /(?:autoplay|\ssrc=)/);
   assert.doesNotMatch(html, /(?:prefetch|preload)[^>]+\.mp4/i);
   assert.match(html, /href="#film"/);
-  assert.ok(gallery.includes('reduce.matches'));
-  assert.ok(gallery.includes('player.pause()'));
+  assert.ok(mainJs.includes('video.pause()'));
+  assert.ok(css.includes('prefers-reduced-motion'));
   const shots = [...html.matchAll(/data-scene="([a-z]+)"/g)].map(match => match[1]);
-  assert.deepEqual(shots, ['month', 'price', 'share', 'dark']);
+  assert.deepEqual(shots, ['overview', 'activity', 'accounts', 'share', 'price', 'dark']);
   for (const language of ['zh', 'en']) {
-    for (const name of [...shots, 'overview']) {
+    for (const name of shots) {
       const image = readFileSync(join(site, 'assets', 'film', name + '-' + language + '.webp'));
       assert.equal(image.toString('ascii', 8, 12), 'WEBP');
     }
@@ -177,12 +167,6 @@ test('the Ripple gallery has both languages and loads the film only on demand', 
     assert.equal(movie.toString('ascii', 4, 8), 'ftyp');
     assert.ok(movie.indexOf('moov') > 0 && movie.indexOf('mdat') > movie.indexOf('moov'));
     assert.ok(html.includes('assets/film/fill-' + language + '.mp4'));
-  }
-  assert.ok(css.includes('prefers-reduced-motion'));
-  for (const file of ['bowl', 'waterside', 'drop']) {
-    const name = 'assets/film/' + file + '.webp';
-    assert.ok((html + css + gallery).includes(name));
-    assert.ok(existsSync(join(site, name)));
   }
 });
 
@@ -208,136 +192,6 @@ test('the two introductions link to real files and account for the whole sample'
       assert.ok(existsSync(join(root, ref)), 'Missing local reference ' + ref);
     }
   }
-});
-
-const readAsset = name => readFileSync(new URL('../site/' + name, import.meta.url));
-const script = readAsset('water.js').toString();
-const noop = () => {};
-
-function gauge({ reduced = false, decode = () => Promise.resolve(), canvas = true } = {}) {
-  const jobs = new Map(), drawings = [];
-  let id = 0;
-  const ctx = { clearRect: noop, drawImage: (image, sx, sy) => drawings.push([image.src, sx, sy]) };
-  const nodes = {
-    img: { src: 'assets/water/level-22.webp' },
-    canvas: { getContext: () => canvas ? ctx : null, hidden: true },
-    '.instrument': { getBoundingClientRect: () => ({ bottom: 300 }) },
-    '.readings': { addEventListener: noop }
-  };
-  const ui = {
-    style: { setProperty: noop },
-    toggleAttribute: (key, value) => { ui[key] = value; },
-    querySelector: key => nodes[key]
-  };
-  const env = {
-    document: { addEventListener: noop, documentElement: { hasAttribute: () => false } },
-    Image: class { decode() { return decode(this.src); } },
-    performance: { now: () => 0 },
-    requestAnimationFrame: callback => { jobs.set(++id, callback); return id; },
-    cancelAnimationFrame: key => jobs.delete(key)
-  };
-  runInNewContext(script, env, {filename: 'water.js'});
-  const update = env.createWaterGauge(ui, { matches: reduced, addEventListener: noop });
-  const tick = now => {
-    const scheduled = [...jobs.values()];
-    jobs.clear();
-    scheduled.forEach(fn => fn(now));
-  };
-  return { update, ui, jobs, drawings, tick, ...nodes };
-}
-
-test('one dot per percent with independent quota windows and a native fallback', () => {
-  const meters = [...html.matchAll(/<meter max="100" value="(\d+)"[^>]*>/g)];
-  assert.equal(meters.length, 4);
-  assert.ok(meters.every(([tag]) => !tag.includes('hidden') && tag.includes('aria-label')));
-  const code = readAsset('app.js').toString();
-  const section = code.slice(code.indexOf('const dotPositions'), code.indexOf('const matrices'));
-  function element(name) {
-    return {
-      name, children: [], setAttribute(key, value) { this[key] = value; },
-      append(...nodes) { this.children.push(...nodes); }
-    };
-  }
-  const makeMatrix = runInNewContext(section + '\nquotaMatrix', {
-    document: { createElementNS: (_, name) => element(name) }
-  });
-  const windows = meters.map(([, n]) => {
-    const meter = { value: Number(n), after(chart) { this.chart = chart; } };
-    const render = makeMatrix(meter);
-    render();
-    assert.ok(meter.hidden);
-    assert.equal(meter.chart['aria-hidden'], 'true');
-    const [track, fill] = meter.chart.children;
-    assert.equal(new Set(track.d.split('M').slice(1)).size, 100);
-    return { meter, render, count: () => fill.d.split('M').length - 1 };
-  });
-  const counts = windows.map(w => w.count());
-  assert.deepEqual(counts, meters.map(([, n]) => Number(n)));
-  for (const n of [0, 1, 99, 100, 25]) {
-    windows[2].meter.value = n;
-    windows[2].render();
-    counts[2] = n;
-    assert.deepEqual(windows.map(w => w.count()), counts);
-  }
-});
-
-test('the water illustration ships its stills and animation frames alongside the static page', () => {
-  const html = readAsset('index.html').toString();
-  const include = html.indexOf('src="water.js"');
-  assert.ok(include >= 0 && html.indexOf('src="app.js"') > include);
-  for (const image of ['level-22', 'level-55', 'level-68', 'level-72', 'shore', 'scale-0', 'scale-1']) {
-    assert.equal(readAsset('assets/water/' + image + '.webp').toString('ascii', 8, 12), 'WEBP');
-  }
-});
-
-test('an out-of-order decode cannot restore an earlier window or start an idle animation', async () => {
-  let resolve;
-  const waiting = new Promise(done => { resolve = done; });
-  const page = gauge({decode: src => src.includes('level-68') ? waiting : Promise.resolve()});
-  const old = page.update(68);
-  await page.update(72);
-  page.tick(100);
-  assert.equal(page.canvas.hidden, false);
-  assert.equal(page.jobs.size, 1);
-  page.tick(600);
-  resolve();
-  await old;
-  assert.equal(page.img.src, 'assets/water/level-72.webp');
-  assert.equal(page.img.hidden, false);
-  assert.equal(page.jobs.size, 0);
-});
-
-test('a failed reading while the water moves cancels the animation, including after recovery', async () => {
-  const page = gauge();
-  await page.update(68);
-  page.tick(150);
-  await page.update(68, true);
-  assert.equal(page.ui['data-stale'], true);
-  assert.equal(page.jobs.size, 0);
-  await page.update(22, false, true);
-  assert.equal(page.ui['data-stale'], false);
-  assert.equal(page.img.hidden, false);
-  assert.equal(page.canvas.hidden, true);
-  assert.equal(page.jobs.size, 0);
-});
-
-test('reduced motion preserves distinct empty, nearly empty, nearly full and full readings', async () => {
-  const page = gauge({reduced: true});
-  for (const value of [0, 1, 99, 100]) await page.update(value);
-  assert.equal(new Set(page.drawings.map(frame => frame.join('/'))).size, 4);
-  assert.equal(page.jobs.size, 0);
-});
-
-test('a missing image or unavailable canvas never leaves a stale reading and a retry can succeed', async () => {
-  let fail = true;
-  const page = gauge({canvas: false, decode: () => fail ? Promise.reject() : Promise.resolve()});
-  await page.update(55);
-  assert.ok(page.img.hidden && page.canvas.hidden);
-  fail = false;
-  await page.update(55);
-  assert.equal(page.img.src, 'assets/water/level-55.webp');
-  assert.equal(page.img.hidden, false);
-  assert.equal(page.jobs.size, 0);
 });
 
 test('both card themes and languages use the 30 days shown in the overview', () => {

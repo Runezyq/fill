@@ -298,6 +298,63 @@ final class StatusBarTests: XCTestCase {
         let relaunched = DynamicIslandPreferences(defaults: defaults)
         XCTAssertFalse(relaunched.isEnabled)
         XCTAssertFalse(relaunched.autoHideWhenIdle)
+        XCTAssertEqual(relaunched.idleBehavior, .keepExpanded)
+
+        // Legacy auto-hide=true migrates to compactVessel by default
+        let migrateSuite = "fill.test.idle-migrate.\(UUID().uuidString)"
+        let migrateDefaults = try XCTUnwrap(UserDefaults(suiteName: migrateSuite))
+        defer { migrateDefaults.removePersistentDomain(forName: migrateSuite) }
+        migrateDefaults.set(true, forKey: "dynamic-island.auto-hide-when-idle.v1")
+        let migrated = DynamicIslandPreferences(defaults: migrateDefaults)
+        XCTAssertEqual(migrated.idleBehavior, .compactVessel)
+        migrated.idleBehavior = .hide
+        XCTAssertEqual(DynamicIslandPreferences(defaults: migrateDefaults).idleBehavior, .hide)
+        migrated.idleBehavior = .compactVessel
+        XCTAssertEqual(DynamicIslandPreferences(defaults: migrateDefaults).idleBehavior, .compactVessel)
+    }
+
+    func testVesselSoundsOnlyPlayOnTransitionsAndDoNotMistakeDisconnectForCompletion() {
+        var events = VesselSoundService.Events()
+        let now = Date()
+        func read(_ phase: CodexStatusSummary.ActiveTaskState.Phase?, done: Bool = false) -> VesselSoundService.Cue? {
+            events.next(phase: phase, completed: done, readings: [:], now: now)
+        }
+        XCTAssertNil(read(.waitingForApproval))
+        XCTAssertNil(read(.running))
+        XCTAssertEqual(read(.waitingForApproval), .needsAttention)
+        XCTAssertNil(read(.waitingForApproval))
+        XCTAssertNil(read(.waitingForInput))
+        XCTAssertNil(read(nil))
+        XCTAssertNil(read(.running))
+        XCTAssertEqual(read(nil, done: true), .taskCompleted)
+        XCTAssertNil(read(nil, done: true))
+    }
+
+    func testRefillRequiresSameWindowAndNewObservationAfterReset() {
+        var events = VesselSoundService.Events()
+        let reset = Date()
+        func read(_ id: String, _ value: Double, _ offset: Double) -> VesselSoundService.Cue? {
+            let now = reset.addingTimeInterval(offset)
+            return events.next(phase: nil, completed: false,
+                readings: [id: .init(remaining: value, observedAt: now, resetsAt: reset)], now: now)
+        }
+        XCTAssertNil(read("gemini.week", 0, -20))
+        XCTAssertNil(read("gemini.5h", 100, -10))
+        XCTAssertNil(read("gemini.week", 100, -5))
+        XCTAssertNil(read("gemini.week", 10, -1))
+        XCTAssertNil(events.next(phase: nil, completed: false, readings: [:], now: reset))
+        XCTAssertEqual(read("gemini.week", 100, 1), .quotaRefilled)
+        XCTAssertNil(read("gemini.week", 100, 2))
+    }
+
+    func testVesselSoundPreferencePersistsWithoutPlaying() throws {
+        let suite = "fill.test.sound.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = VesselSoundService(defaults: defaults, isDisplayAwake: { false })
+        XCTAssertTrue(service.isEnabled)
+        service.isEnabled = false
+        XCTAssertFalse(VesselSoundService(defaults: defaults, isDisplayAwake: { false }).isEnabled)
     }
 
     func testMenuDoesNotExposeSessionTitleOrProjectAndCanRouteAlerts() throws {

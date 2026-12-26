@@ -14,34 +14,44 @@ struct ExpiryEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("名称", text: $draft.title).focused($editingTitle).accessibilityIdentifier("expiry.title")
-                    Menu("快速填写") {
-                        ForEach(quickTitles, id: \.self) { title in Button(title) { draft.title = title } }
+            EditorScroll(maxWidth: 580) {
+                EditorCard(title: "到期项", footer: "重置券、试用期、赠送额度，到期前提醒你用掉。提醒可在设置中开启。") {
+                    TextField("名称", text: $draft.title).textFieldStyle(.roundedBorder).focused($editingTitle).accessibilityIdentifier("expiry.title")
+                    Divider()
+                    EditorRow(title: "快速填写") {
+                        Menu("快速填写") {
+                            ForEach(quickTitles, id: \.self) { title in Button(title) { draft.title = title } }
+                        }
+                        .labelsHidden()
                     }
-                    Picker("关联账号", selection: $draft.accountId) {
-                        Text("不关联").tag(Int?.none)
-                        ForEach(store.accounts) { Text($0.name).tag(Optional($0.id)) }
-                    }.accessibilityIdentifier("expiry.account")
-                    DatePicker("到期时间", selection: Binding(get: {
-                        DateCodec.date(draft.expiresAt) ?? Date()
-                    }, set: { draft.expiresAt = DateCodec.iso($0) }), displayedComponents: [.date, .hourAndMinute])
-                    Toggle("已经用掉了 / 已完成", isOn: $draft.done).accessibilityIdentifier("expiry.done")
-                } footer: { Text("重置券、试用期、赠送额度，到期前提醒你用掉。提醒可在设置中开启。") }
-                #if os(macOS)
-                if let message = validationMessage { Section { Text(message).foregroundStyle(.red) } }
-                #endif
+                    Divider()
+                    EditorRow(title: "关联账号") {
+                        Picker("关联账号", selection: $draft.accountId) {
+                            Text("不关联").tag(Int?.none)
+                            ForEach(store.accounts) { Text($0.name).tag(Optional($0.id)) }
+                        }.labelsHidden().accessibilityIdentifier("expiry.account")
+                    }
+                    Divider()
+                    EditorRow(title: "到期时间") {
+                        DatePicker("到期时间", selection: Binding(get: {
+                            DateCodec.date(draft.expiresAt) ?? Date()
+                        }, set: { draft.expiresAt = DateCodec.iso($0) }), displayedComponents: [.date, .hourAndMinute])
+                        .labelsHidden()
+                    }
+                    Divider()
+                    Toggle("已经用掉了 / 已完成", isOn: $draft.done).toggleStyle(.switch).accessibilityIdentifier("expiry.done")
+                }
+                if let message = validationMessage {
+                    Text(message).font(.callout).foregroundStyle(.red)
+                }
                 if draft.id != 0 {
-                    Section {
+                    EditorCard {
                         Button("删除到期项", role: .destructive) { confirmingDelete = true }
+                            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
                             .accessibilityIdentifier("expiry.delete")
                     }
                 }
             }
-            .nativeGroupedForm()
-            .scrollContentBackground(.hidden)
-            .background { AppBackdrop() }
             .nativeScrollDismissesKeyboard()
             .nativeValidationFeedback(validationMessage)
             .nativeEditingBar(isEditing: true) {

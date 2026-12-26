@@ -11,6 +11,13 @@ struct OverviewMetricSlot: Equatable {
     let warning: Bool
 }
 
+struct OverviewDailyRhythmPoint: Identifiable {
+    let date: Date
+    let dayKey: String
+    let tokens: Int64
+    var id: String { dayKey }
+}
+
 struct OverviewAgentCardModel: Identifiable {
     let source: DevTaskSource
     let displayName: String
@@ -25,273 +32,49 @@ struct OverviewAgentCardModel: Identifiable {
     var activeStartedAt: Date? = nil
     let firstRemainingFraction: Double?
     let secondRemainingFraction: Double?
+    var firstResetAt: Date? = nil
+    var secondResetAt: Date? = nil
     let primarySlot: OverviewMetricSlot
     let secondarySlot: OverviewMetricSlot?
     var antigravityReport: AntigravityQuotaReport? = nil
     var usageSummary: String? = nil
+    var todayMetricLabel: String? = nil
     let stamp: String?
     var accountCount: Int = 0
 
     var id: String { source.rawValue }
 }
 
-// MARK: - Unified Adaptive Palette
+// MARK: - Pool Projection Model
 
-private struct OverviewPalette {
-    let dark: Bool
-    let high: Bool
-
-    init(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) {
-        dark = scheme == .dark
-        high = contrast == .increased
-    }
-
-    var accent: Color { BrandPalette.accent }
-    var warning: Color { BrandPalette.warning }
-    var hairline: Color { BrandPalette.hairline(increasedContrast: high) }
+private struct QuotaPoolItem: Identifiable, Equatable {
+    let id: String
+    let cardID: String
+    let source: DevTaskSource
+    let agentName: String
+    let poolTitle: String
+    let windowBadge: String
+    let remainingPercent: Double?
+    let primaryResetEntry: QuotaResetEntry
+    let secondaryResetEntry: QuotaResetEntry?
+    let accountCount: Int
+    let todaySummary: String?
 }
 
-// MARK: - Expanded agent detail
-
-private struct OverviewAgentCard: View {
-    let item: OverviewAgentCardModel
-    let now: Date
-    let onOpenQuota: () -> Void
-    let onFocusHost: () -> Void
-    let onManageMultiAccounts: (DevTaskSource) -> Void
-
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .title) private var metricSize: CGFloat = 30
-    @State private var isHovered = false
-
-    var body: some View {
-        let p = OverviewPalette(scheme, contrast)
-        let tone: Color = item.needsAttention ? p.warning : (item.isActive ? BrandPalette.ink : Color.secondary)
-
-        VStack(alignment: .leading, spacing: 16) {
-            // Top Bar: Agent Name + Live Dot + Action
-            HStack(alignment: .center, spacing: 10) {
-                ToolMark(id: GitHubCardSource(devTaskSource: item.source)?.rawValue ?? item.id, size: 30)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: item.displayName)
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        ContinuumPulseDot(color: tone, active: item.isActive, dotSize: 6)
-                    }
-                    Text(verbatim: AppLocalization.localize(item.statusBadge))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(item.needsAttention ? p.warning : .secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                if item.isActive && !item.source.isThirdParty {
-                    if item.needsAttention {
-                        Button(action: onFocusHost) {
-                            HStack(spacing: 3) {
-                                Text("去处理")
-                                Image(systemName: "arrow.up.forward")
-                                    .font(.caption2.weight(.bold))
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(p.warning)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(p.warning.opacity(p.dark ? 0.14 : 0.11), in: Capsule())
-                            .overlay {
-                                Capsule().strokeBorder(p.warning.opacity(0.34), lineWidth: 1)
-                            }
-                        }
-                        .buttonStyle(WorkspacePressStyle())
-                    } else {
-                        Button(action: onFocusHost) {
-                            HStack(spacing: 3) {
-                                Text("切到窗口")
-                                Image(systemName: "arrow.up.forward")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                        }
-                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
-                    }
-                } else {
-                    Button(action: onOpenQuota) {
-                        HStack(spacing: 3) {
-                            Text("详情")
-                            Image(systemName: "arrow.up.right")
-                                .font(.caption2.weight(.semibold))
-                        }
-                    }
-                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
-                }
-            }
-
-            if let report = item.antigravityReport {
-                AntigravityQuotaPanel(report: report, mode: .embedded)
-            } else {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    metricSummary(palette: p)
-                    Spacer(minLength: 0)
-                }
-            }
-
-            if let usageSummary = item.usageSummary {
-                Text(AppLocalization.localize(usageSummary))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if item.accountCount > 1 {
-                Button { onManageMultiAccounts(item.source) } label: {
-                    Label("查看 \(item.accountCount) 个账号", systemImage: "person.2")
-                        .font(.callout)
-                }
-                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
-            }
-
-            // Footer: Live Stage Telemetry Pill or Stamp (replaces meaningless bouncing bars)
-            if let statusDetail = item.statusDetail, !statusDetail.isEmpty {
-                HStack(spacing: 8) {
-                    if item.isActive, let stageLabel = item.activeStageLabel {
-                        LiveStageCompactBadge(
-                            label: stageLabel,
-                            symbol: item.activeStageSymbol ?? (item.needsAttention ? "exclamationmark.triangle.fill" : "bolt.fill"),
-                            tone: tone,
-                            startedAt: item.activeStartedAt,
-                            stepCount: item.activeStepCount
-                        )
-                    }
-                    Text(AppLocalization.localize(statusDetail))
-                        .font(.caption)
-                        .foregroundStyle(item.needsAttention ? p.warning : .secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    if let stamp = item.stamp, !stamp.isEmpty {
-                        Text(AppLocalization.localize(stamp))
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.top, 2)
-            } else if let stamp = item.stamp, !stamp.isEmpty {
-                HStack {
-                    Spacer()
-                    Text(AppLocalization.localize(stamp))
-                        .font(.caption2)
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(isHovered ? 0.025 : 0))
-        )
-        .animation(FillMotion.interactive(reduceMotion: reduceMotion), value: isHovered)
-        .onHover { isHovered = $0 }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home.agent.\(item.source.rawValue)")
-    }
-
-    private func metricSummary(palette p: OverviewPalette) -> some View {
-        HStack(alignment: .center, spacing: 16) {
-            HStack(alignment: .top, spacing: 16) {
-                metricColumn(item.primarySlot, level: item.firstRemainingFraction, palette: p)
-                    .overlay(alignment: .trailing) {
-                        if item.secondarySlot != nil {
-                            Rectangle()
-                                .fill(p.hairline)
-                                .frame(width: 1)
-                                .padding(.vertical, 4)
-                                .offset(x: 8)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                if let secondary = item.secondarySlot {
-                    metricColumn(secondary, level: item.secondRemainingFraction, palette: p)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 2)
-    }
-
-    private func metricColumn(_ slot: OverviewMetricSlot, level: Double?, palette p: OverviewPalette) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: AppLocalization.localize(slot.label))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            HStack(spacing: 7) {
-                if let level { FillMark(remaining: level * 100).frame(width: 27, height: 27) }
-                renderedValue(slot.value, warning: slot.warning, palette: p)
-            }
-
-            if let level {
-                CapsuleQuotaMeter(remaining: level * 100)
-                    .padding(.top, 2)
-            }
-
-            if let detail = slot.detail, !detail.isEmpty {
-                Text(verbatim: AppLocalization.localize(detail))
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func renderedValue(_ raw: String, warning: Bool, palette p: OverviewPalette) -> some View {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        let num = trimmed.hasSuffix("%") ? String(trimmed.dropLast()) : ""
-        if !num.isEmpty, num.allSatisfy({ $0.isNumber || $0 == "." }) {
-            (
-                Text(verbatim: num)
-                    .font(.system(size: metricSize, weight: .bold, design: .default))
-                    .tracking(-0.6)
-                    .foregroundStyle(warning ? p.warning : Color.primary)
-                + Text(verbatim: "%")
-                    .font(.system(size: metricSize * 0.48, weight: .semibold, design: .default))
-                    .foregroundStyle(warning ? p.warning.opacity(0.78) : Color.secondary)
-            )
-            .monospacedDigit()
-            .modifier(NativeNumericFeedback())
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-        } else {
-            Text(verbatim: AppLocalization.localize(trimmed))
-                .font(.system(size: metricSize * 0.78, weight: .bold, design: .default))
-                .monospacedDigit()
-                .modifier(NativeNumericFeedback())
-                .foregroundStyle(warning ? p.warning : Color.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-        }
-    }
+private enum OverviewPanel: Hashable, CaseIterable {
+    case quota
+    case usage
+    case sources
 }
 
-// MARK: - Redesigned Multi-Agent Overview Bento Deck (macOS 26/27 Liquid Glass)
+// MARK: - Horizontal-First Porcelain Instrument Overview (Zero Hollow Boxes, Zero Cramped Columns)
 
 struct MacWorkspaceOverview: View {
     let width: CGFloat
     let agentCards: [OverviewAgentCardModel]
     let heatmapObservations: [CodexQuotaObservation]
     let heatmapUsages: [Usage]
+    var dailyRhythm: [OverviewDailyRhythmPoint] = []
     let now: Date
     let liveActiveCount: Int
     let liveStatus: String
@@ -302,497 +85,954 @@ struct MacWorkspaceOverview: View {
     var liveStepCount: Int = 0
     var liveStartedAt: Date? = nil
     let primaryActiveSource: DevTaskSource?
-    var auditBannerReport: AgentDataAuditReport? = nil
-    var onInspectAudit: (() -> Void)? = nil
-    var onDismissAudit: (() -> Void)? = nil
     var onManageMultiAccounts: (DevTaskSource) -> Void = { _ in }
     let onOpenQuota: () -> Void
     let onOpenTrends: (() -> Void)?
+    var onRefreshAgent: (DevTaskSource) async -> Void = { _ in }
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var expandedSource: String?
-    @State private var hoveredSource: String?
-    @State private var showLongRange = false
+    @State private var hoveredPoolID: String?
+    @State private var refreshingAgents: Set<String> = []
+    @State private var overviewPanel: OverviewPanel = .quota
+    @State private var panelPulse = 0
+    @State private var attentionPulse = 0
+    @State private var refillPulse = 0
+    @State private var actionFeedback: String?
 
-    private func readout(_ metric: OverviewMetricSlot, level: Double?) -> some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            Text(verbatim: metric.label).font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 5) {
-                if let level { FillMark(remaining: level * 100).frame(width: 18, height: 18) }
-                Text(verbatim: metric.value).font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(metric.warning ? BrandPalette.warning : BrandPalette.ink)
-                    .lineLimit(1).minimumScaleFactor(0.78)
-            }
-        }
-        .frame(width: width < 630 ? 86 : 120, alignment: .trailing)
+    private var hairline: Color {
+        BrandPalette.hairline(increasedContrast: contrast == .increased)
     }
 
-    private func sourceRow(_ item: OverviewAgentCardModel) -> some View {
-        let isOpen = expandedSource == item.id
-        let isHovered = hoveredSource == item.id
-        return Button {
-            withAnimation(FillMotion.panel(reduceMotion: reduceMotion)) {
-                expandedSource = isOpen ? nil : item.id
-            }
-        } label: {
-            HStack(spacing: 14) {
-                ToolMark(id: item.id, size: 34)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: item.displayName).font(.body.weight(.medium)).lineLimit(1)
-                        .foregroundStyle(BrandPalette.ink).help(item.displayName)
-                    Text(verbatim: AppLocalization.localize(item.statusBadge))
-                        .font(.callout).foregroundStyle(item.needsAttention ? BrandPalette.warning : .secondary).lineLimit(1)
-                }
-                Spacer(minLength: 3)
-                if !isOpen, let report = item.antigravityReport {
-                    AntigravityQuotaPanel(report: report, mode: .row)
-                        .frame(maxWidth: width < 680 ? 312 : 430, alignment: .trailing)
-                } else if !isOpen && (item.isConnected || item.isActive) {
-                    readout(item.primarySlot, level: item.firstRemainingFraction)
-                    if let second = item.secondarySlot { readout(second, level: item.secondRemainingFraction) }
-                }
-                Image(systemName: "chevron.right")
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .font(.caption.weight(.medium)).foregroundStyle(.secondary).frame(width: 12)
-            }
-            .padding(.vertical, 12).padding(.horizontal, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? 0.025 : 0))
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(WorkspacePressStyle())
-        .onHover { over in
-            if over { hoveredSource = item.id } else if hoveredSource == item.id { hoveredSource = nil }
-        }
-        .animation(FillMotion.interactive(reduceMotion: reduceMotion), value: isHovered)
-        .accessibilityIdentifier("overview.agent." + item.id)
-        .accessibilityValue(isOpen ? "已展开" : "已折叠")
-    }
-
-    private var primaryRemaining: Double? {
+    private var quotaPools: [QuotaPoolItem] {
+        var items: [QuotaPoolItem] = []
         for card in agentCards {
             if let report = card.antigravityReport {
                 let state = report.at(now)
-                if let val = state.pools.compactMap({ $0.fiveHour.current?.remaining ?? $0.weekly.current?.remaining }).min() {
-                    return val
+                for pool in state.pools.prefix(2) {
+                    let fiveSample = pool.fiveHour.current
+                    let weekSample = pool.weekly.current
+                    let fiveEntry = QuotaResetEntry(
+                        id: "antigravity:\(pool.id):5h",
+                        agent: "Antigravity",
+                        pool: pool.title,
+                        window: "5h",
+                        remainingPercent: fiveSample?.remaining,
+                        resetsAt: fiveSample?.resetsAt,
+                        now: now
+                    )
+                    let weekEntry = QuotaResetEntry(
+                        id: "antigravity:\(pool.id):7d",
+                        agent: "Antigravity",
+                        pool: pool.title,
+                        window: "7d",
+                        remainingPercent: weekSample?.remaining,
+                        resetsAt: weekSample?.resetsAt,
+                        now: now
+                    )
+                    let preferWeekly: Bool = {
+                        if let w = weekSample?.remaining, w <= 0.5 { return true }
+                        if fiveSample?.remaining == nil && weekSample?.remaining != nil { return true }
+                        if let f = fiveSample?.remaining, let w = weekSample?.remaining { return w < f }
+                        return false
+                    }()
+                    let primary = preferWeekly ? weekEntry : fiveEntry
+                    let secondary: QuotaResetEntry? = {
+                        let other = preferWeekly ? fiveEntry : weekEntry
+                        return (other.remainingPercent != nil || other.resetsAt != nil) ? other : nil
+                    }()
+                    items.append(QuotaPoolItem(
+                        id: "agy-\(pool.id)",
+                        cardID: card.id,
+                        source: .antigravity,
+                        agentName: "Antigravity",
+                        poolTitle: pool.title,
+                        windowBadge: preferWeekly ? "7 天" : "5 小时",
+                        remainingPercent: primary.remainingPercent,
+                        primaryResetEntry: primary,
+                        secondaryResetEntry: secondary,
+                        accountCount: card.accountCount,
+                        todaySummary: card.todayMetricLabel
+                    ))
                 }
-            }
-            if let f = card.firstRemainingFraction {
-                return f * 100
-            }
-            if let s = card.secondRemainingFraction {
-                return s * 100
+            } else if card.source == .codex && (card.firstRemainingFraction != nil || card.secondRemainingFraction != nil || card.isConnected) {
+                let fivePct = card.firstRemainingFraction.map { $0 * 100 }
+                let weekPct = card.secondRemainingFraction.map { $0 * 100 }
+                let fiveEntry = QuotaResetEntry(
+                    id: "codex:default:5h",
+                    agent: "Codex",
+                    pool: "Default",
+                    window: "5h",
+                    remainingPercent: fivePct,
+                    resetsAt: card.firstResetAt,
+                    now: now
+                )
+                let weekEntry = QuotaResetEntry(
+                    id: "codex:default:7d",
+                    agent: "Codex",
+                    pool: "Default",
+                    window: "7d",
+                    remainingPercent: weekPct,
+                    resetsAt: card.secondResetAt,
+                    now: now
+                )
+                let preferWeekly: Bool = {
+                    if let w = weekPct, w <= 0.5 { return true }
+                    if fivePct == nil && weekPct != nil { return true }
+                    if let f = fivePct, let w = weekPct { return w < f }
+                    return false
+                }()
+                let primary = preferWeekly ? weekEntry : fiveEntry
+                let secondary: QuotaResetEntry? = {
+                    let other = preferWeekly ? fiveEntry : weekEntry
+                    return (other.remainingPercent != nil || other.resetsAt != nil) ? other : nil
+                }()
+                let winBadge = preferWeekly ? (fivePct == nil ? "7 天（5h 待更新）" : "7 天") : "5 小时"
+                items.append(QuotaPoolItem(
+                    id: "codex-main",
+                    cardID: card.id,
+                    source: .codex,
+                    agentName: card.displayName,
+                    poolTitle: "",
+                    windowBadge: winBadge,
+                    remainingPercent: primary.remainingPercent,
+                    primaryResetEntry: primary,
+                    secondaryResetEntry: secondary,
+                    accountCount: card.accountCount,
+                    todaySummary: card.todayMetricLabel
+                ))
+            } else if let first = card.firstRemainingFraction {
+                let entry = QuotaResetEntry(
+                    id: "\(card.id):primary",
+                    agent: card.displayName,
+                    pool: "Default",
+                    window: card.primarySlot.label,
+                    remainingPercent: first * 100,
+                    resetsAt: card.firstResetAt,
+                    now: now
+                )
+                items.append(QuotaPoolItem(
+                    id: card.id,
+                    cardID: card.id,
+                    source: card.source,
+                    agentName: card.displayName,
+                    poolTitle: "",
+                    windowBadge: card.primarySlot.label,
+                    remainingPercent: first * 100,
+                    primaryResetEntry: entry,
+                    secondaryResetEntry: nil,
+                    accountCount: card.accountCount,
+                    todaySummary: card.todayMetricLabel
+                ))
             }
         }
-        return nil
+        return items
     }
 
-    private var livingVesselHeroCard: some View {
-        let connectedCount = agentCards.filter(\.isConnected).count
-        let pct = primaryRemaining
-        let low = (pct ?? 100) <= 20
-        let statusTone: Color = liveNeedsAttention || low
-            ? BrandPalette.warning
-            : BrandPalette.studioSky
-        let statusText: String = {
-            if liveNeedsAttention { return "等待处理" }
-            if low { return "余量偏低" }
-            if liveActive { return "运行中" }
-            if pct != nil { return "状态良好" }
-            return connectedCount > 0 ? "只读就绪" : "待连接"
-        }()
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 6) {
-                Image(systemName: liveNeedsAttention ? "exclamationmark.triangle.fill" : "drop.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(statusTone)
-                Text("算力水位")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(statusTone)
-                Spacer(minLength: 4)
-                Text("\(connectedCount) 项来源")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+    private var usageOnlyCards: [OverviewAgentCardModel] {
+        let poolCardIDs = Set(quotaPools.map(\.cardID))
+        return agentCards.filter { !poolCardIDs.contains($0.id) }
+    }
+
+    private var tightestPool: QuotaPoolItem? {
+        quotaPools
+            .filter { $0.remainingPercent != nil }
+            .min { ($0.remainingPercent ?? 999) < ($1.remainingPercent ?? 999) }
+            ?? quotaPools.first
+    }
+
+    private var primaryRemaining: Double? { tightestPool?.remainingPercent }
+
+    private var panelSelection: Binding<OverviewPanel> {
+        Binding(
+            get: { overviewPanel },
+            set: { switchOverviewPanel($0) }
+        )
+    }
+
+    private func switchOverviewPanel(_ next: OverviewPanel, selecting sourceID: String? = nil) {
+        withAnimation(FillMotion.panel(reduceMotion: reduceMotion)) {
+            if let sourceID { expandedSource = sourceID }
+            overviewPanel = next
+            panelPulse &+= 1
+        }
+    }
+
+    private func refresh(_ card: OverviewAgentCardModel) {
+        guard !refreshingAgents.contains(card.id) else { return }
+        refreshingAgents.insert(card.id)
+        Task {
+            await onRefreshAgent(card.source)
+            await MainActor.run {
+                _ = refreshingAgents.remove(card.id)
+            }
+        }
+    }
+
+    private func refreshAllAgents() {
+        for card in agentCards { refresh(card) }
+    }
+
+    private func flashFeedback(_ text: String) {
+        withAnimation(FillMotion.interactive(reduceMotion: reduceMotion)) {
+            actionFeedback = text
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.2))
+            if actionFeedback == text {
+                withAnimation(FillMotion.gentleFade) {
+                    actionFeedback = nil
+                }
+            }
+        }
+    }
+
+    // MARK: - Body: Full-Bleed Fluid 2-Band Porcelain Workspace (Fills 100% Safe Canvas)
+
+    var body: some View {
+        let deckWidth = width
+        GeometryReader { proxy in
+            let availH = max(360, proxy.size.height)
+            let gap = FillDesignTokens.space5
+            let headerH: CGFloat = 34
+            let bottomBandH = BentoGrid.clamp(availH * 0.34, min: 156, max: 248)
+            let mainBandH = max(220, availH - headerH - bottomBandH - gap * 2)
+            let subPanelH = max(160, mainBandH - 44)
+
+            VStack(alignment: .leading, spacing: gap) {
+                if !ModuleLibrary.shared.needsQuotas {
+                    ModuleLibraryButton(introduction: true)
+                }
+                if ModuleLibrary.shared.spending {
+                    SharedUsageNotices()
+                }
+
+                // Top 1-line utility strip directly on canvas
+                topUtilityStrip
+
+                // Band 1: Full-width Primary Flat Instrument Card (fills upper ~62%)
+                mainPanelBand(deckWidth: deckWidth, bandH: mainBandH, subPanelH: subPanelH)
+
+                // Band 2: Full-width Unified Hairline-Split Bottom Strip (fills lower ~34%)
+                bottomTwinBand(deckWidth: deckWidth, height: bottomBandH)
+            }
+            .frame(width: deckWidth, height: availH, alignment: .topLeading)
+        }
+        .onChange(of: primaryRemaining) { old, new in
+            if let old, let new, new > old + 0.5 { refillPulse &+= 1 }
+        }
+        .onChange(of: liveNeedsAttention) { _, attention in
+            if attention { attentionPulse &+= 1; panelPulse &+= 1 }
+        }
+        #if DEBUG
+        .onAppear {
+            if Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+                switch ProcessInfo.processInfo.environment["FILL_PREVIEW_SUBTAB"] {
+                case "usage": overviewPanel = .usage
+                case "sources": overviewPanel = .sources
+                default: break
+                }
+            }
+        }
+        #endif
+    }
+
+    // MARK: - Top Inline Utility Strip (Directly on Canvas, Zero Box Chrome)
+
+    private var topUtilityStrip: some View {
+        HStack(alignment: .center, spacing: 10) {
+            CohesiveSegmentedBar(
+                items: [
+                    .init(OverviewPanel.quota, "额度"),
+                    .init(OverviewPanel.usage, "用量"),
+                    .init(OverviewPanel.sources, "来源")
+                ],
+                selection: panelSelection,
+                expandsHorizontally: false,
+                label: "概览面板",
+                compact: true
+            )
+            .fixedSize()
+
+            if ModuleLibrary.shared.activity && liveActive {
+                liveInlinePill
             }
 
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if let pct {
-                            Text(verbatim: "\(Int(pct.rounded()))")
-                                .font(.system(size: 36, weight: .medium, design: .default))
-                                .monospacedDigit()
-                                .foregroundStyle(low ? BrandPalette.warning : BrandPalette.ink)
-                            Text("%")
-                                .font(.system(size: 16, weight: .regular))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text(verbatim: "\(connectedCount)")
-                                .font(.system(size: 34, weight: .medium, design: .default))
-                                .monospacedDigit()
-                                .foregroundStyle(BrandPalette.ink)
-                            Text("来源")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
+            Spacer(minLength: 8)
+
+            if let feedback = actionFeedback {
+                Text(verbatim: feedback)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
+                    .transition(.opacity)
+            }
+
+            Button {
+                NotificationCenter.default.post(name: .fillOpenAgentHub, object: nil)
+            } label: {
+                Label("Agent 联动", systemImage: "sparkles")
+            }
+            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+
+            Button(action: refreshAllAgents) {
+                Group {
+                    if refreshingAgents.isEmpty {
+                        Image(systemName: "arrow.clockwise").font(.caption.weight(.semibold))
+                    } else {
+                        WaterRefreshGlyph(isRefreshing: true, tint: BrandPalette.ink, fontSize: 11)
                     }
-                    Text(statusText)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(liveNeedsAttention || low ? BrandPalette.warning : .secondary)
                 }
-                Spacer(minLength: 4)
-                // Fill's authentic official logo elevated into a serene living water gauge
-                ZStack {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    (low ? BrandPalette.warning : BrandPalette.studioSky).opacity(scheme == .dark ? 0.16 : 0.10),
-                                    .clear
-                                ],
-                                center: .center,
-                                startRadius: 6,
-                                endRadius: 42
-                            )
-                        )
-                        .frame(width: 78, height: 78)
-                    FillMark(remaining: pct)
-                        .foregroundStyle(low ? BrandPalette.warning : BrandPalette.brandInk)
-                        .frame(width: 54, height: 54)
-                }
+                .frame(width: 14)
             }
+            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+            .disabled(refreshingAgents.count >= max(1, agentCards.count))
+            .help("刷新全部")
+            .accessibilityLabel("刷新全部")
+            .accessibilityIdentifier("overview.refresh-all")
+        }
+        .frame(height: 34)
+    }
 
-            Text(liveActive ? AppLocalization.localize(liveDetail ?? liveStatus) : "各项指标正常 · 本地只读监测")
+    // MARK: - Compact Inline Summary Header Inside Main Card
+
+    private var inlineQuotaSummaryRow: some View {
+        let hero = tightestPool
+        let pct = hero?.remainingPercent
+        let en = AppLocalization.isEnglish()
+        let quotaTone = BrandPalette.quotaColor(for: pct)
+        let statusTone: Color = liveNeedsAttention ? BrandPalette.quotaCritical : quotaTone
+        let isUrgent = liveNeedsAttention || (pct ?? 100) < 40
+        let poeticState = PorcelainCopy.waterState(for: pct, english: en)
+        let summaryLabel: String = {
+            if liveNeedsAttention {
+                return en ? "Waiting for approval · \(liveStatus)" : "等待审批 · \(AppLocalization.localize(liveStatus))"
+            }
+            if let hero, let pct {
+                let poolPart = hero.poolTitle.isEmpty ? "" : " \(hero.poolTitle)"
+                return en
+                    ? "Tightest · \(hero.agentName)\(poolPart) \(Int(pct.rounded()))% · \(poeticState)"
+                    : "最紧水位 · \(hero.agentName)\(poolPart) · \(poeticState)"
+            }
+            return en ? "Local AI Quota" : "本机订阅额度"
+        }()
+
+        return HStack(spacing: 10) {
+            FillMark(remaining: pct, interactive: true)
+                .foregroundStyle(isUrgent ? statusTone : BrandPalette.brandInk)
+                .frame(width: 22, height: 22)
+
+            Text(verbatim: summaryLabel)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(isUrgent ? statusTone : BrandPalette.ink)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            Text(overviewPanel == .quota
+                 ? (en ? "Measured to the rim, quiet till reset" : "满盏有数，静候回流")
+                 : "\(agentCards.count) 项来源")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tertiary)
                 .lineLimit(1)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { ReadingSurface(radius: 18, emphasized: true) }
+        .padding(.bottom, 2)
     }
 
-    /// Above-the-fold Mole-Status / Yado-inspired harmonious 3-tile Bento deck (zero redundant page title above!).
     @ViewBuilder
-    private var liveQuotaBentoStrip: some View {
-        let quotaCards = agentCards.filter {
-            $0.antigravityReport != nil || $0.firstRemainingFraction != nil || $0.secondRemainingFraction != nil
-        }
-        let compact = width < 780
-        let layout = compact ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
-        layout {
-            livingVesselHeroCard
-            ForEach(quotaCards.prefix(2)) { card in
-                liveQuotaTile(card)
+    private var liveInlinePill: some View {
+        let tone = liveNeedsAttention ? BrandPalette.quotaCritical : BrandPalette.ink
+        Button {
+            if let source = primaryActiveSource, !source.isThirdParty, HostAppActivator.activate(source: source) {
+                return
             }
+            onOpenQuota()
+        } label: {
+            HStack(spacing: 6) {
+                ContinuumPulseDot(color: tone, active: true, dotSize: 6)
+                Text(verbatim: AppLocalization.localize(liveNeedsAttention ? "待确认" : liveStatus))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(tone)
+                    .lineLimit(1)
+                Image(systemName: "arrow.up.forward")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(tone.opacity(0.75))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(liveNeedsAttention ? BrandPalette.quotaCritical.opacity(0.12) : Color.primary.opacity(scheme == .dark ? 0.08 : 0.05))
+            )
         }
+        .buttonStyle(WorkspacePressStyle())
+        .accessibilityIdentifier("home.live-progress")
     }
 
-    private func liveQuotaTile(_ card: OverviewAgentCardModel) -> some View {
-        let cardRemaining: Double? = {
-            if let report = card.antigravityReport {
-                return report.at(now).pools.compactMap { $0.fiveHour.current?.remaining }.min()
-            }
-            if let f = card.firstRemainingFraction { return f * 100 }
-            if let s = card.secondRemainingFraction { return s * 100 }
-            return nil
-        }()
-        let lowQuota = (cardRemaining ?? 100) <= 20
-        let tileAccent: Color = card.needsAttention || lowQuota
-            ? BrandPalette.warning
-            : (card.source == .codex ? BrandPalette.studioAmber : BrandPalette.studioSky)
+    // MARK: - Band 1: Full-Width Main Flat Surface (Fills Assigned Vertical Share Cleanly)
 
-        return Button {
-            withAnimation(FillMotion.panel(reduceMotion: reduceMotion)) {
-                expandedSource = expandedSource == card.id ? nil : card.id
+    private func mainPanelBand(deckWidth: CGFloat, bandH: CGFloat, subPanelH: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if overviewPanel == .quota {
+                inlineQuotaSummaryRow
+                Rectangle().fill(hairline).frame(height: 1)
             }
-        } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 8) {
-                    ToolMark(id: card.id, size: 19)
-                    Text(verbatim: card.displayName)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(BrandPalette.ink)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(verbatim: AppLocalization.localize(card.needsAttention ? "待处理" : card.statusBadge))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(card.needsAttention ? BrandPalette.warning : .secondary)
-                        .lineLimit(1)
+
+            Group {
+                switch overviewPanel {
+                case .quota:
+                    quotaRowsBody
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                case .usage:
+                    OverviewHistory(
+                        now: now,
+                        width: max(320, deckWidth - 40),
+                        onOpen: onOpenQuota,
+                        compact: true,
+                        availableHeight: subPanelH
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .accessibilityIdentifier("overview.panel.usage")
+                case .sources:
+                    sourcesStageBody(panelWidth: max(320, deckWidth - 40))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
+            }
+            .transition(FillMotion.contentSwap(reduceMotion: reduceMotion))
+        }
+        .padding(FillDesignTokens.space5)
+        .frame(width: deckWidth, height: bandH, alignment: .topLeading)
+        .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: true) }
+        .waterRipple(trigger: panelPulse, cornerRadius: InstrumentMetrics.stageRadius)
+    }
 
-                if let report = card.antigravityReport {
-                    let state = report.at(now)
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(state.pools.prefix(2)) { pool in
-                            let five = pool.fiveHour.current?.remaining
-                            let week = pool.weekly.current?.remaining
-                            let low = (five ?? 100) <= 20 || (week ?? 100) <= 20
-                            let barColor = low ? BrandPalette.warning : (pool.family == .gemini ? BrandPalette.studioSky : BrandPalette.studioSage)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(verbatim: pool.title)
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 4)
-                                    Text(verbatim: five.map { "\(Int($0.rounded())) %" } ?? "—")
-                                        .font(.system(size: 16, weight: .medium))
-                                        .monospacedDigit()
-                                        .foregroundStyle(low ? BrandPalette.warning : BrandPalette.ink)
-                                    if let week {
-                                        Text("7天 \(Int(week.rounded()))%")
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                }
-                                tintedQuotaRail(remaining: five, color: barColor)
+    private var quotaRowsBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if quotaPools.isEmpty {
+                HStack(spacing: 12) {
+                    Text("尚未读取到订阅额度池，连接 Antigravity 或 Codex 后自动列出各窗口余量与重置时刻。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("打开账号连接", action: onOpenQuota)
+                        .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                }
+                .padding(.vertical, 18)
+            } else {
+                ForEach(Array(quotaPools.enumerated()), id: \.element.id) { index, pool in
+                    if index > 0 {
+                        Rectangle().fill(hairline).frame(height: 1)
+                    }
+                    spaciousPoolRow(pool)
+                }
+            }
+
+            if !usageOnlyCards.isEmpty {
+                Spacer(minLength: 4)
+                Rectangle().fill(hairline).frame(height: 1)
+                HStack(spacing: 10) {
+                    Text("按量 / 日志来源")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    ForEach(usageOnlyCards.prefix(4)) { card in
+                        Button {
+                            switchOverviewPanel(.sources, selecting: card.id)
+                        } label: {
+                            HStack(spacing: 6) {
+                                ToolMark(id: card.id, size: 15)
+                                Text(verbatim: card.displayName)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                Text(verbatim: AppLocalization.localize(card.todayMetricLabel ?? card.primarySlot.value))
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(BrandPalette.ink)
                             }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.primary.opacity(scheme == .dark ? 0.05 : 0.035), in: Capsule())
                         }
+                        .buttonStyle(WorkspacePressStyle())
                     }
                     Spacer(minLength: 0)
-                    Text(card.usageSummary.map(AppLocalization.localize) ?? "5 小时与 7 天双池监测")
+                }
+                .padding(.top, 10)
+            }
+        }
+        .accessibilityIdentifier("overview.panel.quota")
+    }
+
+    private func spaciousPoolRow(_ pool: QuotaPoolItem) -> some View {
+        let pct = pool.remainingPercent
+        let isUrgent = (pct ?? 100) < 40
+        let tone = BrandPalette.quotaColor(for: pct)
+        let entry = pool.primaryResetEntry
+        let hasFutureReset = entry.resetsAt.map { $0 > now } == true
+        let isExpiredReset = entry.resetsAt != nil && !hasFutureReset
+        let resetClock = hasFutureReset ? formattedResetMoment(entry.resetsAt) : nil
+        let countdownText = hasFutureReset ? formattedCountdown(entry.resetsAt) : nil
+        let isHovered = hoveredPoolID == pool.id
+        let matchingCard = agentCards.first(where: { $0.id == pool.cardID })
+
+        return HStack(alignment: .center, spacing: 16) {
+            // Column 1: Identity + Progress Rail (generous width)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    ToolMark(id: pool.cardID, size: 17)
+                    Text(verbatim: pool.agentName)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(BrandPalette.ink)
+                        .lineLimit(1)
+                    if !pool.poolTitle.isEmpty {
+                        Text(verbatim: "· \(pool.poolTitle)")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Text(verbatim: "· \(pool.windowBadge)")
                         .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+                CapsuleQuotaMeter(remaining: pct, height: 5)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Column 2: Bold Primary Percentage + Exact Reset Clock
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(verbatim: pct.map { "\(Int($0.rounded()))%" } ?? "待更新")
+                    .font(.system(size: 20, weight: .bold).monospacedDigit())
+                    .foregroundStyle(isUrgent ? tone : BrandPalette.ink)
+                    .lineLimit(1)
+                if let resetClock {
+                    let sub = countdownText.map { "\(resetClock) · \($0)" } ?? resetClock
+                    Text(verbatim: sub)
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else {
-                    let primaryVal = card.firstRemainingFraction ?? card.secondRemainingFraction
-                    let displaySlot = card.firstRemainingFraction != nil ? card.primarySlot : (card.secondarySlot ?? card.primarySlot)
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            if let primaryVal {
-                                Text(verbatim: "\(Int((primaryVal * 100).rounded()))")
-                                    .font(.system(size: 34, weight: .medium, design: .default))
-                                    .monospacedDigit()
-                                    .foregroundStyle(lowQuota ? BrandPalette.warning : BrandPalette.ink)
-                                Text("%")
-                                    .font(.system(size: 15, weight: .regular))
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text(verbatim: AppLocalization.localize(displaySlot.value))
-                                    .font(.system(size: 26, weight: .medium, design: .default))
-                                    .monospacedDigit()
-                                    .foregroundStyle(displaySlot.warning ? BrandPalette.warning : BrandPalette.ink)
-                            }
-                            Spacer(minLength: 4)
-                            Text(verbatim: AppLocalization.localize(displaySlot.label))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        tintedQuotaRail(remaining: primaryVal.map { $0 * 100 }, color: tileAccent)
-                    }
-                    Spacer(minLength: 0)
-                    Text(verbatim: AppLocalization.localize(displaySlot.detail ?? "等待下一次额度上报"))
+                    Text(isExpiredReset ? "已过期 · 点刷新更新" : "重置时间待上报")
                         .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background { ReadingSurface(radius: 18, emphasized: card.isActive || card.needsAttention) }
-            .overlay {
-                if card.needsAttention {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(BrandPalette.warning.opacity(0.42), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(WorkspacePressStyle())
-    }
+            .frame(minWidth: 164, alignment: .trailing)
 
-    private func tintedQuotaRail(remaining: Double?, color: Color) -> some View {
-        let clamped = remaining.flatMap { $0.isFinite ? min(max($0, 0), 100) : nil }
-        return GeometryReader { proxy in
-            let fraction = CGFloat((clamped ?? 0) / 100.0)
-            let fillW = clamped == nil ? 0 : (fraction > 0 ? min(proxy.size.width, max(6, proxy.size.width * fraction)) : 0)
-            ZStack(alignment: .leading) {
-                Capsule(style: .continuous)
-                    .fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.065))
-                if clamped != nil && fillW > 0 {
-                    Capsule(style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [color.opacity(0.82), color],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: fillW)
-                }
-            }
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
-    }
-
-    var body: some View {
-        let hairlineColor = BrandPalette.hairline(increasedContrast: contrast == .increased)
-        VStack(alignment: .leading, spacing: 16) {
-            if !ModuleLibrary.shared.needsQuotas {
-                ModuleLibraryButton(introduction: true).padding(.vertical, 8)
-                Rectangle().fill(hairlineColor).frame(height: 1)
-            }
-            if ModuleLibrary.shared.spending { SharedUsageNotices() }
-
-            if let auditBannerReport, auditBannerReport.hasIssues, let onInspectAudit, let onDismissAudit {
-                DataTransparencyOverviewBanner(
-                    report: auditBannerReport,
-                    onInspect: onInspectAudit,
-                    onDismiss: onDismissAudit
-                )
-            }
-
-            if ModuleLibrary.shared.activity && liveActive {
-                liveStrip
-            }
-
-            if ModuleLibrary.shared.needsQuotas {
-                liveQuotaBentoStrip
-            }
-
-            OverviewHistory(now: now, width: width, onOpen: onOpenQuota)
-
-            if ModuleLibrary.shared.needsQuotas && !agentCards.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Rectangle().fill(hairlineColor).frame(height: 1)
-                    HStack {
-                        Text("Agent 状态").font(ReadingType.section).foregroundStyle(BrandPalette.ink)
-                        Spacer()
-                        if ModuleLibrary.shared.activity {
-                            Button(action: onOpenQuota) {
-                                HStack(spacing: 4) {
-                                    Text("查看活动")
-                                    Image(systemName: "arrow.up.right").font(.caption)
-                                }.font(.callout.weight(.medium))
+            // Column 3: Apple HIG Progressive Disclosure — ONE quiet menu button per row (no 9-pill clutter!)
+            Group {
+                if hasFutureReset {
+                    Menu {
+                        Button("加入 Things 3") {
+                            if QuotaResetAgentBridge.openInThings3(entry) {
+                                flashFeedback("已打开 Things 3")
+                            } else {
+                                flashFeedback("未检测到 Things 3")
                             }
-                            .buttonStyle(WorkspacePressStyle()).foregroundStyle(Color.primary.opacity(0.76))
                         }
-                    }.padding(.top, 18).padding(.bottom, 10)
-                    ForEach(agentCards) { card in
-                        Rectangle().fill(hairlineColor).frame(height: 1)
-                        sourceRow(card)
-                        if expandedSource == card.id {
-                            OverviewAgentCard(
-                                item: card,
-                                now: now,
-                                onOpenQuota: onOpenQuota,
-                                onFocusHost: {
-                                    if !HostAppActivator.activate(source: card.source) {
-                                        onOpenQuota()
-                                    }
-                                },
-                                onManageMultiAccounts: onManageMultiAccounts
-                            )
-                            .padding(.bottom, 8)
-                            .transition(FillMotion.contentSwap(reduceMotion: reduceMotion))
+                        Button("发送到 Apple 提醒事项") {
+                            if QuotaResetAgentBridge.queueReminderSync(entry) {
+                                flashFeedback("已发送至提醒事项")
+                            }
+                        }
+                        Button("生成日历提醒") {
+                            if QuotaResetAgentBridge.openCalendarReminder(entry) {
+                                flashFeedback("已生成日历提醒")
+                            }
+                        }
+                        Divider()
+                        Button("复制给 Dots / Muse / Bot") {
+                            if QuotaResetAgentBridge.copyForPersonalAgent(entry) {
+                                flashFeedback("已复制给 Bot")
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bell.badge.plus")
+                                .font(.caption2.weight(.semibold))
+                            Text("提醒")
+                                .font(.caption.weight(.medium))
+                        }
+                        .foregroundStyle(isUrgent ? tone : BrandPalette.ink)
+                    } primaryAction: {
+                        switch QuotaResetAgentBridge.autoSyncTarget {
+                        case .reminders:
+                            if QuotaResetAgentBridge.queueReminderSync(entry) {
+                                flashFeedback("已发送至提醒事项")
+                            }
+                        case .calendar:
+                            if QuotaResetAgentBridge.openCalendarReminder(entry) {
+                                flashFeedback("已生成日历提醒")
+                            }
+                        default:
+                            if QuotaResetAgentBridge.openInThings3(entry) {
+                                flashFeedback("已打开 Things 3")
+                            } else if QuotaResetAgentBridge.queueReminderSync(entry) {
+                                flashFeedback("已发送至提醒事项")
+                            }
                         }
                     }
-                    Rectangle().fill(hairlineColor).frame(height: 1)
+                    .menuStyle(.borderlessButton)
+                    .tint(isUrgent ? tone : BrandPalette.ink)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(isUrgent ? tone.opacity(scheme == .dark ? 0.16 : 0.10) : Color.primary.opacity(scheme == .dark ? 0.08 : 0.045))
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(isUrgent ? tone.opacity(0.32) : hairline, lineWidth: 1)
+                    )
+                } else if let card = matchingCard {
+                    Button {
+                        refresh(card)
+                    } label: {
+                        HStack(spacing: 4) {
+                            WaterRefreshGlyph(isRefreshing: refreshingAgents.contains(card.id), tint: BrandPalette.ink, fontSize: 10)
+                            Text("刷新")
+                        }
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                    .disabled(refreshingAgents.contains(card.id))
+                    .fixedSize()
+                    .accessibilityIdentifier("overview.panel.refresh." + card.source.rawValue)
                 }
             }
-
-            DisclosureGroup("过去 12 周", isExpanded: $showLongRange) {
-            ActivityHeatmapCard(
-                observations: heatmapObservations,
-                usages: heatmapUsages,
-                now: now,
-                showHourlyDistribution: true,
-                title: "近 12 周消耗热力图",
-                onOpenTrends: onOpenTrends
-            )
-            }
+            .frame(minWidth: 82, alignment: .trailing)
         }
-        .animation(FillMotion.panel(reduceMotion: reduceMotion), value: showLongRange)
-        .frame(width: width, alignment: .topLeading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 14)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(scheme == .dark ? 0.045 : 0.026) : Color.clear)
+        )
+        .onHover { hovering in
+            hoveredPoolID = hovering ? pool.id : (hoveredPoolID == pool.id ? nil : hoveredPoolID)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home.agent.\(pool.source.rawValue)")
     }
 
-    private var liveStrip: some View {
-        let p = OverviewPalette(scheme, contrast)
-        let tone = liveNeedsAttention ? p.warning : BrandPalette.ink
+    // MARK: - Band 2: Unified Single-Surface Hairline-Split Strip (14-Day Rhythm | Live Sync)
 
-        return HStack(spacing: 12) {
-            ContinuumPulseDot(color: tone, active: true, dotSize: 7)
+    private func bottomTwinBand(deckWidth: CGFloat, height: CGFloat) -> some View {
+        let usable = max(1, deckWidth - 1)
+        let leftW = usable * 0.60
+        let rightW = usable - leftW
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(AppLocalization.localize(liveStatus))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(liveNeedsAttention ? p.warning : .primary)
-                    if liveActiveCount > 1 {
-                        Text("· \(liveActiveCount) 项任务并行")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(liveNeedsAttention ? p.warning : .secondary)
-                    }
-                }
-                if let liveDetail, !liveDetail.isEmpty {
-                    Text(AppLocalization.localize(liveDetail))
-                        .font(.callout)
+        return HStack(alignment: .top, spacing: 0) {
+            rhythmCard
+                .frame(width: leftW, height: height, alignment: .topLeading)
+            Rectangle()
+                .fill(hairline)
+                .frame(width: 1, height: max(40, height - 32))
+                .padding(.vertical, 16)
+            personalAgentSyncCard
+                .frame(width: rightW, height: height, alignment: .topLeading)
+        }
+        .frame(width: deckWidth, height: height, alignment: .topLeading)
+        .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: false) }
+    }
+
+    private var rhythmCard: some View {
+        let activeDays = dailyRhythm.filter { $0.tokens > 0 }
+        let peakPoint = activeDays.max(by: { $0.tokens < $1.tokens })
+        let maxTokens = max(Int64(1), peakPoint?.tokens ?? 1)
+        let todayTokens = dailyRhythm.last?.tokens ?? 0
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("近 14 日节律")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
+                Text(verbatim: todayTokens > 0 ? "今日 \(AntigravityQuotaBridgeSnapshot.formatTokens(todayTokens))" : "今日待命")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                if let onOpenTrends {
+                    Button {
+                        onOpenTrends()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(verbatim: "\(activeDays.count) 天活跃")
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        }
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(verbatim: "\(activeDays.count) 天活跃")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
             }
 
-            Spacer(minLength: 10)
+            if activeDays.isEmpty {
+                Text("开始使用本地编程 Agent 后，这里会自动记录近 14 日 Token 波动。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                GeometryReader { barProxy in
+                    let barAreaH = max(48, barProxy.size.height)
+                    HStack(alignment: .bottom, spacing: 6) {
+                        ForEach(dailyRhythm) { point in
+                            let ratio = point.tokens > 0 ? max(0.14, min(1.0, Double(point.tokens) / Double(maxTokens))) : 0.08
+                            let isPeak = point.id == peakPoint?.id
+                            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                .fill(
+                                    point.tokens > 0
+                                        ? (isPeak ? BrandPalette.ink : BrandPalette.ink.opacity(0.24 + ratio * 0.42))
+                                        : Color.primary.opacity(scheme == .dark ? 0.10 : 0.08)
+                                )
+                                .frame(maxWidth: .infinity)
+                                .frame(height: max(6, CGFloat(ratio) * barAreaH))
+                                .help("\(point.dayKey)：\(AntigravityQuotaBridgeSnapshot.formatTokens(point.tokens)) Token")
+                        }
+                    }
+                    .frame(width: barProxy.size.width, height: barAreaH, alignment: .bottom)
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(FillDesignTokens.space5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
 
-            LiveExecutionStageStrip(
-                currentStage: Self.resolveStage(kind: liveActivityKind, needsAttention: liveNeedsAttention),
-                needsAttention: liveNeedsAttention,
-                stepCount: liveStepCount,
-                startedAt: liveStartedAt,
-                compact: true
-            )
+    private var personalAgentSyncCard: some View {
+        let liveHeadline: String = {
+            if liveActive {
+                let d = liveDetail.map { " · \(AppLocalization.localize($0))" } ?? ""
+                return AppLocalization.localize(liveStatus) + d
+            }
+            return "本地编码 Agent 当前待命中"
+        }()
 
-            if let source = primaryActiveSource, !source.isThirdParty {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                ContinuumPulseDot(
+                    color: liveNeedsAttention ? BrandPalette.quotaCritical : (liveActive ? BrandPalette.signal : Color.secondary.opacity(0.45)),
+                    active: liveActive,
+                    dotSize: 6.5
+                )
+                Text("实时进度与联动")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandPalette.ink)
+                Spacer(minLength: 4)
+            }
+
+            Text(verbatim: liveHeadline)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 8) {
                 Button {
-                    if !HostAppActivator.activate(source: source) {
-                        onOpenQuota()
+                    NotificationCenter.default.post(name: .fillOpenAgentHub, object: nil)
+                } label: {
+                    Text("自动同步设置")
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .fixedSize()
+
+                Button {
+                    if QuotaResetAgentBridge.copyLiveProgressForPersonalAgent() {
+                        flashFeedback("已复制实时进度给 Bot")
                     }
                 } label: {
-                    Label(liveNeedsAttention ? "立即审批" : "切到窗口", systemImage: "arrow.up.forward")
+                    Text("复制给 Bot")
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .fixedSize()
+            }
+        }
+        .padding(FillDesignTokens.space5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: - Sources Sub-Panel inside Band 2
+
+    private func sourcesStageBody(panelWidth: CGFloat) -> some View {
+        let selectedCard = agentCards.first(where: { $0.id == expandedSource }) ?? agentCards.first
+        return Group {
+            if agentCards.isEmpty {
+                Text("尚未连接本机 Agent。")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    AdaptiveListBox(minRow: 42, maxRow: 52, spacing: 4) {
+                        ForEach(agentCards) { card in
+                            let selected = card.id == selectedCard?.id
+                            Button {
+                                withAnimation(FillMotion.selection(reduceMotion: reduceMotion)) {
+                                    expandedSource = card.id
+                                    panelPulse &+= 1
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    ToolMark(id: card.id, size: 20)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(verbatim: card.displayName)
+                                            .font(.callout.weight(selected ? .semibold : .medium))
+                                            .foregroundStyle(BrandPalette.ink)
+                                            .lineLimit(1)
+                                        Text(verbatim: AppLocalization.localize(card.statusBadge))
+                                            .font(.caption2)
+                                            .foregroundStyle(card.needsAttention ? BrandPalette.quotaCritical : .secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 4)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.trailing, 26)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(selected ? Color.primary.opacity(scheme == .dark ? 0.085 : 0.05) : Color.clear)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .overlay(alignment: .trailing) {
+                                Button { refresh(card) } label: {
+                                    WaterRefreshGlyph(
+                                        isRefreshing: refreshingAgents.contains(card.id),
+                                        tint: BrandPalette.ink,
+                                        fontSize: 10
+                                    )
+                                    .frame(width: 22, height: 22)
+                                }
+                                .buttonStyle(WorkspacePressStyle())
+                                .disabled(refreshingAgents.contains(card.id))
+                                .accessibilityIdentifier("overview.refresh.row." + card.source.rawValue)
+                                .padding(.trailing, 4)
+                            }
+                            .accessibilityIdentifier("overview.agent." + card.id)
+                            .accessibilityValue(selected ? "已展开" : "已折叠")
+                        }
+                    }
+                    .frame(width: max(220, panelWidth * 0.36), alignment: .topLeading)
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
+
+                    Rectangle().fill(hairline).frame(width: 1)
+
+                    if let card = selectedCard {
+                        sourceDetailColumn(card)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("overview.panel.sources")
+    }
+
+    private func sourceDetailColumn(_ card: OverviewAgentCardModel) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                ToolMark(id: card.id, size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: card.displayName)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(BrandPalette.ink)
+                    Text(verbatim: AppLocalization.localize(card.statusBadge))
+                        .font(.caption)
+                        .foregroundStyle(card.needsAttention ? BrandPalette.quotaCritical : .secondary)
+                }
+                Spacer(minLength: 6)
+                Button { refresh(card) } label: {
+                    WaterRefreshGlyph(isRefreshing: refreshingAgents.contains(card.id), tint: BrandPalette.ink, fontSize: 11)
+                }
+                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                .accessibilityIdentifier("overview.refresh." + card.source.rawValue)
+            }
+
+            Rectangle().fill(hairline).frame(height: 1)
+
+            if let report = card.antigravityReport {
+                let state = report.at(now)
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(state.pools.prefix(2)) { pool in
+                        let five = pool.fiveHour.current?.remaining
+                        let week = pool.weekly.current?.remaining
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(verbatim: pool.title).font(.callout.weight(.medium)).foregroundStyle(BrandPalette.ink)
+                                Spacer()
+                                Text(verbatim: "5h \(five.map { "\(Int($0.rounded()))%" } ?? "—") · 7d \(week.map { "\(Int($0.rounded()))%" } ?? "—")")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            CapsuleQuotaMeter(remaining: [five, week].compactMap { $0 }.min(), height: 5)
+                        }
+                    }
+                }
+            } else {
+                CraftMetricStrip(items: [
+                    .init(card.primarySlot.label, value: card.primarySlot.value, detail: card.primarySlot.detail,
+                          tone: card.primarySlot.warning ? BrandPalette.quotaCritical : BrandPalette.ink)
+                ] + (card.secondarySlot.map {
+                    [.init($0.label, value: $0.value, detail: $0.detail, tone: $0.warning ? BrandPalette.quotaCritical : BrandPalette.ink)]
+                } ?? []))
+            }
+
+            if let usageSummary = card.usageSummary {
+                Text(verbatim: AppLocalization.localize(usageSummary))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 8) {
+                if card.accountCount > 1 {
+                    Button { onManageMultiAccounts(card.source) } label: {
+                        Label("查看 \(card.accountCount) 个账号", systemImage: "person.2")
+                    }
+                    .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                }
+                Button {
+                    if !card.source.isThirdParty, HostAppActivator.activate(source: card.source) { return }
+                    onOpenQuota()
+                } label: {
+                    Label(card.isActive ? "切到窗口" : "打开活动看板", systemImage: "arrow.up.forward")
                 }
                 .buttonStyle(ContinuumGlassButtonStyle(size: .small))
             }
-
-            Button(action: onOpenQuota) {
-                Label("实时看板", systemImage: "waveform.path.ecg")
-            }
-            .buttonStyle(ContinuumGlassButtonStyle(size: .small))
-            .accessibilityIdentifier("home.live-progress")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background {
-            if liveNeedsAttention {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(p.warning.opacity(p.dark ? 0.13 : 0.11))
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                    liveNeedsAttention ? p.warning.opacity(0.34) : p.hairline,
-                    lineWidth: 1
-                )
         }
     }
 
-    private static func resolveStage(kind: CodexActivity.Kind?, needsAttention: Bool) -> LiveExecutionStageStrip.Stage {
-        if needsAttention { return .review }
-        switch kind {
-        case .fileChange: return .edit
-        case .command, .tool: return .execute
-        case .message, .completed: return .review
-        default: return .analyze
-        }
+    // MARK: - Formatting Helpers
+
+    private func formattedResetMoment(_ date: Date?) -> String? {
+        guard let date else { return nil }
+        let cal = Calendar.current
+        let timeStr = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        if cal.isDateInToday(date) { return "今天 \(timeStr)" }
+        if cal.isDateInTomorrow(date) { return "明天 \(timeStr)" }
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "zh_CN")
+        fmt.dateFormat = "M月d日 HH:mm"
+        return fmt.string(from: date)
+    }
+
+    private func formattedCountdown(_ date: Date?) -> String? {
+        guard let date, date > now else { return nil }
+        let seconds = Int(date.timeIntervalSince(now))
+        let days = seconds / 86_400
+        let hours = (seconds % 86_400) / 3600
+        let mins = (seconds % 3600) / 60
+        if days > 0 { return "\(days) 天 \(hours) 时后" }
+        if hours > 0 { return String(format: "%02d:%02d 后", hours, mins) }
+        return "\(max(1, mins)) 分钟后"
     }
 }
 

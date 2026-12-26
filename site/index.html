@@ -3,38 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>盏 · Fill · Mac 菜单栏里的 AI 额度与花费</title>
-  <meta name="description" content="在 Mac 菜单栏查看 Codex、Claude Code 和 Antigravity 的任务进度，核对 5 小时和每周额度、Token 用量与 API 花费。试用网页演示，下载 Apple 芯片版或查看源码。">
+  <title>Fill 盏 · 满盏有数，静候回流</title>
+  <meta name="description" content="满盏有数，静候回流。Mac 原生 AI 额度与进度工具，免费开源，纯本地只读。">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f9f8f5">
+  <meta name="theme-color" content="#faf9f5">
   <meta name="referrer" content="no-referrer">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:site_name" content="Fill">
   <meta property="og:url" content="https://runezyq.github.io/fill/">
-  <meta property="og:title" content="Fill · Mac 菜单栏里的 AI 额度与花费">
-  <meta property="og:description" content="在 Mac 菜单栏看任务进度、额度余量和重置时间。按模型估算 API 花费，核对有多少用量参与了计价。">
+  <meta property="og:title" content="Fill 盏 · 满盏有数，静候回流">
+  <meta property="og:description" content="Mac 原生 AI 额度与进度工具。">
   <meta property="og:image" content="https://runezyq.github.io/fill/assets/cover.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="盏 · Fill，玻璃盏中的水位代表 AI 剩余额度">
+  <meta property="og:image:alt" content="Fill 盏，满盏有数，静候回流">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://runezyq.github.io/fill/">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
-  <link rel="preload" as="image" href="assets/water/level-22.webp">
   <link rel="stylesheet" href="styles.css">
   <script src="estimate.js" defer></script>
-  <script src="water.js" defer></script>
-  <script src="app.js" defer></script>
-  <script src="motion.js" defer></script>
-  <link rel="stylesheet" href="ripple.css">
-  <script src="ripple.js" defer></script>
-  <noscript><style>
-    #theme,#mobile,#fault,.copy,.gallery-bar,.lang,#cost,.scenes,.enlarge,#watch,.readings,.cta [href="#demo"],[href="#cost"]{display:none!important}
-    .samples button,.drop,#open-shot{pointer-events:none}
-    .gauge-fallback{display:block!important}
-  </style></noscript>
+  <script src="main.js" defer></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -42,390 +32,250 @@
   <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .35a12 12 0 0 0-3.8 23.38c.6.11.82-.26.82-.58 0-.28-.01-1.22-.02-2.22-3.34.73-4.04-1.42-4.04-1.42-.54-1.38-1.33-1.75-1.33-1.75-1.09-.74.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.1-.78.42-1.31.76-1.61-2.66-.3-5.46-1.33-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.12-.31-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.43 11.43 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.66 1.65.24 2.86.12 3.17.77.84 1.23 1.91 1.23 3.22 0 4.61-2.81 5.62-5.48 5.92.43.37.81 1.11.81 2.24v3.26c0 .32.22.7.82.58A12 12 0 0 0 12 .35Z"/></symbol>
   <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5m-14.2 0 1.5-1.5M17.6 6.4l1.5-1.5"/></symbol>
   <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14.2a9.2 9.2 0 0 1-11-11A9.1 9.1 0 1 0 20.8 14.2Z"/></symbol>
-  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
-  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
-  <symbol id="home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8m-16-1v10h5v-6h4v6h5V10"/></symbol>
-  <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
-  <symbol id="book" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 3v18M11 8h5m-5 4h3"/></symbol>
-  <symbol id="share" viewBox="0 0 24 24"><path d="M8 9H5a1 1 0 0 0-1 1v11h16V10a1 1 0 0 0-1-1h-3m-4 5V2m-4 4 4-4 4 4"/></symbol>
-  <symbol id="signal" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M6 12a10 10 0 0 1 12 0m-8 4a3 3 0 0 1 4 0m-2 3h.01"/></symbol>
-  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.8c0-1 .9-1.5 1.8-.9l12.4 7.2a1 1 0 0 1 0 1.8L7.8 20.1c-.9.5-1.8 0-1.8-.9Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6.5 4.8c0-1 .9-1.5 1.8-.9l11.6 7.2a1 1 0 0 1 0 1.8L8.3 20.1c-.9.5-1.8 0-1.8-.9Z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6M4 4l6 6m10 4v6h-6m6 0-6-6"/></symbol>
-  <symbol id="bars" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
-
-  <symbol id="window" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3.5"/><path d="M3 9h18M9 9v11"/></symbol>
-  <symbol id="water" viewBox="0 0 24 24"><path d="M19.4 14.1a7.4 7.4 0 1 1-14.8 0C4.6 9.8 12 2.3 12 2.3s7.4 7.5 7.4 11.8Z"/><path d="M5.3 14c4.1-3.2 8.5 3 13.5 0"/></symbol>
-  <symbol id="receipt" viewBox="0 0 24 24"><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-3.5-2-3.5 2-3.5-2Z"/><path d="M9 8h6m-6 4h4"/></symbol>
-  <symbol id="cards-icon" viewBox="0 0 24 24"><rect x="2.6" y="6" width="16" height="13" rx="2.8"/><path d="M6 3h12a3.6 3.6 0 0 1 3.5 3.5v8M7 15v-2m3.5 2v-5m3.5 5v-3"/></symbol>
-  <symbol id="save" viewBox="0 0 24 24"><path d="M12 2.5v12m-5-5 5 5 5-5M3 15v3a2.5 2.5 0 0 0 2.5 2.5h13A2.5 2.5 0 0 0 21 18v-3"/></symbol>
+  <symbol id="bars" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></symbol>
 </svg>
+
 <a class="skip" href="#start" data-en="Skip to content">跳到正文</a>
+
 <header class="mast">
-  <div class="wrap nav glass">
-    <a class="brand" href="#start"><img src="assets/mark.svg" width="29" height="29" alt=""><span>盏 <i>Fill</i></span></a>
+  <div class="nav-shell">
+    <a class="brand" href="#start">
+      <img id="brand-mark" src="assets/mark.svg" width="20" height="20" alt="">
+      <span>Fill <i>盏</i></span>
+    </a>
     <nav id="links" aria-label="主导航" data-label="Navigation">
-      <span class="lens" aria-hidden="true"></span>
-      <a href="#preview"><svg class="i" aria-hidden="true"><use href="#window"/></svg><span data-en="Preview">实景</span></a>
-      <a href="#quota"><svg class="i" aria-hidden="true"><use href="#water"/></svg><span data-en="Quotas">额度</span></a>
-      <a href="#cost"><svg class="i" aria-hidden="true"><use href="#receipt"/></svg><span data-en="Costs">费用</span></a>
-      <a href="#cards"><svg class="i" aria-hidden="true"><use href="#cards-icon"/></svg><span data-en="Cards">卡片</span></a>
-      <a href="#install"><svg class="i" aria-hidden="true"><use href="#save"/></svg><span data-en="Install">安装</span></a>
+      <a href="#radiance" data-en="States">三态</a>
+      <a href="#preview" data-en="Screens">界面</a>
+      <a href="#demo" data-en="Menu bar">菜单栏</a>
+      <a href="#install" data-en="Download">下载</a>
     </nav>
     <div class="actions">
       <a class="icon-btn lang" id="language" href="?lang=en" hreflang="en" aria-label="English">EN</a>
-      <button class="icon-btn" id="theme" aria-label="切换深色和浅色外观" data-label="Switch color scheme"><svg class="i"><use href="#moon"/></svg></button>
+      <button class="icon-btn" id="theme" aria-label="切换深浅外观" data-label="Switch appearance"><svg class="i"><use href="#moon"/></svg></button>
       <a class="icon-btn" href="https://github.com/Runezyq/fill" aria-label="GitHub"><svg class="i"><use href="#github"/></svg></a>
-      <button class="icon-btn" id="mobile" aria-label="导航菜单" data-label="Menu" aria-controls="links" aria-expanded="false"><svg class="i"><use href="#bars"/></svg></button>
+      <button class="icon-btn" id="mobile" aria-label="菜单" data-label="Menu" aria-controls="links" aria-expanded="false"><svg class="i"><use href="#bars"/></svg></button>
     </div>
   </div>
 </header>
+
 <main id="start">
-  <section class="opening" aria-labelledby="title">
-    <div class="opening-text">
-      <a class="release" href="https://github.com/Runezyq/fill/releases/tag/v1.0.3"><span>1.0.3 Still</span><svg class="i ne" aria-hidden="true"><use href="#arrow"/></svg></a>
-      <h1 id="title"><span data-en="AI quotas in">AI 额度，</span><em data-en="your menu bar.">就在菜单栏。</em></h1>
-      <p class="promise" data-en="Follow Codex and Claude Code as they work. Check when Antigravity resets and see how much your API calls cost.">看 Codex 和 Claude Code 的任务进度，查 Antigravity 的重置时间，核对 API 花费。</p>
-      <div class="cta">
-        <a class="button black" href="#install" data-open><svg class="i" aria-hidden="true"><use href="#apple"/></svg><span data-en="Download for Mac">免费下载 Mac 版</span></a>
-        <a href="#film" aria-haspopup="dialog" aria-controls="film" id="watch"><svg class="i play" aria-hidden="true"><use href="#play"/></svg><span data-en="Watch film">看短片</span><span class="clock">0:48</span></a>
-      </div>
-      <p class="system-line" data-en="Free · Apple silicon · macOS 14+">适用于 Apple 芯片 · macOS 14 及以上</p>
-    </div>
-    <figure class="gauge" aria-label="Antigravity 额度示例" data-label="Sample Antigravity quota">
-      <div class="instrument">
-        <div class="pool" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="measure-art" aria-hidden="true">
-          <img id="glass-still" src="assets/water/level-22.webp" width="1080" height="712" fetchpriority="high" alt="">
-          <canvas id="glass-level" width="400" height="264" hidden></canvas>
-        </div>
-        <div class="reading" role="status" aria-atomic="true">
-          <span class="sr" id="gauge-name">Gemini · 5 小时</span>
-          <strong id="volume">22%</strong>
-          <span id="remaining" data-en="left">剩余</span>
+  <!-- 1. Quiet Monumental Hero + Ambient Radiating Fill Marks + Scroll-Scaled Film -->
+  <section class="band band-alabaster hero-band" aria-labelledby="title">
+    <canvas id="hero-radiant" class="hero-radiant-canvas" aria-hidden="true"></canvas>
+    <div class="container hero-inner">
+      <div class="hero-copy reveal">
+        <h1 id="title" class="hero-title" data-en="Measured to the rim. Quiet till reset.">满盏有数，静候回流。</h1>
+        <p class="hero-lead" data-en="Native Mac quotas &amp; live turns.">Mac 原生 AI 额度与进度。</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#install" data-open-download>
+            <svg class="i" aria-hidden="true"><use href="#apple"/></svg>
+            <span data-en="Download">下载 Mac 版</span>
+          </a>
+          <a class="btn stone" href="#film" id="watch" aria-haspopup="dialog" aria-controls="film">
+            <svg class="i play" aria-hidden="true"><use href="#play"/></svg>
+            <span data-en="Film">短片</span>
+            <span class="clock">0:17</span>
+          </a>
         </div>
       </div>
-      <figcaption>
-        <div class="readings switch" role="group" aria-label="切换额度窗口" data-label="Switch quota window">
-          <button type="button" aria-pressed="true" data-window="0" data-en="5 hours">5 小时</button>
-          <button type="button" aria-pressed="false" data-window="1" data-en="7 days">7 天</button>
-        </div>
-        <span class="gauge-fallback" hidden>5 小时</span>
-        <a class="origin" href="#quota"><span id="water-caption" data-en="Gemini · Sample">Gemini · 示例</span><svg class="i down" aria-hidden="true"><use href="#arrow"/></svg></a>
-      </figcaption>
-    </figure>
-  </section>
-  <section id="preview" aria-labelledby="examples-title">
-    <div class="scene-intro">
-      <h2 id="examples-title" data-en="30 days of usage">一个月的用量</h2>
-      <div class="cta"><a class="text-link" href="#demo" aria-haspopup="dialog" aria-controls="studio"><span data-en="Try the menu bar">试用菜单栏</span><svg class="i" aria-hidden="true"><use href="#arrow"/></svg></a></div>
-    </div>
-    <figure class="scene-sheet">
-      <div class="lake">
-        <button id="open-shot" aria-haspopup="dialog" aria-controls="photo" aria-label="放大应用截图" data-label="Enlarge the app screenshot">
-          <img id="shot" loading="lazy" src="assets/film/month-zh.webp" alt="过去 30 天各个工具的用量" decoding="async" width="2010" height="1520">
-          <span class="enlarge"><svg class="i" aria-hidden="true"><use href="#expand"/></svg></span>
+
+      <div class="film-hero scroll-zoom" data-scroll-zoom>
+        <button type="button" class="film-poster-btn" id="hero-play-film" aria-haspopup="dialog" aria-controls="film" aria-label="播放 17 秒宣传片" data-label="Play 17-second film">
+          <img id="film-poster-img" src="assets/film/poster-zh.jpg" alt="盏 · Fill 宣传片封面：满盏有数，静候回流" width="1920" height="1080" decoding="async">
+          <span class="film-play-badge">
+            <svg class="i play" aria-hidden="true"><use href="#play"/></svg>
+            <span data-en="0:17">0:17</span>
+          </span>
         </button>
       </div>
-      <figcaption>
-        <div class="switch scenes" role="group" aria-label="选择应用截图" data-label="App screenshots">
-          <button data-scene="month" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#pulse"/></svg><span data-en="Usage">用量</span></button>
-          <button data-scene="price" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#receipt"/></svg><span data-en="Cost">估算</span></button>
-          <button data-scene="share" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#share"/></svg><span data-en="Share">分享</span></button>
-          <button data-scene="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#moon"/></svg><span data-en="Dark">深色</span></button>
+    </div>
+  </section>
 
-        </div>
-        <p id="shot-caption" role="status" data-en="Antigravity used the most tokens in this 30-day sample.">这 30 天的示例中，Antigravity 用掉的 Token 最多。</p>
-        <a href="#cost" class="coverage-link" aria-controls="coverage"><span data-en="Inside the estimate">查看计价范围</span><svg class="i down" aria-hidden="true"><use href="#arrow"/></svg></a>
-      </figcaption>
-    </figure>
-  </section>
-  <div id="demo-slot" hidden>
-    <section id="demo" aria-label="Mac 交互演示，使用样例数据" data-label="Mac demo with sample data">
-      <div class="monitor">
-        <div class="screen" aria-label="Fill" role="group">
-          <div class="macbar">
-            <div class="mac-app" aria-hidden="true"><svg class="i"><use href="#apple"/></svg><b>盏 · Fill</b><span data-en="File">文件</span><span data-en="Edit">编辑</span><span data-en="View">显示</span><span data-en="Window">窗口</span></div>
-            <div class="notch"></div>
-            <div class="tray">
-              <button id="capsule" aria-controls="popover" aria-expanded="true" aria-label="展开或收起任务面板" data-label="Show or hide activity"><span class="capsule-icon" aria-hidden="true"></span><b id="tray-label">Codex · 运行中</b></button>
-              <svg class="i"><use href="#signal"/></svg><span class="battery"></span><span data-en="Mon 9:41 AM">周一 09:41</span>
-            </div>
+  <!-- 2. Meaningful Kinetic Art Stage: Live Menu-Bar Capsule + Radiant Fill-Mark Field + Draggable Glass Rail -->
+  <section id="radiance" class="band band-oatmeal radiant-band" aria-labelledby="radiance-title">
+    <div class="container">
+      <div class="radiant-stage scroll-zoom" data-scroll-zoom>
+        <canvas id="radiant-burst" class="radiant-burst-canvas" aria-hidden="true"></canvas>
+        <div class="radiant-overlay">
+          <div class="live-hud-pill" id="rhythm-hud" data-tone="full" aria-live="polite">
+            <span class="hud-dot" aria-hidden="true"></span>
+            <span id="rhythm-hud-text" class="mono">盏 · 92% · 5h 充裕</span>
           </div>
-          <div class="window">
-            <div class="sidebar">
-              <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
-              <div class="mac-brand"><img alt="" src="assets/app-icon.png" width="20" height="20">盏 · Fill</div>
-              <div class="sidepages" role="group" aria-label="选择窗口" data-label="Preview a page">
-                <button data-page="overview" aria-pressed="true"><svg class="i"><use href="#home"/></svg><span data-en="Overview">概览</span></button>
-                <button data-page="activity"><svg class="i"><use href="#pulse"/></svg><span data-en="Activity">活动</span></button>
-                <button data-page="ledger"><svg class="i"><use href="#book"/></svg><span data-en="Ledger">账本</span></button>
-                <button data-page="sharing"><svg class="i"><use href="#share"/></svg><span data-en="Share">分享</span></button>
-              </div>
-              <div class="sidefoot"><img id="mini-icon" src="assets/codex.png" width="25" height="25" alt=""><span id="mini-name">Codex</span></div>
-            </div>
-            <div class="workspace">
-              <div class="wtbar"><b id="wtitle" data-en="Overview">概览</b><div class="switch small" id="period"><button data-period="7">7 <span data-en="d">天</span></button><button data-period="30" aria-pressed="true">30 <span data-en="d">天</span></button><button data-period="90">90 <span data-en="d">天</span></button></div></div>
-              <div class="pane" id="overview">
-                <div class="overview-top">
-                  <div class="figures">
-                    <div class="switch small" id="unit"><button data-unit="tokens" aria-pressed="true">Token</button><button data-unit="cost" data-en="API value">API 等值</button></div>
-                    <span id="period-label">近 30 天用量</span>
-                    <strong id="total">30.6M</strong>
-                    <svg viewBox="0 0 264 75" id="trend" aria-hidden="true">
-                      <defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#4786ef" stop-opacity=".28"/><stop offset="1" stop-color="#4786ef" stop-opacity=".005"/></linearGradient></defs>
-                      <path id="area" fill="url(#fill)"/><path id="line" fill="none" stroke="#347aea" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/><circle id="tip" r="3.7" fill="#347aea"/>
-                    </svg>
-                    <div class="figfoot"><span data-en="Today">今日</span><b id="today">1.4M</b><span data-en="Daily avg">日均</span><b id="avg">1.0M</b></div>
-                  </div>
-                  <div id="orbit" aria-label="按用量查看编程助手" data-label="Agents by usage">
-                    <button class="orb" data-agent="codex"><img src="assets/codex.png" alt=""><span>Codex</span><b></b></button>
-                    <button class="orb claude" data-agent="claude"><img src="assets/claude-code.png" alt=""><span>Claude Code</span><b></b></button>
-                    <button class="orb" data-agent="agy"><img src="assets/antigravity.png" alt=""><span>Antigravity</span><b></b></button>
-                    <button class="orb" data-agent="deep"><img src="assets/deepseek-harness.png" alt=""><span>DeepSeek</span><b></b></button>
-                  </div>
-                </div>
-                <div class="timechart">
-                  <b id="bar-label" data-en="Tokens per day">每日 Token 用量</b>
-                  <div class="chart" id="chart"></div>
-                  <div class="ticks" aria-hidden="true"><span id="from">29 天前</span><span id="to" data-en="Today">今天</span></div>
-                </div>
-              </div>
-              <div class="pane" id="activity" hidden></div>
-              <div class="pane" id="ledger" hidden></div>
-              <div class="pane" id="sharing" hidden><img src="assets/sample-stats.svg" alt="用量卡片" data-card="stats"></div>
-            </div>
+          <h2 id="radiance-title" data-en="Quotas held in your menu bar.">双窗余量，抬眼即明</h2>
+          <div class="glass-rail" data-glass-rail="rhythm" role="group" aria-label="切换产品三态" data-label="Switch live states">
+            <span class="glass-lens" aria-hidden="true"></span>
+            <button type="button" data-rhythm="full" aria-pressed="true" data-en="Full">满盏</button>
+            <button type="button" data-rhythm="spark" aria-pressed="false" data-en="Running">行火</button>
+            <button type="button" data-rhythm="return" aria-pressed="false" data-en="Refill">回流</button>
           </div>
-          <section id="popover" class="popover glass" aria-label="任务面板" data-label="Activity panel">
-            <div class="pop-head" aria-live="polite" aria-atomic="true"><img id="pop-logo" src="assets/codex.png" width="40" height="40" alt=""><div><strong id="agent-name">Codex</strong><span id="state">正在修改文件</span></div><span id="status-dot"></span></div>
-            <div class="pop-body">
-              <div class="meter" aria-hidden="true">
-                <svg viewBox="0 0 100 100" fill="none" stroke-width="9">
-                  <g class="tracks"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="30"/></g>
-                  <g stroke-linecap="round"><circle id="short-arc" stroke-dasharray="72 100" cx="50" cy="50" r="44" pathLength="100"/><circle id="long-arc" stroke-dasharray="46 100" cx="50" cy="50" r="30" pathLength="100"/></g>
-                </svg>
-                <img src="assets/app-icon.png" width="26" height="26" alt="">
-              </div>
-              <div class="pop-data"><div><span id="label-5h">5 小时剩余</span><b id="quota-5h">72%</b></div><div><span id="label-7d">本周剩余</span><b id="quota-7d">46%</b></div></div>
-            </div>
-            <div class="reset" id="reset">下次重置 · 2 小时 08 分</div>
-            <div class="pop-nav" role="group" aria-label="切换编程助手" data-label="Change agent">
-              <button data-agent="codex" aria-label="Codex"><img src="assets/codex.png" alt=""></button>
-              <button class="claude" data-agent="claude" aria-label="Claude Code"><img src="assets/claude-code.png" alt=""></button>
-              <button data-agent="agy" aria-label="Antigravity"><img src="assets/antigravity.png" alt=""></button>
-              <button data-agent="deep" aria-label="DeepSeek Harness"><img src="assets/deepseek-harness.png" alt=""></button>
-            </div>
-          </section>
-        </div>
-        <div class="hinge" aria-hidden="true"></div>
-        <div class="deck" aria-hidden="true"><img alt="" width="2172" height="724" src="assets/deck.webp" decoding="async"></div>
-      </div>
-      <div class="demo-foot">
-        <span class="data-note" data-en="Sample data">示例数据</span>
-      <div class="keys glass" role="group" aria-label="切换演示中的编程助手" data-label="Choose an agent to preview">
-        <button class="key claude" data-agent="claude" aria-label="Claude Code"><span><img src="assets/claude-code.png" alt="" width="70" height="70"></span></button>
-        <button class="key codex" data-agent="codex" aria-label="Codex"><span><img src="assets/codex.png" alt="" width="70" height="70"></span></button>
-        <button class="key agy" data-agent="agy" aria-label="Antigravity"><span><img src="assets/antigravity.png" alt="" width="70" height="70"></span></button>
-        <button class="key deep" data-agent="deep" aria-label="DeepSeek Harness"><span><img src="assets/deepseek-harness.png" alt="" width="70" height="70"></span></button>
-      </div>
-        <div class="demo-tools"><button id="expand-demo" aria-haspopup="dialog" aria-controls="studio"><svg class="i"><use href="#expand"/></svg><span data-en="Expand">放大</span></button><button id="panel-toggle" aria-expanded="true" aria-controls="popover" data-en="Hide panel">收起面板</button><button id="tour"><span data-en="Next">下一个</span><svg class="i"><use href="#arrow"/></svg></button></div></div>
-      <noscript><p>启用 JavaScript 可操作演示。也可以直接<a href="#install">下载安装包</a>或<a href="https://github.com/Runezyq/fill">查看源码</a>。</p></noscript>
-    </section>
-  </div>
-  <section id="quota" class="section pair">
-    <div class="story">
-      <h2 data-en="Antigravity quotas">Antigravity 余量</h2>
-      <p data-en="Gemini and Claude / GPT have separate quotas. You can run out of five-hour credit with most of your weekly allowance left.">Gemini 和 Claude / GPT 分开计量。即便周额度还很充足，5 小时额度也可能先用完。</p>
-      <div class="water-lab" hidden>
-        <svg viewBox="0 0 100 100" aria-hidden="true" class="vessel" fill="currentColor">
-          <defs><clipPath id="water-line"><path d="M21 30C23 52 35 64 50 64S77 52 79 30Z"/></clipPath></defs>
-          <path d="M50 2C56 8 67 25 50 25S44 8 50 2Z M5 32C4 24 15 23 16 31C17 54 32 70 50 70S83 54 84 31C85 23 96 24 95 32C93 60 75 81 50 81S7 60 5 32Z"/>
-          <rect x="29" y="87" width="42" height="10" rx="5"/>
-          <g clip-path="url(#water-line)"><path class="surface" d="M20 30C39 22 61 38 80 30V66H20Z"/></g>
-          <rect x="34" y="40" width="32" height="9" rx="4.5" class="missing"/>
-        </svg>
-        <div class="water-rail">
-          <label for="level"><span id="pool-name">Gemini · 5 小时</span><output for="level" id="level-value">22%</output></label>
-          <input id="level" type="range" min="0" max="100" value="22" aria-describedby="level-help">
-          <span id="level-help" data-en="Sample · Each dot is 1%">示例 · 每个点代表 1%</span>
-        </div>
-      </div>
-      <p data-en="An empty cup means zero. A dash means Fill couldn’t read the quota. You can still see the last reading, its time and what went wrong.">空盏表示用完了，短横线表示没读到。读取失败时，盏保留上次的读数，标明时间和原因。</p>
-      <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/ANTIGRAVITY.md"><span data-en="Connect Antigravity">接入 Antigravity</span><svg class="i ne"><use href="#arrow"/></svg></a>
-    </div>
-    <div class="quota-lab">
-      <div class="quota-top"><div class="provider"><img src="assets/antigravity.png" alt="" width="44" height="44"><div><strong>Antigravity</strong><span id="freshness" data-en="Demo · Updated just now">示例 · 刚刚更新</span></div></div>
-        <button id="fault" aria-pressed="false"><svg class="i"><use href="#pulse"/></svg><span data-en="Simulate a read error">模拟读取失败</span></button>
-      </div>
-      <p class="notice" id="quota-error" role="status" hidden data-en="No reply from the local plug-in. Showing the last successful reading. Alerts are paused.">本机插件未响应。保留上次成功读数，暂不发送额度提醒。</p>
-      <div class="quota-rows">
-        <div class="quota-row">
-          <b>Gemini</b>
-          <div class="limit"><div><span data-en="5h left">5 小时剩余</span><strong>22%</strong></div><meter max="100" value="22" aria-label="Gemini 5h"></meter><small data-en="Resets in 1h 24m">1 小时 24 分后重置</small></div>
-          <div class="limit"><div><span data-en="7 days left">7 天剩余</span><strong>68%</strong></div><meter max="100" value="68" aria-label="Gemini 7d"></meter><small data-en="Resets in 3d 6h">3 天 6 小时后重置</small></div>
-        </div>
-        <div class="quota-row">
-          <b>Claude / GPT</b>
-          <div class="limit"><div><span data-en="5h left">5 小时剩余</span><strong>55%</strong></div><meter max="100" value="55" aria-label="Claude / GPT 5h"></meter><small data-en="Resets in 3h 12m">3 小时 12 分后重置</small></div>
-          <div class="limit"><div><span data-en="7 days left">7 天剩余</span><strong>72%</strong></div><meter max="100" value="72" aria-label="Claude / GPT 7d"></meter><small data-en="Resets in 1d 8h">1 天 8 小时后重置</small></div>
         </div>
       </div>
     </div>
   </section>
-  <section id="cost" class="section pair">
-    <div class="story">
-      <h2 data-en="API cost estimates">API 费用怎么算</h2>
-      <p data-en="The 30-day sample comes to $539.25 at API rates. Another 5,254,116 tokens have no known price. They count toward usage only.">按 API 单价折算，上面 30 天的用量约合 $539.25。还有 5,254,116 个 Token 查不到单价，只计入用量。</p>
-      <details class="coverage" id="coverage">
-        <summary data-en="Pricing breakdown">读数来源</summary>
-        <dl>
-          <div><dt data-en="All tokens">总用量</dt><dd>157,496,147</dd></div>
-          <div><dt data-en="Priced tokens">有单价</dt><dd>152,242,031</dd></div>
-          <div><dt data-en="Unpriced tokens">未计价</dt><dd>5,254,116</dd></div>
-          <div><dt data-en="API estimate">API 等值估算</dt><dd>$539.25</dd></div>
-        </dl>
-        <p data-en="Demo data across all tools. Your provider determines the actual charge.">全部工具的演示记录。实付以服务商账单为准。</p>
-      </details>
-      <p data-en="With an API proxy, Fill groups usage by endpoint even when the upstream account changes. Try the separate rate calculator here in your browser.">代理在后台换账号，用量仍记在同一个 API 入口下。你也可以改改独立试算表里的用量和单价，看看费用怎么变。</p>
-      <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/CODEX-API.md"><span data-en="Set up spending alerts">设置金额提醒</span><svg class="i ne"><use href="#arrow"/></svg></a>
-    </div>
-    <div class="calculator" role="group" aria-label="API 费用试算" data-label="API cost calculator">
-      <div class="calc-top"><span data-en="Rate calculator · USD">独立试算 · 美元</span><button id="defaults" data-en="Reset example">恢复示例</button></div>
-      <output id="result" aria-live="polite" for="qty0 price0 qty1 price1 qty2 price2">$3.20</output>
-      <div class="bill-bar" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="bill-grid">
-        <span data-en="Type">类型</span><span>Token</span><span data-en="USD / 1M">美元 / 百万</span>
-        <b data-en="Uncached">普通输入</b><input id="qty0" type="text" inputmode="numeric" value="800000" maxlength="13" aria-label="普通输入 Token 数" data-label="Uncached input tokens"><input id="price0" type="text" inputmode="decimal" value="2.00" maxlength="13" aria-label="普通输入单价" data-label="Uncached input rate">
-        <b data-en="Cached">缓存输入</b><input id="qty1" type="text" inputmode="numeric" value="400000" maxlength="13" aria-label="缓存输入 Token 数" data-label="Cached input tokens"><input id="price1" type="text" inputmode="decimal" value="0.50" maxlength="13" aria-label="缓存输入单价" data-label="Cached input rate">
-        <b data-en="Output">输出</b><input id="qty2" type="text" inputmode="numeric" value="140000" maxlength="13" aria-label="输出 Token 数" data-label="Output tokens"><input id="price2" type="text" inputmode="decimal" value="10.00" maxlength="13" aria-label="输出单价" data-label="Output rate">
-      </div>
-      <p id="price-hint" data-en="Sample rates. Enter cached input separately. Your provider’s bill is final.">示例单价。普通输入不含缓存，实付以账单为准。</p>
-    </div>
-  </section>
-  <section class="section" id="cards">
-    <div class="chapter">
-      <h2 data-en="Usage on your GitHub profile">GitHub 用量卡片</h2>
-      <p data-en="The first card ranks tools. The second shows busy days. Preview at phone width in Fill, then save a PNG or copy Markdown for either card or both.">一张看工具占比，一张看每天的起伏。在盏里按手机宽度预览，存成 PNG，或复制一张、两张卡片的 Markdown。</p>
-    </div>
-    <div class="gallery" id="gallery">
-      <div class="gallery-bar">
-        <div class="switch" role="group" aria-label="预览卡片外观" data-label="Preview card theme">
-          <button data-mode="light"><svg class="i"><use href="#sun"/></svg><span data-en="Light">浅色</span></button>
-          <button data-mode="dark"><svg class="i"><use href="#moon"/></svg><span data-en="Dark">深色</span></button>
-        </div>
-        <span data-en="1.0.3 · Enlarge">1.0.3 · 点图放大</span>
-      </div>
-      <div class="samples">
-        <button data-zoom="stats"><img src="assets/sample-stats.svg" data-card="stats" width="500" height="312" alt="查看用量总览示例"></button>
-        <button data-zoom="daily"><img src="assets/sample-daily.svg" data-card="daily" width="500" height="312" alt="查看每日用量示例"></button>
-      </div>
-    </div>
-    <div class="after-gallery"><p data-en="Publish only if you choose. Even if you embed just one card, publishing updates all four light and dark images. Costs and daily data files are off by default.">自动发布默认关闭。即使主页只引用一张，发布仍会更新深浅两套共四张图。默认不公开金额和每日明细文件。</p><a class="text-link" href="https://github.com/Runezyq/fill/blob/main/GITHUB-CARDS.md"><span data-en="Add the cards">添加到主页</span><svg class="i ne"><use href="#arrow"/></svg></a></div>
-  </section>
-  <section class="section" id="install">
-    <button class="drop" aria-label="让水滴落入盏中" data-label="Drop water into the bowl" type="button">
-      <img src="assets/film/bowl.webp" alt="" width="1240" height="1240" loading="lazy">
-      <canvas width="548" height="548" aria-hidden="true" hidden></canvas>
-    </button>
 
-    <div class="chapter">
-      <h2 data-en="Get Fill for Mac">下载盏 · Fill</h2>
-      <p data-en="Open the disk image and drag Fill to Applications. You can also install it with Homebrew.">打开安装包，把「盏 · Fill」拖进「应用程序」。也可以用 Homebrew 安装。</p>
-    </div>
-    <div class="download-block">
-      <div class="app-release">
-        <img src="assets/app-icon.png" alt="" width="84" height="84">
-        <div><h3 data-en="Fill 1.0.3 Still">盏 · Fill 1.0.3 Still</h3><p data-en="Build 50 · Apple silicon · macOS 14+">Build 50 · Apple 芯片 · macOS 14+</p></div>
+  <!-- 3. Apple-Style Five-Screen Gallery (Consistent Light Mode + Draggable App-Style Liquid Glass Rail) -->
+  <section id="preview" class="band band-white showcase-band" aria-labelledby="preview-title">
+    <div class="container">
+      <div class="gallery-head reveal">
+        <h2 id="preview-title" data-en="Five planes.">五页一屏</h2>
+        <div class="glass-rail" data-glass-rail="scene" role="group" aria-label="拖动或点击切换界面" data-label="Drag or click to switch screen">
+          <span class="glass-lens" aria-hidden="true"></span>
+          <button type="button" data-scene="overview" aria-pressed="true" data-en="Overview">概览</button>
+          <button type="button" data-scene="activity" aria-pressed="false" data-en="Activity">活动</button>
+          <button type="button" data-scene="accounts" aria-pressed="false" data-en="Accounts">账号</button>
+          <button type="button" data-scene="share" aria-pressed="false" data-en="Share">分享</button>
+          <button type="button" data-scene="price" aria-pressed="false" data-en="Ledger">账本</button>
+          <button type="button" data-scene="dark" aria-pressed="false" data-en="Dark">深色</button>
+        </div>
       </div>
-      <a class="button black" href="https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg"><svg class="i"><use href="#apple"/></svg><span data-en="Download .dmg">下载 .dmg</span></a>
-    </div>
-    <div class="brew"><code>brew install --cask runezyq/tap/fill</code><button class="icon-btn copy" data-copy aria-label="复制安装命令" data-label="Copy command"><svg class="i"><use href="#copy"/></svg></button></div>
-    <p class="install-note" data-en="This release is ad hoc signed and has not been notarized by Apple. Verify the checksum. Keep a separate copy of your previous app and ledger before upgrading.">本版采用本机临时签名，未经 Apple 公证。请核对校验值。升级前请单独保存原应用和账本。</p>
-    <div class="related">
-      <a class="text-link" href="https://github.com/Runezyq/fill/releases/tag/v1.0.3"><span data-en="Changelog">更新日志</span><svg class="i ne"><use href="#arrow"/></svg></a>
-      <a class="text-link" href="https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg.sha256"><span data-en="SHA-256 file">SHA-256 校验文件</span><svg class="i ne"><use href="#arrow"/></svg></a>
-      <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/BUILD.md" data-href-en="https://github.com/Runezyq/fill/blob/main/docs/BUILD.en.md"><span data-en="Build from source">从源码构建</span><svg class="i ne"><use href="#arrow"/></svg></a>
-      <a class="text-link" href="https://github.com/Runezyq/fill/blob/main/docs/MIGRATION.md"><span data-en="Migration guide">迁移说明</span><svg class="i ne"><use href="#arrow"/></svg></a>
+
+      <figure class="stage-canvas scroll-zoom" data-scroll-zoom>
+        <div class="stage-tray">
+          <button id="open-shot" aria-haspopup="dialog" aria-controls="photo" aria-label="放大应用截图" data-label="Enlarge screenshot">
+            <img id="shot" src="assets/film/overview-zh.webp" alt="盏 · Fill 概览界面" width="1720" height="1240" decoding="async">
+            <span class="enlarge" aria-hidden="true"><svg class="i"><use href="#expand"/></svg></span>
+          </button>
+        </div>
+        <figcaption class="stage-caption">
+          <p id="shot-caption" role="status" data-en="Measured to the rim, quiet till reset.">满盏有数，静候回流。</p>
+        </figcaption>
+      </figure>
     </div>
   </section>
-  <section class="section faq" id="faq">
-    <h2 data-en="Before you start">使用前须知</h2>
-    <div class="qa">
-      <details>
-        <summary data-en="Supported tools">可以接入的编程助手</summary>
-        <p data-en="The Mac app reads local activity from tools such as Codex, Claude Code, Antigravity, Gemini CLI, Cursor, OpenCode and DeepSeek Harness. Each tool exposes different events and usage fields.">Mac 版可以接入 Codex、Claude Code、Antigravity、Gemini CLI、Cursor、OpenCode 和 DeepSeek Harness 等工具。每个工具可读到的事件、用量和额度范围不同。</p>
-      </details>
-      <details>
-        <summary data-en="Data and network access">本机统计和联网范围</summary>
-        <p data-en="Usage is calculated locally. The website uses sample data. Features such as exchange rates, update checks, cloud sync and account queries contact their respective services. GitHub publishing requires your confirmation.">用量在本机统计，网页演示只用模拟值。更新检查、汇率、云同步以及账号和额度查询会连接相应服务。发布 GitHub 卡片前需确认公开范围。</p>
-      </details>
-      <details>
-        <summary data-en="Estimates and actual charges">API 等值和实付的区别</summary>
-        <p data-en="It estimates what the measured tokens would cost at the selected model prices. Subscriptions, routing and provider discounts can change your bill. Check the amount your provider reports.">API 等值按模型单价和已记录的用量估算。订阅费、代理倍率、折扣都可能让账单与估算不同。实际支出请以服务商账单为准。</p>
-      </details>
-      <details>
-        <summary data-en="Shared quotas">家庭共享的统计范围</summary>
-        <p data-en="The Antigravity readout covers the whole shared pool. You can set a reminder for the weekly percentage used. The pool can’t identify any one member’s share.">Antigravity 返回的是整个共享池的额度。可以设置本周已用比例提醒，无法用这个数字反推某一位成员的用量。</p>
-      </details>
-      <details>
-        <summary data-en="Upgrading to 1.0.3">升级到 1.0.3</summary>
-        <p data-en="Keep a separate copy of your old app and ledger. Fill 1.0.3 keeps your existing ledger and archives; the in-app backup and restore entry has been removed since 1.0.2. If you need to restore a JSON backup, do it in the older version and check the result before upgrading.">升级前请单独保存原应用和账本。1.0.3 沿用现有账本，保留已有存档；应用内备份和恢复入口自 1.0.2 起已移除。如需从旧 JSON 恢复，请先在支持该格式的旧版完成并核对。</p>
-      </details>
+
+  <!-- 4. Minimal Menu Bar & Share Cards (All Draggable Liquid Glass Rails) -->
+  <section id="demo" class="band band-alabaster craft-band" aria-labelledby="demo-title">
+    <div class="container">
+      <div class="craft-split reveal">
+        <div class="craft-text">
+          <h2 id="demo-title" data-en="In your menu bar.">方寸之间</h2>
+          <div class="glass-rail" data-glass-rail="inspect" role="group" aria-label="切换示例状态" data-label="Switch state">
+            <span class="glass-lens" aria-hidden="true"></span>
+            <button type="button" id="inspect-live" aria-pressed="true" data-en="Normal">满盏</button>
+            <button type="button" id="inspect-fault" aria-pressed="false" data-en="Offline">异常</button>
+          </div>
+        </div>
+
+        <div class="inspector-card" aria-label="菜单栏预览" data-label="Menu bar preview">
+          <div class="menubar-mock">
+            <span class="mb-app"><span class="live-dot" id="mb-dot" aria-hidden="true"></span>Fill 盏</span>
+            <span class="mb-status" id="mb-status" data-en="Antigravity · 48%">Antigravity · 48%</span>
+          </div>
+          <div class="quota-list" id="quota-list"></div>
+          <div class="inspector-foot">
+            <span id="inspect-note" data-en="Local read-only.">本机只读</span>
+            <span class="mono">~/.fill/status.json</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="cards" class="share-block reveal" aria-labelledby="cards-title">
+        <div class="share-head">
+          <h2 id="cards-title" data-en="Light &amp; dark.">浅深双釉</h2>
+          <div class="glass-rail" data-glass-rail="cardTheme" role="group" aria-label="卡片外观" data-label="Card theme">
+            <span class="glass-lens" aria-hidden="true"></span>
+            <button type="button" data-card-theme="light" aria-pressed="true" data-en="Light">浅色</button>
+            <button type="button" data-card-theme="dark" aria-pressed="false" data-en="Dark">深色</button>
+          </div>
+        </div>
+
+        <div class="card-grid" id="card-grid" data-card-surface="light">
+          <figure class="card-slot">
+            <img id="card-stats" src="assets/sample-stats.svg" width="520" height="312" alt="Token 总量卡片示例" decoding="async">
+          </figure>
+          <figure class="card-slot">
+            <img id="card-daily" src="assets/sample-daily.svg" width="520" height="312" alt="30 天每日用量卡片示例" decoding="async">
+          </figure>
+        </div>
+
+        <details class="calc-drawer">
+          <summary data-en="API cost estimator">按 API 单价试算</summary>
+          <div class="calc-panel" aria-label="API 单价试算" data-label="API cost estimator">
+            <div class="calc-head">
+              <span data-en="Total">折算</span>
+              <output id="bill-total" class="mono">$3.20</output>
+            </div>
+            <div class="bill-grid">
+              <label for="qty0" data-en="Input">未缓存输入</label>
+              <input id="qty0" type="number" min="0" step="1000" value="800000">
+              <input id="price0" type="number" min="0" step="0.01" value="2">
+              <span class="bill-share mono" data-share>50%</span>
+              <label for="qty1" data-en="Cached">缓存输入</label>
+              <input id="qty1" type="number" min="0" step="1000" value="1000000">
+              <input id="price1" type="number" min="0" step="0.01" value="0.2">
+              <span class="bill-share mono" data-share>6%</span>
+              <label for="qty2" data-en="Output">输出</label>
+              <input id="qty2" type="number" min="0" step="1000" value="140000">
+              <input id="price2" type="number" min="0" step="0.01" value="10">
+              <span class="bill-share mono" data-share>44%</span>
+            </div>
+            <p class="calc-note" id="bill-note" data-en="Tokens &amp; USD per 1M.">Token 数与每百万美元单价。</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Ultra-Clean Download Band -->
+  <section id="install" class="band band-oatmeal install-band" aria-labelledby="install-title">
+    <div class="container">
+      <div class="install-box reveal">
+        <h2 id="install-title" data-en="Free, open source, local only.">免费开源，纯本地只读。</h2>
+        <div class="install-actions">
+          <a class="btn primary" href="https://github.com/Runezyq/fill/releases/download/v1.0.4/Fill-1.0.4-macOS-arm64.dmg" data-open-download>
+            <svg class="i" aria-hidden="true"><use href="#apple"/></svg>
+            <span data-en="Download DMG · 1.0.4">下载 DMG · 1.0.4</span>
+          </a>
+          <div class="brew-row">
+            <code>brew install --cask runezyq/tap/fill</code>
+            <button class="icon-btn copy-btn" data-copy-brew aria-label="复制 Homebrew 命令" data-label="Copy Homebrew command"><svg class="i"><use href="#copy"/></svg></button>
+          </div>
+        </div>
+        <div class="release-meta">
+          <span>macOS 14+ · Apple silicon</span>
+          <span>1.0.4 · Build 69</span>
+          <a href="https://github.com/Runezyq/fill/releases/download/v1.0.4/Fill-1.0.4-macOS-arm64.dmg.sha256">SHA-256</a>
+          <a href="https://github.com/Runezyq/fill/releases/tag/v1.0.4" data-en="Release notes">更新日志</a>
+          <span class="notice" data-en="Not yet notarized by Apple; allow once in Privacy &amp; Security.">未经 Apple 公证，首次打开请在「隐私与安全性」中允许。</span>
+        </div>
+      </div>
     </div>
   </section>
 </main>
-<dialog id="film" aria-labelledby="film-title">
-  <div class="film-bar">
-    <h2 id="film-title" data-en="Fill · In your menu bar">盏 · 菜单栏里的余量</h2>
-    <button class="icon-btn dismiss" aria-label="关闭短片" data-label="Close film" autofocus><svg class="i"><use href="#close"/></svg></button>
+
+<footer class="foot">
+  <div class="container foot-inner">
+    <div class="foot-left">
+      <a class="brand" href="https://runezyq.github.io/fill/"><span>Fill 盏</span></a>
+      <p class="credit" data-en="Score: Broke For Free · “Night Owl” (CC BY 3.0)">配乐：Broke For Free · 《Night Owl》（CC BY 3.0）</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/Runezyq/fill">GitHub</a>
+      <a href="https://github.com/Runezyq/fill/releases/tag/v1.0.4" data-en="Releases">版本</a>
+      <a href="https://github.com/Runezyq/fill/issues" data-en="Issues">反馈</a>
+    </div>
   </div>
-  <video controls playsinline preload="none" width="1280" height="720" aria-describedby="film-title" aria-label="盏 · Fill 介绍短片，48 秒" data-label="Introducing Fill, 48 seconds"></video>
-  <div class="film-info">
-    <details>
-      <summary data-en="Scene guide">短片内容</summary>
-      <ol>
-        <li data-en="04s · Check Codex tasks and the five-hour and weekly limits for Antigravity.">04 秒 · 从菜单栏看 Codex 的任务和 Antigravity 的两个额度窗口。</li>
-        <li data-en="12s · Compare 30 days of usage by tokens, then by estimated API cost.">12 秒 · 在概览看过去 30 天的用量，再切换到 API 等值。</li>
-        <li data-en="22s · In Sources, 152.2M of 157.5M tokens have a price. The remaining 5.3M still count toward usage.">22 秒 · 在「读数来源」核对计价范围。约 1.575 亿 Token 中有 525 万只计入用量。</li>
-        <li data-en="29s · Preview both GitHub cards at phone width. Embed either card or both on your profile.">29 秒 · 按手机宽度预览 GitHub 卡片，选择在主页引用其中一张或两张。</li>
-      </ol>
-      <p class="credit" data-en="Chopin, Cello Sonata in G minor, Op. 65, III. Largo · Christopher Harding and Yeonjin Kim">肖邦《G 小调大提琴奏鸣曲》第三乐章 · Christopher Harding、Yeonjin Kim 演奏</p>
-    </details>
-    <a class="film-link" href="assets/film/fill-zh.mp4" data-href-en="assets/film/fill-en.mp4" data-en="Open video">单独打开视频</a>
-  </div>
-</dialog>
-<dialog id="photo" aria-label="应用截图" data-label="App screenshot">
-  <button class="icon-btn dismiss" aria-label="关闭截图" data-label="Close screenshot" autofocus><svg class="i"><use href="#close"/></svg></button>
-  <img width="2010" height="1520" alt="">
-</dialog>
-<dialog id="studio" aria-label="交互预览" data-label="Interactive preview">
-  <div class="studio-top">
-    <span data-en="Fill · Sample data">Fill · 示例数据</span>
-    <button class="dismiss glass" aria-label="关闭预览" data-label="Close preview" autofocus><svg class="i"><use href="#close"/></svg></button>
-  </div>
-  <div class="stage"></div>
-</dialog>
-<footer class="wrap">
-  <a href="#start" class="brand"><img src="assets/app-icon.png" width="30" height="30" alt=""><span>盏 <i>Fill</i></span></a>
-  <span>© 2026 Fill</span>
-  <div><a href="#faq" data-en="FAQ">常见问题</a><a href="https://github.com/Runezyq/fill">GitHub</a><a href="https://github.com/Runezyq/fill/issues" data-en="Feedback">反馈</a><a href="https://github.com/Runezyq/homebrew-tap">Homebrew</a></div>
 </footer>
-<dialog class="glass" id="download" aria-labelledby="download-title">
-  <button class="icon-btn dismiss" aria-label="关闭" data-label="Close" autofocus><svg class="i"><use href="#close"/></svg></button>
-  <img src="assets/app-icon.png" alt="" height="64" width="64">
-  <h2 id="download-title" data-en="Download Fill for Mac">下载盏 · Fill</h2>
-  <p data-en="1.0.3 · Build 50">1.0.3 · Build 50</p>
-  <p data-en="Apple silicon · macOS 14 or later · 12.5 MB">Apple 芯片 · macOS 14 及以上 · 12.5 MB</p>
-  <p class="advice" data-en="Ad hoc signed. This release has not been notarized by Apple. Check the digest on the release page. Before upgrading, keep a separate copy of your previous app and ledger.">本版采用本机临时签名，未经 Apple 公证。请从发行页核对校验值。升级前请单独保存原应用和账本。</p>
-  <a class="button black" href="https://github.com/Runezyq/fill/releases/download/v1.0.3/Fill-1.0.3-macOS-arm64.dmg"><svg class="i"><use href="#apple"/></svg><span data-en="Download .dmg">下载 .dmg</span></a>
-  <a class="button outline" href="#install" data-install data-en="Homebrew, checksum &amp; source">Homebrew、校验值与源码</a>
+
+<dialog id="film" class="media-dialog" aria-labelledby="film-title">
+  <div class="dialog-bar">
+    <span id="film-title" data-en="Fill · 0:17">盏 · Fill · 0:17</span>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="关闭" data-label="Close"><svg class="i"><use href="#close"/></svg></button>
+  </div>
+  <video id="film-player" data-src-zh="assets/film/fill-zh.mp4" data-src-en="assets/film/fill-en.mp4" poster="assets/film/poster-zh.jpg" controls preload="none" playsinline></video>
 </dialog>
-<dialog id="lightbox" aria-label="卡片大图" data-label="Full-size card">
-  <button class="icon-btn dismiss" aria-label="关闭" data-label="Close" autofocus><svg class="i"><use href="#close"/></svg></button>
-  <img id="full-image" width="500" height="312" alt="">
+
+<dialog id="photo" class="media-dialog" aria-labelledby="photo-title">
+  <div class="dialog-bar">
+    <span id="photo-title" data-en="Fill">盏 · Fill</span>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="关闭" data-label="Close"><svg class="i"><use href="#close"/></svg></button>
+  </div>
+  <img id="photo-img" src="assets/film/overview-zh.webp" alt="盏 · Fill 界面大图">
 </dialog>
-<div id="toast" role="status"></div>
 </body>
 </html>

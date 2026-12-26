@@ -19,7 +19,6 @@ struct CodexDashboard: View {
     @Environment(GeminiCLIMonitorStore.self) private var geminiCLI
     @Environment(CursorMonitorStore.self) private var cursorMonitor
     @Environment(AgentBridgeMonitorStore.self) private var agentBridge
-    @Environment(CustomAgentPluginStore.self) private var customPlugins
     @Environment(TelemetryHub.self) private var telemetryHub
     @Environment(AgentVisibilityPreferences.self) private var agentVisibility
     @Environment(NotificationService.self) private var notifications
@@ -35,60 +34,77 @@ struct CodexDashboard: View {
 
     @State private var showsConnections = false
     @State private var showOtherUsage = false
-    @AppStorage("features.pro-workspace.enabled.v1") private var calendarEnabled = true
-    @Environment(\.fillJumpToTab) private var jumpToTab
+    @State private var progressCopied = false
 
     var body: some View {
         let phase = telemetryHub.progress.activeTaskState?.phase
         let needsAttention = phase == .waitingForApproval || phase == .waitingForInput
         ScrollViewReader { proxy in
-            WorkspacePane {
-                WorkspacePageMasthead(
-                    page: 4,
-                    title: selectedPane == "trends" ? "额度趋势" : "实时活动",
-                    subtitle: selectedPane == "trends"
-                        ? "按周期回看各窗口剩余额度与消耗节律"
-                        : (telemetryHub.progress.isActive ? telemetryHub.progress.sourceHeadline + " · " + telemetryHub.progress.activityStepLabel : "正在执行的任务与审批提醒"),
-                    active: telemetryHub.progress.isActive,
-                    attention: needsAttention
-                ) {
+            FixedWorkspacePane(headerHeight: 34) {
+                WorkspaceActionStrip {
+                    HStack(spacing: 8) {
+                        ContinuumPulseDot(
+                            color: needsAttention ? BrandPalette.quotaCritical : (telemetryHub.progress.isActive ? BrandPalette.signal : Color.secondary.opacity(0.45)),
+                            active: telemetryHub.progress.isActive,
+                            dotSize: 7
+                        )
+                        if selectedPane == "trends" {
+                            Text("额度趋势 · 按周期回看余量与消耗")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(BrandPalette.ink)
+                                .lineLimit(1)
+                        } else if telemetryHub.progress.isActive {
+                            Text(verbatim: "\(telemetryHub.progress.sourceHeadline) · \(telemetryHub.progress.activityStepLabel)")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(needsAttention ? BrandPalette.quotaCritical : BrandPalette.ink)
+                                .lineLimit(1)
+                        } else {
+                            Text("当前待命 · 监听本机编码会话")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                } trailing: {
                     Button {
                         selectedPane = selectedPane == "realtime" ? "trends" : "realtime"
                     } label: {
                         Text(selectedPane == "realtime" ? "额度趋势" : "返回任务")
                     }.buttonStyle(ContinuumGlassButtonStyle(size: .small)).accessibilityIdentifier("codex.pane")
-                    if calendarEnabled {
-                        Button { jumpToTab?(5) } label: { Label("算力日历", systemImage: "calendar") }
-                            .buttonStyle(ContinuumGlassButtonStyle(size: .small)).accessibilityIdentifier("sidebar.availability-calendar")
-                    }
                     headerActions
                 }
-            } content: { width in
-                VStack(alignment: .leading, spacing: 20) {
-                    Color.clear.frame(height: 0).id("codex.top").padding(.bottom, -20)
-                    ZStack(alignment: .topLeading) {
-                        if selectedPane == "trends" {
-                            CodexQuotaTrendsView()
-                                .id("pane.trends")
-                                .transition(FillMotion.paneTransition(forward: true, reduceMotion: reduceMotion))
-                        } else {
-                            PageSnapshot(refreshID: sourceFilter, read: activitySnapshot) { snapshot in
-                                PageTimeline(interval: ActivityTrace.slotDuration, until: snapshot.expires) { tick in
-                                    realtimeContent(width: width, readout: snapshot.project(at: max(snapshot.observed, tick)))
-                                }
+            } content: { width, height in
+                ZStack(alignment: .topLeading) {
+                    if selectedPane == "trends" {
+                        CodexQuotaTrendsView(width: width, height: height)
+                            .frame(width: width, height: height, alignment: .topLeading)
+                            .id("pane.trends")
+                            .transition(FillMotion.paneTransition(forward: true, reduceMotion: reduceMotion))
+                    } else {
+                        PageSnapshot(refreshID: sourceFilter, read: activitySnapshot) { snapshot in
+                            PageTimeline(interval: ActivityTrace.slotDuration, until: snapshot.expires) { tick in
+                                realtimeContent(width: width, height: height, readout: snapshot.project(at: max(snapshot.observed, tick)))
                             }
-                            .id("pane.realtime")
-                            .transition(FillMotion.paneTransition(forward: false, reduceMotion: reduceMotion))
                         }
+                        .id("pane.realtime")
+                        .transition(FillMotion.paneTransition(forward: false, reduceMotion: reduceMotion))
                     }
-                    .animation(FillMotion.page(reduceMotion: reduceMotion), value: selectedPane)
                 }
+                .frame(width: width, height: height, alignment: .topLeading)
+                .animation(FillMotion.page(reduceMotion: reduceMotion), value: selectedPane)
             }
             .onChange(of: notifications.codexNavigation.presentationRevision) { _, _ in presentRequestedDestination(proxy) }
             .onPageActivity(initial: true) { active in
                 if active { presentRequestedDestination(proxy) }
                 else { showingQuotaAlerts = false }
             }
+            #if DEBUG
+            .onAppear {
+                if Bundle.main.bundleIdentifier == "app.fill.quota.localrun" {
+                    selectedPane = ProcessInfo.processInfo.environment["FILL_PREVIEW_SUBTAB"] == "trends" ? "trends" : "realtime"
+                }
+            }
+            #endif
         }
         .accessibilityIdentifier("codex.dashboard")
         .workspaceSheet(isPresented: $showingQuotaAlerts) { CodexQuotaAlertSettingsView() }
@@ -170,47 +186,477 @@ struct CodexDashboard: View {
                                 events: events, expires: last.addingTimeInterval(ActivityTrace.period))
     }
 
-    private func realtimeContent(width: CGFloat, readout: RealtimeReadout) -> some View {
+    private func realtimeContent(width: CGFloat, height: CGFloat, readout: RealtimeReadout) -> some View {
         let now = readout.now
+        let deckWidth = width
+        let usableW = max(1, deckWidth - 1)
+        let leftW = usableW * 0.40
+        let rightW = usableW - leftW
         let liveItems = readout.liveItems
-
-        return VStack(alignment: .leading, spacing: 18) {
-            activityHeader(readout, width: width)
-
-            if agentVisibility.isEnabled(.codex), let issue = monitor.issue { issueBanner("Codex：\(issue)") }
-            if agentVisibility.isEnabled(.claudeCode), let claudeIssue = claudeCode.issue { issueBanner("Claude Code：\(claudeIssue)") }
-
-            if !liveItems.isEmpty || sourceFilter != .all {
-                liveSection(items: liveItems, now: now, width: width)
-            } else if monitor.isConnecting || antigravity.isConnecting || claudeCode.isConnecting {
-                ContinuumCard {
-                    ProgressView("正在读取实时状态…")
-                        .frame(maxWidth: .infinity)
-                        .padding(24)
-                }
-            } else if monitor.directory == nil && antigravity.directory == nil && claudeCode.directory == nil &&
-                        geminiCLI.directory == nil && cursorMonitor.directory == nil && telemetryHub.thirdPartyReports.isEmpty {
-                connectionHint
+        let allItems = Array((liveItems + readout.historyItems).prefix(16))
+        let activeCount = liveItems.filter { [.running, .waitingForApproval, .waitingForInput].contains($0.phase(at: now)) }.count
+        let connectedSources = [
+            antigravity.hasHealthyLog,
+            monitor.hasHealthyLog,
+            claudeCode.hasHealthyLog,
+            geminiCLI.hasHealthyLog,
+            cursorMonitor.hasHealthyLog
+        ].filter { $0 }.count + telemetryHub.thirdPartyReports.count
+        let since30m = now.addingTimeInterval(-ActivityTrace.period)
+        let sourceCounts30m: [(String, Int)] = {
+            var dict: [String: Int] = [:]
+            for item in allItems {
+                let c = item.recordedEvents.filter { $0.timestamp > since30m && $0.timestamp <= now }.count
+                if c > 0 { dict[item.source.displayName, default: 0] += c }
             }
+            return dict.sorted { $0.value > $1.value }
+        }()
+        let selectedItem = resolvedSelection(in: allItems)
+        let issueText: String? = {
+            if agentVisibility.isEnabled(.codex), let issue = monitor.issue { return "Codex：\(issue)" }
+            if agentVisibility.isEnabled(.claudeCode), let issue = claudeCode.issue { return "Claude Code：\(issue)" }
+            return nil
+        }()
+        let stageH = max(320, height - (issueText == nil ? 0 : 40))
 
-            ContinuumCard(padding: 16, cornerRadius: 18) {
-                VStack(spacing: 0) {
-                    if !readout.historyItems.isEmpty {
-                        collapsedHistorySection(readout.historyItems, now: now)
-                        Divider().padding(.vertical, 10)
+        return VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: FillDesignTokens.space4) {
+                if let issueText {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.circle.fill").font(.caption).foregroundStyle(BrandPalette.quotaTight)
+                        Text(verbatim: issueText).font(.caption).foregroundStyle(BrandPalette.quotaTight).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
-                    sourceConnections(readout.progress)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(BrandPalette.quotaTight.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-            }
-            if !telemetryHub.thirdPartyReports.isEmpty {
-                DisclosureGroup("更多 Agent 用量", isExpanded: $showOtherUsage) {
-                PageTimeline(interval: 20) { date in
-                    VStack(spacing: 12) {
-                        ForEach(telemetryHub.thirdPartyReports) { report in
-                            AgentBridgeUsageView(report: report, now: date)
+
+                // ONE Unified Hairline-Split Master-Detail Surface (Zero 3x Session Duplication!)
+                HStack(alignment: .top, spacing: 0) {
+                    // Left 42%: Session List
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 6) {
+                            Text("会话")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(BrandPalette.ink)
+                            Text(verbatim: activeCount > 0 ? "\(activeCount) 进行 · 共 \(allItems.count)" : "\(allItems.count) 条")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
+                        }
+
+                        if visibleFilterItems.count > 2 || sourceFilter != .all {
+                            CohesiveSegmentedBar(items: visibleFilterItems, selection: $sourceFilter, expandsHorizontally: true, compact: true)
+                        }
+
+                        Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                        if allItems.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("暂无进行中或近期记录")
+                                    .font(.callout.weight(.medium)).foregroundStyle(BrandPalette.ink)
+                                Text("启动本机 Agent 后，这里会自动显示实时会话。")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        } else {
+                            AdaptiveListBox(minRow: 44, maxRow: 56, spacing: 4) {
+                                ForEach(allItems) { item in
+                                    unifiedSessionListRow(item: item, selected: selectedItem?.id == item.id, now: now)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }
                     }
+                    .padding(FillDesignTokens.space5)
+                    .frame(width: leftW, height: stageH, alignment: .topLeading)
+
+                    Rectangle()
+                        .fill(BrandPalette.hairline())
+                        .frame(width: 1, height: stageH)
+
+                    // Right 58%: Single Authoritative Session Detail + Compact 30m Rhythm Strip
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let selectedItem {
+                            ScrollView(.vertical, showsIndicators: false) {
+                                CodexSessionDetailCard(item: selectedItem, now: now, reduceMotion: reduceMotion, embedded: true)
+                                    .id(selectedItem.id)
+                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                            }
+                            .scrollBounceBehavior(.basedOnSize)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("选择一条会话")
+                                    .font(.callout.weight(.medium))
+                                    .foregroundStyle(BrandPalette.ink)
+                                Text("右侧会展示当前执行阶段、工作区与最近动作。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        }
+
+                        Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            ActivityMatrix(trace: readout.trace, now: readout.now)
+                                .frame(height: 70)
+                                .clipped()
+                            HStack(spacing: 8) {
+                                if sourceCounts30m.isEmpty {
+                                    Text("近 30 分钟静默 · \(connectedSources) 个来源已连")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                } else {
+                                    ForEach(sourceCounts30m.prefix(4), id: \.0) { pair in
+                                        Text(verbatim: "\(pair.0) \(pair.1)")
+                                            .font(.caption2.weight(.medium).monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text("· \(connectedSources) 来源")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
+                                Spacer(minLength: 0)
+                                Button(progressCopied ? "已复制进度" : "发给 Bot") {
+                                    if QuotaResetAgentBridge.copyLiveProgressForPersonalAgent() {
+                                        progressCopied = true
+                                        Task { @MainActor in
+                                            try? await Task.sleep(for: .seconds(2))
+                                            progressCopied = false
+                                        }
+                                    }
+                                }
+                                .buttonStyle(ContinuumGlassButtonStyle(size: .small))
+                            }
+                        }
+                    }
+                    .padding(FillDesignTokens.space5)
+                    .frame(width: rightW, height: stageH, alignment: .topLeading)
                 }
+                .frame(width: deckWidth, height: stageH, alignment: .topLeading)
+                .background { ReadingSurface(radius: InstrumentMetrics.stageRadius, emphasized: true) }
+                .accessibilityIdentifier("codex.quota")
+            }
+            .frame(width: deckWidth, alignment: .topLeading)
+
+            Spacer(minLength: 0)
+        }
+        .frame(width: width, height: height, alignment: .top)
+    }
+
+    private func activityHeroBand(
+        readout: RealtimeReadout,
+        activeCount: Int,
+        totalSessions: Int,
+        connectedSources: Int
+    ) -> some View {
+        let active = readout.liveItems.filter { [.running, .waitingForApproval, .waitingForInput].contains($0.phase(at: readout.now)) }
+        let attention = active.first { $0.phase(at: readout.now) != .running }
+        let item = attention ?? active.first
+        let phase = item?.phase(at: readout.now)
+        let lastEvent = item?.recordedEvents.last
+        let stage = lastEvent?.kind.capsuleLabel
+        let label = phase == .running ? (stage ?? "运行中") : DashboardTaskLabels.phase(phase ?? .quiet)
+        let isAttention = attention != nil
+        let stageValue: LiveExecutionStageStrip.Stage = {
+            if isAttention { return .review }
+            switch lastEvent?.kind {
+            case .fileChange: return .edit
+            case .command, .tool: return .execute
+            case .message, .completed: return .review
+            default: return .analyze
+            }
+        }()
+        let issueText: String? = {
+            if agentVisibility.isEnabled(.codex), let issue = monitor.issue { return "Codex：\(issue)" }
+            if agentVisibility.isEnabled(.claudeCode), let issue = claudeCode.issue { return "Claude Code：\(issue)" }
+            return nil
+        }()
+
+        return VStack(alignment: .leading, spacing: 10) {
+            if let issueText {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill").font(.caption).foregroundStyle(BrandPalette.quotaTight)
+                    Text(verbatim: issueText).font(.caption).foregroundStyle(BrandPalette.quotaTight).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(BrandPalette.quotaTight.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+
+            HStack(spacing: 8) {
+                if let item {
+                    ToolMark(id: item.source.rawValue, size: 20)
+                    Text(verbatim: item.source.displayName).font(.callout.weight(.semibold)).foregroundStyle(BrandPalette.ink)
+                    if active.count > 1 {
+                        Text("· \(active.count) 项进行中").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 6)
+                    if !item.source.isThirdParty {
+                        Button {
+                            HostAppActivator.activate(source: item.source)
+                        } label: {
+                            Label(isAttention ? "立即处理" : "切到窗口", systemImage: "arrow.up.forward")
+                        }
+                        .buttonStyle(ContinuumGlassButtonStyle(prominent: isAttention, size: .small))
+                    }
+                } else {
+                    ContinuumPulseDot(color: Color.secondary.opacity(0.45), active: false, dotSize: 6)
+                    Text("实时工作台").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    Spacer(minLength: 6)
+                    if let latest = readout.latest, let date = latest.lastActivityAt {
+                        Text("最近 · \(latest.source.displayName) \(date.formatted(.relative(presentation: .numeric)))")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.tertiary).lineLimit(1)
+                    }
+                }
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(verbatim: AppLocalization.localize(item == nil ? "当前空闲" : label))
+                    .font(.system(size: 26, weight: .semibold, design: .default))
+                    .foregroundStyle(isAttention ? BrandPalette.quotaCritical : BrandPalette.ink)
+                    .lineLimit(1)
+                if let item {
+                    Text(verbatim: item.title == "Codex 会话" ? AppLocalization.localize(item.title) : item.title)
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+
+            LiveExecutionStageStrip(
+                currentStage: stageValue,
+                needsAttention: isAttention,
+                stepCount: item?.recordedEvents.count ?? 0,
+                startedAt: item?.startedAt,
+                compact: false
+            )
+
+            CraftMetricStrip(items: [
+                .init("运行态", value: activeCount > 0 ? "\(activeCount) 项进行" : PorcelainCopy.activityStandby(active: false, english: AppLocalization.isEnglish()),
+                      tone: activeCount > 0 ? BrandPalette.ink : .secondary),
+                .init("近 30 分钟", value: "\(readout.trace.total) 次", tone: BrandPalette.ink),
+                .init("近期会话", value: "\(totalSessions) 条", tone: BrandPalette.ink),
+                .init("已连来源", value: "\(connectedSources) 个", tone: BrandPalette.ink)
+            ])
+        }
+        .accessibilityIdentifier("codex.quota")
+    }
+
+    private func unifiedSessionListRow(item: UnifiedTaskItem, selected: Bool, now: Date) -> some View {
+        let phase = item.phase(at: now)
+        let isLive = [.running, .waitingForApproval, .waitingForInput].contains(phase)
+        let needsAttention = phase == .waitingForApproval || phase == .waitingForInput
+        return Button {
+            withAnimation(FillMotion.selection(reduceMotion: reduceMotion)) {
+                selectedID = item.id
+            }
+        } label: {
+            HStack(spacing: 8) {
+                ToolMark(id: item.source.rawValue, size: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: item.title == "Codex 会话" ? AppLocalization.localize(item.title) : item.title)
+                        .font(.caption.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(BrandPalette.ink)
+                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(needsAttention ? BrandPalette.quotaCritical : (isLive ? BrandPalette.ink : Color.secondary.opacity(0.35)))
+                            .frame(width: 5, height: 5)
+                        Text(LocalizedStringKey(DashboardTaskLabels.phase(phase, source: item.source)))
+                            .font(.caption2)
+                            .foregroundStyle(needsAttention ? BrandPalette.quotaCritical : .secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let date = item.lastActivityAt {
+                    Text(date, style: .relative)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(selected ? Color.primary.opacity(0.08) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private struct SourceRowEntry: Identifiable {
+        let id: String
+        let toolID: String
+        let name: String
+        let connected: Bool
+        let activeCount: Int
+        let trailing: String
+        let action: (() -> Void)?
+    }
+
+    private func sourceConnectionsRows(_ progress: DevLiveProgressSnapshot, now: Date) -> some View {
+        var rows: [SourceRowEntry] = []
+        if agentVisibility.isEnabled(.antigravity) {
+            rows.append(.init(
+                id: "antigravity", toolID: "antigravity", name: "Antigravity",
+                connected: antigravity.hasHealthyLog, activeCount: progress.antigravityActiveCount,
+                trailing: antigravity.snapshot.map { WorkspaceUsageLabel.time($0.scannedAt, now: now) } ?? "未连接"
+            ) {
+                if antigravity.directory == nil { Task { await antigravity.connectAutomatically() } }
+                else { antigravity.chooseDirectory() }
+            })
+        }
+        if agentVisibility.isEnabled(.codex) {
+            rows.append(.init(
+                id: "codex", toolID: "codex", name: "Codex",
+                connected: monitor.hasHealthyLog, activeCount: progress.codexActiveCount,
+                trailing: monitor.snapshot.map { WorkspaceUsageLabel.time($0.scannedAt, now: now) } ?? "未连接"
+            ) {
+                if monitor.directory == nil { Task { await monitor.connectAutomatically() } }
+                else { monitor.chooseDirectory() }
+            })
+        }
+        if agentVisibility.isEnabled(.claudeCode) {
+            rows.append(.init(
+                id: "claudeCode", toolID: "claudeCode", name: "Claude Code",
+                connected: claudeCode.hasHealthyLog, activeCount: progress.claudeCodeActiveCount,
+                trailing: claudeCode.snapshot.map { WorkspaceUsageLabel.time($0.scannedAt, now: now) } ?? "未连接"
+            ) {
+                if claudeCode.directory == nil { Task { await claudeCode.connectAutomatically() } }
+                else { claudeCode.chooseDirectory() }
+            })
+        }
+        if agentVisibility.isEnabled(.geminiCLI) {
+            rows.append(.init(
+                id: "geminiCLI", toolID: "geminiCLI", name: "Gemini CLI",
+                connected: geminiCLI.hasHealthyLog, activeCount: progress.geminiCLIActiveCount,
+                trailing: geminiCLI.snapshot.map { WorkspaceUsageLabel.time($0.lastUpdatedAt, now: now) } ?? "未连接"
+            ) {
+                if geminiCLI.directory == nil { Task { await geminiCLI.connectAutomatically() } }
+                else { geminiCLI.chooseDirectory() }
+            })
+        }
+        if agentVisibility.isEnabled(.cursor) {
+            rows.append(.init(
+                id: "cursor", toolID: "cursor", name: "Cursor",
+                connected: cursorMonitor.hasHealthyLog, activeCount: progress.cursorActiveCount,
+                trailing: cursorMonitor.snapshot.map { WorkspaceUsageLabel.time($0.lastUpdatedAt, now: now) } ?? "未连接"
+            ) {
+                if cursorMonitor.directory == nil { Task { await cursorMonitor.connectAutomatically() } }
+                else { cursorMonitor.chooseDirectory() }
+            })
+        }
+        for report in telemetryHub.thirdPartyReports {
+            let todayText: String = {
+                if let today = report.usage(for: now) {
+                    return AgentBridgeUsageLabels.compactTokensAndRequests(today)
+                }
+                return "本机未提供额度"
+            }()
+            rows.append(.init(
+                id: "bridge-\(report.id)", toolID: report.source.rawValue, name: report.displayName,
+                connected: true, activeCount: report.activeSessions(at: now).count,
+                trailing: todayText, action: nil
+            ))
+        }
+
+        return FlexRowsLayout(minRow: 34, maxRow: 56, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { idx, entry in
+                VStack(spacing: 0) {
+                    if idx > 0 {
+                        Rectangle().fill(BrandPalette.hairline()).frame(height: 1)
+                    }
+                    Button {
+                        entry.action?()
+                    } label: {
+                        HStack(spacing: 8) {
+                            ToolMark(id: entry.toolID, size: 18)
+                            Text(verbatim: entry.name)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(BrandPalette.ink)
+                                .lineLimit(1)
+                            Circle()
+                                .fill(entry.connected ? BrandPalette.ink : Color.secondary.opacity(0.32))
+                                .frame(width: 5.5, height: 5.5)
+                            if entry.activeCount > 0 {
+                                Text("\(entry.activeCount)")
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(BrandPalette.pillActiveInk)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(BrandPalette.pillActiveFill, in: Capsule())
+                            }
+                            Spacer(minLength: 4)
+                            Text(verbatim: AppLocalization.localize(entry.trailing))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(entry.action == nil)
+                }
+            }
+        }
+    }
+
+    private func activityMetricTile(title: String, value: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(LocalizedStringKey(title))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(verbatim: value)
+                .font(.headline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background { ReadingSurface(radius: 14) }
+    }
+
+    private func sourceConnectionsFlat(_ progress: DevLiveProgressSnapshot) -> some View {
+        SourceFlow(spacing: 7) {
+            if agentVisibility.isEnabled(.antigravity) {
+                heroSourceChip(name: "Antigravity", connected: antigravity.hasHealthyLog, count: progress.antigravityActiveCount) {
+                    if antigravity.directory == nil { Task { await antigravity.connectAutomatically() } }
+                    else { antigravity.chooseDirectory() }
+                }
+            }
+            if agentVisibility.isEnabled(.codex) {
+                heroSourceChip(name: "Codex", connected: monitor.hasHealthyLog, count: progress.codexActiveCount) {
+                    if monitor.directory == nil { Task { await monitor.connectAutomatically() } }
+                    else { monitor.chooseDirectory() }
+                }
+            }
+            if agentVisibility.isEnabled(.claudeCode) {
+                heroSourceChip(name: "Claude Code", connected: claudeCode.hasHealthyLog, count: progress.claudeCodeActiveCount) {
+                    if claudeCode.directory == nil { Task { await claudeCode.connectAutomatically() } }
+                    else { claudeCode.chooseDirectory() }
+                }
+            }
+            if agentVisibility.isEnabled(.geminiCLI) {
+                heroSourceChip(name: "Gemini CLI", connected: geminiCLI.hasHealthyLog, count: progress.geminiCLIActiveCount) {
+                    if geminiCLI.directory == nil { Task { await geminiCLI.connectAutomatically() } }
+                    else { geminiCLI.chooseDirectory() }
+                }
+            }
+            if agentVisibility.isEnabled(.cursor) {
+                heroSourceChip(name: "Cursor", connected: cursorMonitor.hasHealthyLog, count: progress.cursorActiveCount) {
+                    if cursorMonitor.directory == nil { Task { await cursorMonitor.connectAutomatically() } }
+                    else { cursorMonitor.chooseDirectory() }
                 }
             }
         }
@@ -344,17 +790,6 @@ struct CodexDashboard: View {
                                    count: progress.cursorActiveCount) {
                         if cursorMonitor.directory == nil { Task { await cursorMonitor.connectAutomatically() } }
                         else { Task { await cursorMonitor.refresh() } }
-                    }
-                }
-                ForEach(customPlugins.plugins.filter(\.enabled)) { plugin in
-                    let status = customPlugins.statuses[plugin.id]
-                    heroSourceChip(
-                        name: plugin.name,
-                        symbol: plugin.symbol,
-                        connected: status?.exists == true,
-                        count: (status?.isLive == true) ? 1 : 0
-                    ) {
-                        Task { await customPlugins.refreshStatuses() }
                     }
                 }
                 }.padding(.top, 8)
@@ -528,22 +963,22 @@ struct CodexDashboard: View {
     private var visibleFilterItems: [CohesiveSegmentedBar<LiveSourceFilter>.Item] {
         var items: [CohesiveSegmentedBar<LiveSourceFilter>.Item] = [.init(.all, title: "全部")]
         if agentVisibility.isEnabled(.antigravity) {
-            items.append(.init(.antigravity, title: "Antigravity", symbol: "sparkles"))
+            items.append(.init(.antigravity, title: "AGY"))
         }
         if agentVisibility.isEnabled(.codex) {
-            items.append(.init(.codex, title: "Codex", symbol: "terminal"))
+            items.append(.init(.codex, title: "Codex"))
         }
         if agentVisibility.isEnabled(.claudeCode) {
-            items.append(.init(.claudeCode, title: "Claude", symbol: "chevron.left.forwardslash.chevron.right"))
+            items.append(.init(.claudeCode, title: "Claude"))
         }
         if agentVisibility.isEnabled(.geminiCLI) {
-            items.append(.init(.geminiCLI, title: "Gemini", symbol: "command"))
+            items.append(.init(.geminiCLI, title: "Gemini"))
         }
         if agentVisibility.isEnabled(.cursor) {
-            items.append(.init(.cursor, title: "Cursor", symbol: "cursorarrow.rays"))
+            items.append(.init(.cursor, title: "Cursor"))
         }
         if !telemetryHub.thirdPartyReports.isEmpty || sourceFilter == .thirdParty {
-            items.append(.init(.thirdParty, title: "第三方", symbol: "puzzlepiece.extension"))
+            items.append(.init(.thirdParty, title: "第三方"))
         }
         return items
     }
@@ -620,12 +1055,12 @@ private struct ActivityMatrix: View {
                     } else { hovered = nil }
                 }
             }
-            .frame(height: 66)
+            .frame(minHeight: 54, maxHeight: .infinity)
             HStack {
                 Text(now.addingTimeInterval(-ActivityTrace.period), style: .time)
                 Spacer()
                 Text("现在")
-            }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
         }
         .help("最近会话中已记录的活动。每格 30 秒，悬停可查看该时段的记录数。")
         .accessibilityElement(children: .ignore)

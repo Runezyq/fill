@@ -359,4 +359,206 @@ final class AntigravityTelemetryTests: XCTestCase {
         XCTAssertNil(AntigravityLogReader.parseTimestamp("1970-01-01T00:00:00Z"))
         XCTAssertNotNil(AntigravityLogReader.parseTimestamp("2026-12-13T04:36:52.123Z"))
     }
+
+    func testMergesDesktopAndCLIRootsPrefersRunningPhaseAndDeduplicatesTokens() async throws {
+        let desktopDir = FileManager.default.temporaryDirectory.appendingPathComponent("fill-agy-desk-\(UUID().uuidString)", isDirectory: true)
+        let cliDir = FileManager.default.temporaryDirectory.appendingPathComponent("fill-agy-cli-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: desktopDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: cliDir, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: desktopDir)
+            try? FileManager.default.removeItem(at: cliDir)
+        }
+
+        let now = try XCTUnwrap(AntigravityLogReader.parseTimestamp("2026-12-23T11:22:30.000Z"))
+        let desktopDB = desktopDir.appendingPathComponent("conversation_summaries.db")
+        let cliDB = cliDir.appendingPathComponent("conversation_summaries.db")
+        // Desktop mirror marks the CLI session as IDLE while CLI marks it RUNNING
+        try createFixtureDB(at: desktopDB, rows: [
+            ("conv-live-cli", "CLI Live Session", 81, "2026-12-23 11:22:36+00:00", "[\"file:///Users/demo/project\"]", "CASCADE_RUN_STATUS_IDLE", 0, 0)
+        ])
+        try createFixtureDB(at: cliDB, rows: [
+            ("conv-live-cli", "CLI Live Session", 80, "2026-12-23 11:22:28+00:00", "[\"file:///Users/demo/project\"]", "CASCADE_RUN_STATUS_RUNNING", 1, 0)
+        ])
+
+        // CLI transcript has active tool call + tokens; desktop has another session
+        let cliLogDir = cliDir.appendingPathComponent("brain/conv-live-cli/.system_generated/logs", isDirectory: true)
+        try FileManager.default.createDirectory(at: cliLogDir, withIntermediateDirectories: true)
+        let cliLine = """
+        {"type":"PLANNER_RESPONSE","created_at":"2026-12-23T11:22:28.000Z","model":"gemini-4-neon-high","input_tokens":1000,"output_tokens":200,"cache_read_tokens":500,"tool_calls":[{"name":"run_command","arguments":{"toolSummary":"Run tests"}}]}
+        """
+        try cliLine.write(to: cliLogDir.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
+
+        let deskLogDir = desktopDir.appendingPathComponent("brain/conv-desk-only/.system_generated/logs", isDirectory: true)
+        try FileManager.default.createDirectory(at: deskLogDir, withIntermediateDirectories: true)
+        let deskLine = """
+        {"type":"PLANNER_RESPONSE","created_at":"2026-12-23T08:00:00.000Z","model":"gemini-4-neon-high","input_tokens":300,"output_tokens":100,"cache_read_tokens":0}
+        """
+        try deskLine.write(to: deskLogDir.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
+
+        // Desktop has account-quota.json
+        let quotaDir = desktopDir.appendingPathComponent("plugin_data/" + FillStorage.quotaPlugin, isDirectory: true)
+        try FileManager.default.createDirectory(at: quotaDir, withIntermediateDirectories: true)
+        let quotaJSON = """
+        {"schemaVersion":1,"updatedAt":"2026-12-23T11:22:14.000Z","pools":[{"id":"gemini","fiveHour":{"remainingPercent":97,"usedPercent":3,"observedAt":"2026-12-23T11:22:14.000Z"}}]}
+        """
+        try quotaJSON.write(to: quotaDir.appendingPathComponent("account-quota.json"), atomically: true, encoding: .utf8)
+
+        // A copied transcript and a duplicate watch root must not double the total.
+        let mirror = desktopDir.appendingPathComponent("brain/conv-live-cli/.system_generated/logs")
+        try FileManager.default.createDirectory(at: mirror, withIntermediateDirectories: true)
+        try cliLine.write(to: mirror.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
+        let reader = AntigravityLogReader(rootURL: desktopDir, additionalRoots: [cliDir, cliDir])
+        let snapshot = try await reader.refresh(now: now)
+        let liveSession = try XCTUnwrap(snapshot.sessions.first { $0.id == "conv-live-cli" })
+        XCTAssertEqual(liveSession.phase(at: now), .running)
+        XCTAssertEqual(liveSession.stepCount, 81)
+        let totalTokens = snapshot.dailyTokenUsage.reduce(Int64(0)) { $0 + $1.effectiveTotalTokens }
+        XCTAssertEqual(totalTokens, 2100)
+        let geminiFive = snapshot.quotaReport.pools.first { $0.family == .gemini }?.fiveHour.current?.remaining
+        XCTAssertEqual(geminiFive, 97)
+        XCTAssertEqual(snapshot.sessions.filter { $0.id == "conv-live-cli" }.count, 1)
+        let targets = await reader.watchTargets().map(\.path)
+        XCTAssertTrue(targets.contains(cliDB.resolvingSymlinksInPath().path))
+        XCTAssertTrue(targets.contains(desktopDB.resolvingSymlinksInPath().path))
+        XCTAssertEqual(targets.count, Set(targets).count)
+        let progress = DevLiveProgressSnapshot.make(codexSnapshot: nil, codexConnected: false,
+            antigravitySnapshot: snapshot, antigravityConnected: true, now: now)
+        XCTAssertEqual(progress.activeTaskState?.phase, .running)
+        XCTAssertEqual(progress.antigravityActiveCount, 1)
+        let oldTick = now.addingTimeInterval(-59)
+        XCTAssertEqual(snapshot.quotaReport.at(oldTick).pools.first?.fiveHour.issue, .future)
+        XCTAssertEqual(snapshot.quotaReport.at(snapshot.scannedAt).pools.first?.fiveHour.current?.remaining, 97)
+    }
+
+    func testMirrorUnionKeepsDistinctEventsAndIgnoresTruncation() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cli = tempDir.appendingPathComponent("cli")
+        func write(_ base: URL, _ lines: [String], at stamp: Date) throws {
+            let directory = base.appendingPathComponent("brain/shared/.system_generated/logs")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let log = directory.appendingPathComponent("transcript.jsonl")
+            try lines.joined(separator: "\n").write(to: log, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: log.path)
+        }
+        func line(_ offset: TimeInterval, _ tokens: Int) -> String {
+            #"{"type":"PLANNER_RESPONSE","model":"gemini","input_tokens":\#(tokens),"created_at":"\#(now.addingTimeInterval(offset).ISO8601Format())"}"#
+        }
+        let prior = line(-86400, 10), shared = line(-1, 20)
+        try write(cli, [prior, shared, shared, line(0, 30)], at: now.addingTimeInterval(-3))
+        try write(tempDir, [shared, line(-2, 40)], at: now)
+        let reader = AntigravityLogReader(rootURL: tempDir, additionalRoots: [cli])
+        for _ in 0..<2 {
+            let snap = try await reader.refresh(now: now)
+            XCTAssertEqual(snap.dailyTokenUsage.map(\.effectiveTotalTokens), [10, 110])
+            XCTAssertEqual(snap.dailyTokenUsage.map(\.requests), [1, 4])
+            XCTAssertEqual(snap.projectUsage[""]?.reduce(0) { $0 + $1.effectiveTotalTokens }, 120)
+            XCTAssertEqual(snap.sessions.first?.lastActivityAt, now)
+        }
+        try write(tempDir, [], at: now.addingTimeInterval(1))
+        let truncated = try await reader.refresh(now: now)
+        XCTAssertEqual(truncated.dailyTokenUsage.map(\.effectiveTotalTokens), [10, 70])
+        XCTAssertEqual(truncated.sessions.first?.lastActivityAt, now)
+    }
+
+    func testCLIFaultOrFutureAccountCannotMaskValidDesktopQuota() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cli = tempDir.appendingPathComponent("cli")
+        let plugin = "plugin_data/" + FillStorage.quotaPlugin
+        func put(_ base: URL, _ name: String, _ body: String) throws {
+            let directory = base.appendingPathComponent(plugin)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try body.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        func account(_ seconds: TimeInterval, version: Int = 1) -> String {
+            #"{"schemaVersion":\#(version),"updatedAt":"\#(now.addingTimeInterval(seconds).ISO8601Format())","pools":[{"id":"gemini","fiveHour":{"remainingPercent":87,"usedPercent":13}}]}"#
+        }
+        try put(tempDir, "account-quota.json", account(-5))
+        try put(cli, "quota-bridge.json", #"{"schemaVersion":1,"source":"plugin","activeModel":"gemini","updatedAt":"\#(now.ISO8601Format())"}"#)
+        let reader = AntigravityLogReader(rootURL: tempDir, additionalRoots: [cli])
+        for fault in ["{", #"{"schemaVersion":1,"attemptedAt":"\#(now.ISO8601Format())","reason":"offline"}"#] {
+            try put(cli, "account-quota-status.json", fault)
+            let snap = try await reader.refresh(now: now)
+            XCTAssertEqual(snap.quotaReport.pools.first?.fiveHour.current?.remaining, 87)
+            XCTAssertEqual(snap.quotaReport.activeFamily, .gemini)
+        }
+        try FileManager.default.removeItem(at: cli.appendingPathComponent(plugin + "/account-quota-status.json"))
+        for bad in [account(120), account(-1, version: 2)] {
+            try put(cli, "account-quota.json", bad)
+            let snap = try await reader.refresh(now: now)
+            XCTAssertEqual(snap.quotaReport.pools.first?.fiveHour.current?.remaining, 87)
+        }
+        try put(cli, "account-quota.json", account(-1))
+        let newer = try await reader.refresh(now: now)
+        XCTAssertEqual(newer.quotaReport.pools.first?.fiveHour.current?.observedAt, now.addingTimeInterval(-1))
+    }
+
+    func testNewerTurnSupersedesWaitingMirrorAndLiveTaskSurvivesSessionLimit() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cli = tempDir.appendingPathComponent("cli")
+        try FileManager.default.createDirectory(at: cli, withIntermediateDirectories: true)
+        var rows = [(String, String, Int, String, String, String, Int, Int)]()
+        for i in 1...29 { rows.append(("done-\(i)", "", i, isoSpace(now), "", "IDLE", 0, 0)) }
+        rows.append(("shared", "", 3, isoSpace(now.addingTimeInterval(-120)), "", "APPROVAL", 0, 0))
+        try createFixtureDB(at: tempDir.appendingPathComponent("conversation_summaries.db"), rows: rows)
+        try createFixtureDB(at: cli.appendingPathComponent("conversation_summaries.db"), rows: [
+            ("shared", "", 9, isoSpace(now.addingTimeInterval(-1)), "", "RUNNING", 1, 0),
+            ("pending", "", 5, isoSpace(now.addingTimeInterval(-600)), "", "WAITING_INPUT", 0, 0)
+        ])
+        let reader = AntigravityLogReader(rootURL: tempDir, additionalRoots: [cli])
+        let snapshot = try await reader.refresh(now: now)
+        XCTAssertEqual(snapshot.sessions.count, 30)
+        XCTAssertEqual(snapshot.sessions.first { $0.id == "shared" }?.phase(at: now), .running)
+        XCTAssertEqual(snapshot.sessions.first { $0.id == "pending" }?.phase(at: now), .waitingForInput)
+    }
+
+    func testIdleMirrorCannotReviveAStaleCLITask() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cli = tempDir.appendingPathComponent("cli")
+        try FileManager.default.createDirectory(at: cli, withIntermediateDirectories: true)
+        try createFixtureDB(at: tempDir.appendingPathComponent("conversation_summaries.db"), rows: [
+            ("shared", "Mirror", 9, isoSpace(now), "", "IDLE", 0, 0)
+        ])
+        try createFixtureDB(at: cli.appendingPathComponent("conversation_summaries.db"), rows: [
+            ("shared", "CLI", 8, isoSpace(now.addingTimeInterval(-300)), "", "RUNNING", 1, 0)
+        ])
+        let reader = AntigravityLogReader(rootURL: tempDir, additionalRoots: [cli])
+        let snapshot = try await reader.refresh(now: now)
+        XCTAssertEqual(snapshot.sessions.count, 1)
+        XCTAssertEqual(snapshot.sessions.first?.phase(at: now), .completed)
+    }
+
+    func testReadsDirectPluginFreeQuotaFromExtraDirectory() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let bridgeDir = tempDir.appendingPathComponent("direct-bridge", isDirectory: true)
+        try FileManager.default.createDirectory(at: bridgeDir, withIntermediateDirectories: true)
+        let observed = now.addingTimeInterval(-10).ISO8601Format()
+        let reset = now.addingTimeInterval(3600).ISO8601Format()
+        let payload = """
+        {
+          "schemaVersion": 1,
+          "updatedAt": "\(observed)",
+          "pools": [
+            {
+              "id": "gemini",
+              "fiveHour": { "remainingPercent": 93, "usedPercent": 7, "resetsAt": "\(reset)", "observedAt": "\(observed)" },
+              "weekly": { "remainingPercent": 98, "usedPercent": 2, "resetsAt": "\(reset)", "observedAt": "\(observed)" }
+            },
+            {
+              "id": "3p",
+              "fiveHour": { "remainingPercent": 100, "usedPercent": 0, "observedAt": "\(observed)" },
+              "weekly": { "remainingPercent": 100, "usedPercent": 0, "observedAt": "\(observed)" }
+            }
+          ]
+        }
+        """
+        try payload.write(to: bridgeDir.appendingPathComponent("antigravity-account-quota.json"), atomically: true, encoding: .utf8)
+
+        let reader = AntigravityLogReader(rootURL: tempDir, extraQuotaDirectories: [bridgeDir])
+        let snapshot = try await reader.refresh(now: now)
+        XCTAssertTrue(snapshot.quotaReport.official)
+        XCTAssertEqual(snapshot.quotaReport.pools.count, 2)
+        XCTAssertEqual(snapshot.quotaReport.pools.first { $0.family == .gemini }?.fiveHour.current?.remaining, 93)
+        XCTAssertEqual(snapshot.quotaReport.pools.first { $0.family == .thirdParty }?.fiveHour.current?.remaining, 100)
+    }
 }
