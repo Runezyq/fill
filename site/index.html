@@ -22,9 +22,9 @@
   <link rel="canonical" href="https://runezyq.github.io/fill/">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
-  <link rel="stylesheet" href="styles.css">
-  <script src="estimate.js" defer></script>
-  <script src="main.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=1.0.4">
+  <script src="estimate.js?v=1.0.4" defer></script>
+  <script src="main.js?v=1.0.4" defer></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -86,7 +86,7 @@
 
       <div class="film-hero scroll-zoom" data-scroll-zoom>
         <button type="button" class="film-poster-btn" id="hero-play-film" aria-haspopup="dialog" aria-controls="film" aria-label="播放 17 秒宣传片" data-label="Play 17-second film">
-          <img id="film-poster-img" src="assets/film/poster-zh.jpg" alt="盏 · Fill 宣传片封面：满盏有数，静候回流" width="1920" height="1080" decoding="async">
+          <img id="film-poster-img" src="assets/film/poster-zh.jpg?v=1.0.4" alt="盏 · Fill 宣传片封面：满盏有数，静候回流" width="1920" height="1080" decoding="async">
           <span class="film-play-badge">
             <svg class="i play" aria-hidden="true"><use href="#play"/></svg>
             <span data-en="0:17">0:17</span>
@@ -137,7 +137,7 @@
       <figure class="stage-canvas scroll-zoom" data-scroll-zoom>
         <div class="stage-tray">
           <button id="open-shot" aria-haspopup="dialog" aria-controls="photo" aria-label="放大应用截图" data-label="Enlarge screenshot">
-            <img id="shot" src="assets/film/overview-zh.webp" alt="盏 · Fill 概览界面" width="1720" height="1240" decoding="async">
+            <img id="shot" src="assets/film/overview-zh.webp?v=1.0.4" alt="盏 · Fill 概览界面" width="1720" height="1240" decoding="async">
             <span class="enlarge" aria-hidden="true"><svg class="i"><use href="#expand"/></svg></span>
           </button>
         </div>
@@ -267,7 +267,7 @@
     <span id="film-title" data-en="Fill · 0:17">盏 · Fill · 0:17</span>
     <button type="button" class="icon-btn" data-close-dialog aria-label="关闭" data-label="Close"><svg class="i"><use href="#close"/></svg></button>
   </div>
-  <video id="film-player" data-src-zh="assets/film/fill-zh.mp4" data-src-en="assets/film/fill-en.mp4" poster="assets/film/poster-zh.jpg" controls preload="none" playsinline></video>
+  <video id="film-player" data-src-zh="assets/film/fill-zh.mp4?v=1.0.4" data-src-en="assets/film/fill-en.mp4?v=1.0.4" poster="assets/film/poster-zh.jpg?v=1.0.4" controls preload="none" playsinline></video>
 </dialog>
 
 <dialog id="photo" class="media-dialog" aria-labelledby="photo-title">
@@ -275,7 +275,7 @@
     <span id="photo-title" data-en="Fill">盏 · Fill</span>
     <button type="button" class="icon-btn" data-close-dialog aria-label="关闭" data-label="Close"><svg class="i"><use href="#close"/></svg></button>
   </div>
-  <img id="photo-img" src="assets/film/overview-zh.webp" alt="盏 · Fill 界面大图">
+  <img id="photo-img" src="assets/film/overview-zh.webp?v=1.0.4" alt="盏 · Fill 界面大图">
 </dialog>
 </body>
 </html>

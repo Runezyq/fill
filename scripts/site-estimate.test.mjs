@@ -12,7 +12,9 @@ const estimate = values => structuredClone(page.estimateCost(values));
 
 test('calculator uses the same three row order and rates as the page', () => {
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-  assert.ok(page.indexOf('src="estimate.js"') >= 0 && page.indexOf('src="main.js"') > page.indexOf('src="estimate.js"'));
+  const estIdx = page.search(/src="estimate\.js(?:\?[^"]*)?"/);
+  const mainIdx = page.search(/src="main\.js(?:\?[^"]*)?"/);
+  assert.ok(estIdx >= 0 && mainIdx > estIdx);
   // The water-level demo has its own numeric input outside the price grid.
   const grid = page.match(/<div class="bill-grid">([\s\S]*?)<\/div>/)?.[1];
   assert.ok(grid);

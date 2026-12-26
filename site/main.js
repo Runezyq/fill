@@ -2,6 +2,7 @@
   const doc = document;
   const root = doc.documentElement;
   const params = new URLSearchParams(location.search);
+  const assetVersion = '1.0.4';
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lang = params.get('lang') === 'en' ? 'en' : 'zh';
   let currentScene = 'overview';
@@ -413,7 +414,7 @@
     const shot = doc.getElementById('shot');
     const photoImg = doc.getElementById('photo-img');
     const cap = doc.getElementById('shot-caption');
-    const src = `assets/film/${currentScene}-${lang}.webp`;
+    const src = `assets/film/${currentScene}-${lang}.webp?v=${assetVersion}`;
     if (shot) {
       if (animate && !reducedMotion) {
         shot.classList.add('switching');
@@ -475,7 +476,7 @@
     }
     const posterImg = doc.getElementById('film-poster-img');
     const video = doc.getElementById('film-player');
-    const posterSrc = `assets/film/poster-${lang}.jpg`;
+    const posterSrc = `assets/film/poster-${lang}.jpg?v=${assetVersion}`;
     if (posterImg) posterImg.src = posterSrc;
     if (video) video.poster = posterSrc;
     updateRhythmUI();

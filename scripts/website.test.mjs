@@ -39,7 +39,7 @@ test('release manifest, website and both readmes point to the same published bui
 
 test('the subpath deployment includes local resources, zero external scripts, and zero legacy 3D bowls', () => {
   const style = read(join(site, 'styles.css'));
-  const refs = [...html.matchAll(/(?:href|src)="([^"#?]+)"/g)].map(match => match[1]);
+  const refs = [...html.matchAll(/(?:href|src)="([^"#?]+)(?:\?[^"]*)?"/g)].map(match => match[1]);
   const urls = [...style.matchAll(/url\(["']?([^"')]+)/g)].map(match => match[1]);
   const sheets = [];
   for (const kind of ['stats', 'daily']) {
